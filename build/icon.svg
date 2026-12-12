@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Fundo citrus (cor do MacBook) -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E4F49E"/>
+      <stop offset=".55" stop-color="#C3E06A"/>
+      <stop offset="1" stop-color="#9CC443"/>
+    </linearGradient>
+    <radialGradient id="bgGlow" cx=".3" cy=".15" r=".8">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Borda de vidro (brilho em cima, sombra em baixo) -->
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/>
+      <stop offset=".35" stop-color="#ffffff" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#5d7a1c" stop-opacity=".35"/>
+    </linearGradient>
+    <!-- Pokébola -->
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF7A7E"/>
+      <stop offset="1" stop-color="#EE3B47"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9ECF2"/>
+    </linearGradient>
+    <radialGradient id="btn" cx=".4" cy=".35" r=".7">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E4E7EE"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#4d6614" flood-opacity=".38"/>
+    </filter>
+    <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".28"/>
+    </filter>
+    <clipPath id="ball"><circle cx="512" cy="530" r="270"/></clipPath>
+  </defs>
+
+  <!-- Corpo do ícone (grade do macOS: 824 px, cantos contínuos) -->
+  <g filter="url(#iconShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bgGlow)"/>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+
+  <!-- Brilhinhos -->
+  <g fill="#ffffff" opacity=".9">
+    <path d="M770 238 q8 34 42 42 q-34 8 -42 42 q-8 -34 -42 -42 q34 -8 42 -42z"/>
+    <path d="M262 742 q5 22 27 27 q-22 5 -27 27 q-5 -22 -27 -27 q22 -5 27 -27z" opacity=".75"/>
+    <circle cx="232" cy="300" r="10" opacity=".7"/>
+  </g>
+
+  <!-- Pokébola fofinha -->
+  <g filter="url(#soft)">
+    <g clip-path="url(#ball)">
+      <rect x="230" y="250" width="564" height="290" fill="url(#red)"/>
+      <rect x="230" y="530" width="564" height="290" fill="url(#white)"/>
+      <!-- faixa do meio, arredondada -->
+      <rect x="230" y="506" width="564" height="48" rx="24" fill="#3B3346"/>
+    </g>
+    <circle cx="512" cy="530" r="270" fill="none" stroke="#3B3346" stroke-width="26"/>
+  </g>
+  <!-- brilho de vidro no vermelho -->
+  <ellipse cx="420" cy="360" rx="92" ry="48" transform="rotate(-28 420 360)" fill="#ffffff" opacity=".5"/>
+  <circle cx="356" cy="430" r="16" fill="#ffffff" opacity=".45"/>
+
+  <!-- botão central -->
+  <circle cx="512" cy="530" r="78" fill="#3B3346"/>
+  <circle cx="512" cy="530" r="56" fill="url(#btn)"/>
+  <circle cx="497" cy="514" r="14" fill="#ffffff"/>
+
+  <!-- carinha -->
+  <g fill="#3B3346">
+    <ellipse cx="430" cy="664" rx="17" ry="22"/>
+    <ellipse cx="594" cy="664" rx="17" ry="22"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="436" cy="656" r="6"/>
+    <circle cx="600" cy="656" r="6"/>
+  </g>
+  <path d="M497 682 q15 16 30 0" fill="none" stroke="#3B3346" stroke-width="9" stroke-linecap="round"/>
+  <g fill="#FF8FA0" opacity=".7">
+    <ellipse cx="380" cy="700" rx="30" ry="17"/>
+    <ellipse cx="644" cy="700" rx="30" ry="17"/>
+  </g>
+</svg>

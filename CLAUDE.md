@@ -1,0 +1,44 @@
+# PokeAFK Multi
+
+App de desktop (Electron) que abre até 4 contas do jogo https://pokeafk.io/ numa única janela, cada uma com sessão isolada (`persist:conta1`..`persist:conta4`). **Um único código para Mac e Windows**: o mesmo visual (vidro, cor citrus `#B5D65A`, ícone da pokébola) e as mesmas funções nos dois. O código decide o que muda por sistema com `process.platform` / `window.plataforma`.
+
+O usuário não programa: rode os comandos você mesmo, explique só o que ele precisa fazer, e escreva tudo (respostas e textos da interface) em **português do Brasil**.
+
+## Regras que não podem ser quebradas
+
+1. **Nada de automação dentro do jogo depois do login.** O pokeafk.io tem anti-bot (descarta eventos não `isTrusted`, conta e manda ao servidor, procura extensões de bot). Não crie auto-compra, auto-venda, cliques no jogo, macros, nem tente contornar a detecção (`sendInputEvent` ou qualquer outro meio). A função antiga "Vender e repor" foi removida de propósito. As únicas ações automáticas permitidas: clicar em "Jogar" / "Continuar como" e preencher o login **antes** de o jogo conectar, e recarregar a página (igual ao botão de recarregar).
+2. **Senhas**: o Claude não vê nem digita as senhas. O usuário digita no diálogo do app; elas ficam criptografadas com `safeStorage` em `credenciais.json` (Chaves do macOS / DPAPI do Windows).
+3. Não mover itens nem dinheiro entre as contas, nem mexer no Mercado de jogadores.
+4. O jogo permite até 4 contas por IP. O usuário usa **as mesmas 4 contas** no Mac e no PC, mas **não com os dois apps abertos ao mesmo tempo** (um derrubaria o login do outro).
+
+## Preferências do usuário
+
+- **Sem avisos/popups ao abrir o app.**
+- Ao gerar instalador novo, o anterior é apagado (o `npm run dist` já faz isso).
+- Suba a versão em `package.json` a cada instalador novo.
+- Ao testar, nunca use a pasta de dados real com o app aberto: faça um script que dá `require('./main.js')` e depois `app.setPath('userData', '<pasta temporária>')`.
+
+## Arquivos
+
+- `main.js`: processo principal (janela, vidro por sistema, credenciais, registro, memória, cache do jogo).
+- `preload.js`: pontes seguras para a página (`creds`, `registro`, `energia`, `memoria`, `sistema`, `plataforma`).
+- `index.html`: toda a interface (CSS + JS). Classes `body.mac` / `body.win` para o que muda por sistema.
+- `build/icon.svg`: ícone original; `build/icon-1024.png` (Mac) e `build/icon.png` (256, Windows) são gerados dele.
+- `scripts/build.js`: gera o instalador do sistema atual (`.dmg` arm64 no Mac, `.exe` NSIS x64 no Windows) em `instalador/`.
+- Pasta de dados (logins, configurações, `registro.txt`): `~/Library/Application Support/PokeAFK Multi` no Mac, `%APPDATA%\PokeAFK Multi` no Windows. Fica fora do código, então cada computador mantém os seus logins.
+
+## Como atualizar e gerar o instalador
+
+```
+git pull
+npm install
+npm run dist
+```
+
+- Mac: `instalador/PokeAFK Multi-<versão>-arm64.dmg`. Instalar: fechar o app (Cmd+Q), abrir o .dmg, arrastar para Aplicativos, "Substituir". No Mac o Node fica em `~/.local/node/bin` (pôr no PATH).
+- Windows: `instalador/PokeAFK Multi Setup <versão>.exe`. Instalar: fechar o app e rodar o instalador por cima (mantém logins e configurações).
+- Para rodar sem instalar: `Abrir PokeAFK.command` (Mac) ou `Abrir PokeAFK.bat` (Windows).
+
+## Mudanças nos dois computadores
+
+O código fica num repositório privado no GitHub. Depois de mudar algo e testar: subir a versão, fazer commit com mensagem em português e `git push`. No outro computador: `git pull`, `npm install`, `npm run dist`. Antes de começar a mexer, sempre dê `git pull` para não trabalhar numa versão velha.

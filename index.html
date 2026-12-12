@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PokeAFK Multi</title>
+<meta name="color-scheme" content="light dark">
+<style>
+  /* ============================================================
+     Visual estilo macOS: vidro (vibrancy + "liquid glass"), cor de
+     destaque do sistema (--accent vem do macOS), claro e escuro.
+     ============================================================ */
+  :root {
+    --accent: #B5D65A;                 /* trocada ao vivo pela cor de destaque do macOS */
+    --accent-ink: #1c2108;             /* texto sobre a cor de destaque (calculado) */
+    --accent-soft: rgba(181,214,90,.18);
+    --accent-ring: rgba(181,214,90,.55);
+
+    --green: #30d158; --orange: #ff9f0a; --red: #ff453a;
+
+    --text: rgba(255,255,255,.92);
+    --text-2: rgba(235,235,245,.62);
+    --text-3: rgba(235,235,245,.32);
+    --fill: rgba(120,120,128,.24);
+    --fill-2: rgba(120,120,128,.16);
+    --hover: rgba(255,255,255,.08);
+
+    --glass: rgba(44,44,48,.42);
+    --glass-strong: rgba(36,36,40,.78);
+    --stroke: rgba(255,255,255,.10);
+    --hl: rgba(255,255,255,.16);             /* brilho na borda de cima do vidro */
+    --pane: rgba(22,22,24,.58);
+    --shadow: 0 1px 2px rgba(0,0,0,.25), 0 10px 30px rgba(0,0,0,.28);
+    --tint: .10;                             /* quanto o fundo puxa para a cor de destaque */
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --accent-ink: #1c2108;
+      --text: rgba(0,0,0,.86);
+      --text-2: rgba(60,60,67,.66);
+      --text-3: rgba(60,60,67,.32);
+      --fill: rgba(120,120,128,.16);
+      --fill-2: rgba(120,120,128,.10);
+      --hover: rgba(0,0,0,.05);
+      --glass: rgba(255,255,255,.52);
+      --glass-strong: rgba(250,250,252,.86);
+      --stroke: rgba(0,0,0,.08);
+      --hl: rgba(255,255,255,.95);
+      --pane: rgba(255,255,255,.62);
+      --shadow: 0 1px 2px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.10);
+      --tint: .16;
+      --green: #28a745; --orange: #f08c00; --red: #e5332a;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    color: var(--text);
+    font: 13px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-user-select: none; user-select: none;
+  }
+  /* Fundo: a janela é de vidro nativo (vibrancy). Por cima, um leve tom da cor do Mac. */
+  body {
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 520px at 0% 0%, color-mix(in srgb, var(--accent) calc(var(--tint) * 100%), transparent), transparent 70%),
+      radial-gradient(800px 500px at 100% 100%, color-mix(in srgb, var(--accent) calc(var(--tint) * 70%), transparent), transparent 70%);
+  }
+  button { font-family: inherit; }
+  input, select { -webkit-user-select: text; user-select: text; }
+  svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; pointer-events: none; }
+
+  /* ---------- Vidro ("liquid glass") ---------- */
+  .glass, .seg, .btn, #ramChip, .chip.st, .ram, .bar .zoom {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    border: .5px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl), 0 1px 3px rgba(0,0,0,.10);
+  }
+
+  /* ---------- Barra de ferramentas (também é a barra de título) ---------- */
+  header {
+    height: 52px; flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 12px 0 88px;                 /* espaço para os 3 botões da janela */
+    -webkit-app-region: drag;
+    transition: padding-left .2s;
+  }
+  body.fs header { padding-left: 14px; }
+  /* Windows: botões da janela ficam à direita (sobrepostos à barra do app) */
+  body.win header { padding: 0 150px 0 14px; }
+  body.win, body.win button, body.win input, body.win select { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body.win .brand h1, body.win .dhead h2 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  body.win .num { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  header > * { -webkit-app-region: no-drag; }
+  header .brand { -webkit-app-region: drag; display: flex; align-items: center; gap: 9px; margin-right: 4px; }
+  .appicon { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
+  .brand .titles { display: flex; flex-direction: column; line-height: 1.15; }
+  .brand h1 { margin: 0; font: 700 13.5px "SF Pro Display", -apple-system, sans-serif; letter-spacing: -.1px; white-space: nowrap; }
+  .brand .sub { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 11px; white-space: nowrap; }
+
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
+  #onlineChip.live { color: var(--text); }
+  #onlineChip.live .dot { background: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 11px; border-radius: 999px;
+    color: var(--text-2); font-size: 11.5px; white-space: nowrap;
+  }
+  #ramChip { cursor: default; font-variant-numeric: tabular-nums; }
+  #ramChip svg { width: 14px; height: 14px; }
+
+  /* Controle segmentado (cápsula com seleção deslizante) */
+  .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; }
+  .seg button {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; cursor: default;
+    transition: background .18s, color .18s, box-shadow .18s;
+  }
+  .seg button:hover { color: var(--text); background: var(--hover); }
+  .seg button.on {
+    background: var(--accent); color: var(--accent-ink); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+
+  .tabs { min-width: 0; }
+  .tabs button { min-width: 0; max-width: 170px; }
+  .tabs button .tn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs button .dot.ok { background: var(--accent); }
+  .tabs button.on .dot.ok { background: var(--accent-ink); }
+  .tabs button .dot.warn { background: var(--orange); }
+
+  .spacer { flex: 1; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 30px; padding: 0 13px; border-radius: 999px; white-space: nowrap;
+    color: var(--text); font-size: 12.5px; font-weight: 500; cursor: default;
+    transition: background .15s, transform .08s, filter .15s;
+  }
+  .btn:hover { background: color-mix(in srgb, var(--glass) 70%, var(--text) 8%); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary {
+    background: var(--accent); color: var(--accent-ink); font-weight: 600; border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 4px 14px var(--accent-soft);
+  }
+  .btn.primary:hover { filter: brightness(1.05); background: var(--accent); }
+  .btn.active { color: var(--accent); }
+  .btn.icon { width: 30px; padding: 0; }
+  header .btn.primary { background: var(--glass); color: var(--text); font-weight: 500; box-shadow: inset 0 1px 0 var(--hl), 0 1px 3px rgba(0,0,0,.10); border: .5px solid var(--stroke); }
+  header .btn.primary svg { color: var(--accent); }
+
+  /* ---------- Grade de contas ---------- */
+  .grid { flex: 1; display: grid; gap: 10px; padding: 2px 10px 10px; min-height: 0; }
+  .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
+  .grid.l-solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .grid.l-solo .pane:not(.focus) { display: none; }
+
+  .pane {
+    position: relative;
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    border-radius: 20px; overflow: hidden;
+    background: var(--pane);
+    -webkit-backdrop-filter: blur(30px) saturate(170%);
+    backdrop-filter: blur(30px) saturate(170%);
+    border: .5px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl), var(--shadow);
+    transition: box-shadow .25s;
+  }
+  .pane.online { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1.5px var(--accent-ring), var(--shadow); }
+  .pane.warn { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent), var(--shadow); }
+
+  .bar {
+    display: flex; align-items: center; gap: 7px;
+    height: 44px; padding: 0 8px 0 9px; flex: none;
+  }
+  .num {
+    width: 24px; height: 24px; border-radius: 50%; flex: none;
+    display: grid; place-items: center;
+    background: var(--fill); color: var(--text-2);
+    font: 700 11.5px "SF Pro Rounded", -apple-system, sans-serif;
+    transition: background .2s, color .2s;
+  }
+  .pane.online .num { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .bar input.name {
+    min-width: 40px; width: 104px; flex: 0 1 auto;
+    background: transparent; border: 0; border-radius: 6px;
+    color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; padding: 3px 5px;
+  }
+  .bar input.name:hover { background: var(--hover); }
+  .bar input.name:focus { outline: none; background: var(--fill-2); box-shadow: 0 0 0 3px var(--accent-ring); }
+
+  .chip.st { height: 24px; padding: 0 10px; font-size: 11.5px; min-width: 0; overflow: hidden; }
+  .st .txt { overflow: hidden; text-overflow: ellipsis; }
+  .st.ok { color: var(--text); }
+  .st.ok .dot { background: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
+  .st.warn { color: var(--orange); }
+  .st.warn .dot { background: var(--orange); }
+  .st.load .dot { background: var(--text-2); animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
+
+  .ram { height: 24px; padding: 0 9px; font-size: 11px; flex: none; font-variant-numeric: tabular-nums; cursor: default; color: var(--text-2); }
+  .ram.warn, #ramChip.warn { color: var(--orange); }
+  .ram.bad, #ramChip.bad { color: var(--red); }
+
+  .tools { display: flex; align-items: center; gap: 1px; flex: none; }
+  .ib {
+    width: 28px; height: 28px; border-radius: 50%; border: 0;
+    display: grid; place-items: center;
+    background: transparent; color: var(--text-2); cursor: default;
+    transition: background .15s, color .15s;
+  }
+  .ib:hover { background: var(--hover); color: var(--text); }
+  .ib:active { background: var(--fill); }
+  .ib.has { color: var(--accent); }
+  .ib.danger:hover { color: var(--red); }
+  .bar .zoom { display: flex; align-items: center; height: 26px; border-radius: 999px; margin-right: 2px; }
+  .zoom .ib { width: 24px; height: 24px; }
+  .zoom .ib svg { width: 12px; height: 12px; }
+  .zoom .zv { font-size: 11px; color: var(--text-2); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+  .sep { width: 1px; height: 16px; background: var(--stroke); margin: 0 3px; }
+
+  .grid.l-1x4 .zoom, .grid.l-1x4 .st .txt { display: none; }
+  .grid.l-1x4 .st { padding: 0 8px; }
+  .grid.l-1x4 .ram { display: none; }
+  .grid.l-1x4 .bar input.name { min-width: 64px; }
+
+  webview { flex: 1; width: 100%; min-height: 0; background: #000; border-radius: 0 0 19px 19px; overflow: hidden; }
+
+  .offmsg {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    color: var(--text-2); font-size: 13px;
+  }
+  .offmsg .big {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--glass); border: .5px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl), var(--shadow);
+    color: var(--text-2);
+  }
+  .offmsg .big svg { width: 26px; height: 26px; }
+
+  /* ---------- Folhas (diálogos) no estilo Ajustes do Sistema ---------- */
+  dialog {
+    width: 460px; padding: 0; border-radius: 24px;
+    background: var(--glass-strong); color: var(--text);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+    border: .5px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl), 0 30px 80px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.2);
+  }
+  dialog[open] { animation: pop .22s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+  dialog::backdrop { background: rgba(0,0,0,.22); }
+  .dhead { display: flex; align-items: center; gap: 12px; padding: 22px 22px 4px; }
+  .dhead .logo {
+    width: 40px; height: 40px; border-radius: 11px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+    color: var(--accent-ink);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 8px var(--accent-soft);
+  }
+  .dhead .logo svg { width: 20px; height: 20px; stroke-width: 2; }
+  .dhead h2 { margin: 0; font: 700 15px "SF Pro Display", -apple-system, sans-serif; }
+  .dhead small { color: var(--text-2); font-size: 12px; }
+  .dbody { padding: 12px 22px 0; }
+
+  /* Grupo de linhas, como nos Ajustes do Sistema */
+  .group {
+    margin-top: 12px; border-radius: 12px; overflow: hidden;
+    background: var(--fill-2); border: .5px solid var(--stroke);
+  }
+  .group > * + * { border-top: .5px solid var(--stroke); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; min-height: 44px; }
+  .row .tl { min-width: 0; }
+  .row .tl b { display: block; font-weight: 500; font-size: 13px; }
+  .row .tl span { display: block; color: var(--text-2); font-size: 11.5px; margin-top: 1px; }
+  .toggle { cursor: default; }
+
+  .field { padding: 10px 12px; }
+  .field label { display: block; margin-bottom: 6px; color: var(--text-2); font-size: 12px; font-weight: 500; }
+  .field input {
+    width: 100%; height: 32px; padding: 0 10px; border-radius: 8px;
+    background: var(--fill); color: var(--text); border: .5px solid color-mix(in srgb, var(--text) 18%, transparent);
+    font-family: inherit; font-size: 13px; transition: box-shadow .15s;
+  }
+  input:focus, select:focus { outline: none; box-shadow: 0 0 0 3.5px var(--accent-ring); }
+  .field .hint { margin-top: 5px; color: var(--text-2); font-size: 11.5px; }
+
+  /* Botão de menu (popup) estilo macOS */
+  select {
+    flex: none; appearance: none; height: 26px; padding: 0 28px 0 10px; border-radius: 7px;
+    background: var(--glass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 9px center;
+    color: var(--text); border: .5px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl), 0 1px 2px rgba(0,0,0,.12);
+    font-family: inherit; font-size: 12.5px;
+  }
+
+  /* Interruptor estilo macOS */
+  .toggle input { appearance: none; width: 34px; height: 20px; flex: none; border-radius: 999px; background: var(--fill); position: relative; cursor: default; transition: background .2s; margin: 0; box-shadow: inset 0 0 0 .5px var(--stroke); }
+  .toggle input::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s cubic-bezier(.3,1.4,.5,1); }
+  .toggle input:checked { background: var(--accent); }
+  .toggle input:checked::after { transform: translateX(14px); }
+
+  .note {
+    display: flex; gap: 9px; margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+    background: var(--accent-soft); color: var(--text-2); font-size: 11.5px;
+  }
+  .note svg { width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
+  .dfoot { display: flex; gap: 8px; padding: 18px 22px 20px; }
+  .btn.ghost-danger { background: transparent; border-color: transparent; box-shadow: none; color: var(--red); }
+  .btn.ghost-danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <img class="appicon" src="build/icon.png" alt="">
+    <div class="titles">
+      <h1>PokeAFK Multi</h1>
+      <span class="sub" id="onlineChip"><span class="dot"></span><span id="onlineTxt">0/4 online</span></span>
+    </div>
+  </div>
+  <span class="chip" id="ramChip" title="Memória"><svg class="i" viewBox="0 0 24 24"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></svg><span id="ramTxt">RAM …</span></span>
+  <div class="seg">
+    <button data-layout="2x2" title="Grade 2×2"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="14" y="14" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/></svg>Grade</button>
+    <button data-layout="1x4" title="Lado a lado"><svg class="i" viewBox="0 0 24 24"><rect width="4" height="18" x="2" y="3" rx="1.5"/><rect width="4" height="18" x="7.3" y="3" rx="1.5"/><rect width="4" height="18" x="12.6" y="3" rx="1.5"/><rect width="4" height="18" x="18" y="3" rx="1.5"/></svg>Lado a lado</button>
+  </div>
+  <div class="seg tabs" id="tabs" style="display:none"></div>
+  <span class="spacer"></span>
+  <button class="btn icon" id="muteAll"></button>
+  <button class="btn icon" id="settingsBtn" title="Configurações"></button>
+  <button class="btn primary" id="reloadAll"></button>
+</header>
+
+<main class="grid" id="grid"></main>
+
+<!-- Login automático de uma conta -->
+<dialog id="credDlg">
+  <form method="dialog" id="credForm">
+    <div class="dhead">
+      <div class="logo" id="credIcon"></div>
+      <div><h2>Login automático</h2><small id="credTitle"></small></div>
+    </div>
+    <div class="dbody">
+      <div class="group">
+        <div class="field"><label for="credEmail">E-mail</label><input id="credEmail" type="text" autocomplete="off" spellcheck="false" required></div>
+        <div class="field"><label for="credPass">Senha</label><input id="credPass" type="password" autocomplete="off" required></div>
+      </div>
+      <div class="note">
+        <svg class="i" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span><span id="credCripto">A senha fica criptografada pelo sistema e só abre neste usuário do computador.</span> Vale para contas de e-mail e senha (não para "Entrar com Google/Discord").</span>
+      </div>
+    </div>
+    <div class="dfoot">
+      <button type="button" class="btn ghost-danger" id="credDel">Remover</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="credCancel">Cancelar</button>
+      <button type="submit" class="btn primary">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Configurações -->
+<dialog id="setDlg">
+  <form method="dialog" id="setForm">
+    <div class="dhead">
+      <div class="logo" id="setIcon"></div>
+      <div><h2>Configurações</h2><small>Login automático, verificação e energia</small></div>
+    </div>
+    <div class="dbody">
+      <div class="group">
+        <label class="row toggle"><span class="tl"><b>Login automático</b><span>Preenche e-mail e senha quando aparecer a tela de login</span></span><input type="checkbox" id="sAuto"></label>
+        <label class="row toggle"><span class="tl"><b>Recarregar se deslogar</b><span>Se a conta estava online e caiu, recarrega a página</span></span><input type="checkbox" id="sReload"></label>
+        <div class="row">
+          <span class="tl"><b>Verificar o login a cada</b><span>Logo depois de carregar, confere mais rápido por alguns segundos</span></span>
+          <select id="sEvery">
+            <option value="15">15 segundos</option>
+            <option value="30">30 segundos</option>
+            <option value="60">1 minuto</option>
+            <option value="300">5 minutos</option>
+          </select>
+        </div>
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="tl"><b>Recarregar conta acima de</b><span>Se passar do limite por 30 s, recarrega (no máximo 1× a cada 10 min)</span></span>
+          <select id="sMem">
+            <option value="0">Desligado</option>
+            <option value="1">1 GB</option>
+            <option value="1.5">1,5 GB</option>
+            <option value="2">2 GB</option>
+            <option value="3">3 GB</option>
+          </select>
+        </div>
+        <label class="row toggle"><span class="tl"><b>Manter a tela ligada</b><span>Impede o Mac de apagar a tela (gasta mais bateria)</span></span><input type="checkbox" id="sAwake"></label>
+      </div>
+    </div>
+    <div class="dfoot">
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="setCancel">Cancelar</button>
+      <button type="submit" class="btn primary">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+// Cor de destaque do macOS (no seu Mac: citrus). Atualiza ao vivo se mudar nos Ajustes.
+// Sistema: Mac ou Windows (muda só o lugar dos botões da janela, a fonte e alguns textos).
+const ehMac = window.plataforma === 'darwin';
+document.body.classList.add(ehMac ? 'mac' : 'win');
+document.getElementById('credCripto').textContent = ehMac
+  ? 'A senha fica criptografada pelas Chaves do macOS e só abre neste usuário do Mac.'
+  : 'A senha fica criptografada pelo Windows e só abre neste usuário do PC.';
+
+function aplicarCor(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const s = document.documentElement.style;
+  s.setProperty('--accent', hex);
+  s.setProperty('--accent-ink', lum > 0.6 ? '#1c2108' : '#ffffff');
+  s.setProperty('--accent-soft', `rgba(${r},${g},${b},.18)`);
+  s.setProperty('--accent-ring', `rgba(${r},${g},${b},.55)`);
+}
+window.sistema?.aoMudarCor(aplicarCor);
+</script>
+<script>
+const URL_JOGO = 'https://pokeafk.io/';
+const ID = 'pokeafk';           // prefixo das configurações e dos logins salvos
+const PART = 'conta';           // sessões: persist:conta1 ... persist:conta4
+const N = 4;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const key = (k) => `${ID}:${k}`;
+
+// Migração de configurações de versões anteriores
+for (let i = 0; i < N; i++) for (const k of ['nome', 'zoom', 'mute', 'on']) {
+  const v = store.get(k + i, undefined);
+  if (v !== undefined) { store.set(key(k + i), v); store.del(k + i); }
+}
+for (const k of ['layout', 'lastLayout']) {
+  const v = store.get(k, undefined);
+  if (v !== undefined) { store.set(key(k), v); store.del(k); }
+}
+const oldGame = (store.get('games', []) || []).find(g => g.id === ID);
+const cfg = Object.assign({ autoLogin: true, reloadOnLogout: true, every: 30, keepAwake: false, memLimit: 0 }, store.get(key('cfg'), null) || (oldGame && {
+  autoLogin: oldGame.autoLogin, reloadOnLogout: oldGame.reloadOnLogout, every: oldGame.every,
+}) || {});
+store.set(key('cfg'), cfg);
+['games', 'open', 'active'].forEach(k => store.del(k));
+
+// ---------------- Ícones ----------------
+const svg = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
+const SPK = '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>';
+const IC = {
+  key: svg('<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/>'),
+  max: svg('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>'),
+  min: svg('<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>'),
+  vol: svg(SPK + '<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>'),
+  mute: svg(SPK + '<line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>'),
+  minus: svg('<path d="M5 12h14"/>'),
+  plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+  reload: svg('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'),
+  power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>'),
+  cog: svg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
+};
+
+// ---------------- Grade e layout ----------------
+const grid = document.getElementById('grid');
+const panes = [];
+let layout = store.get(key('layout'), '2x2');
+let focused = null;
+const onlineCount = () => panes.filter(p => p.online).length;
+
+function setLayout(l) {
+  layout = l; store.set(key('layout'), l);
+  focused = null;
+  panes.forEach(p => p.el.classList.remove('focus'));
+  grid.className = 'grid l-' + l;
+  panes.forEach(p => p.refreshSolo());
+  refreshHeader();
+}
+function solo(p, toggle = true) {
+  if (toggle && layout === 'solo' && focused === p) { setLayout(store.get(key('lastLayout'), '2x2')); return; }
+  if (layout !== 'solo') store.set(key('lastLayout'), layout);
+  layout = 'solo'; focused = p;
+  panes.forEach(q => q.el.classList.toggle('focus', q === p));
+  grid.className = 'grid l-solo';
+  panes.forEach(q => q.refreshSolo());
+  refreshHeader();
+}
+
+function makePane(i) {
+  const el = document.createElement('section');
+  el.className = 'pane';
+  el.innerHTML = `
+    <div class="bar">
+      <span class="num">${i + 1}</span>
+      <input class="name" value="" spellcheck="false" title="Clique para renomear">
+      <span class="chip st load"><span class="dot"></span><span class="txt">carregando…</span></span>
+      <span class="chip ram" title="Memória usada por esta conta">—</span>
+      <span class="spacer"></span>
+      <div class="zoom">
+        <button class="ib" data-a="zoomout" title="Diminuir zoom">${IC.minus}</button>
+        <span class="zv">100%</span>
+        <button class="ib" data-a="zoomin" title="Aumentar zoom">${IC.plus}</button>
+      </div>
+      <div class="tools">
+        <button class="ib" data-a="key" title="Login automático">${IC.key}</button>
+        <button class="ib" data-a="mute" title="Som"></button>
+        <button class="ib" data-a="reload" title="Recarregar">${IC.reload}</button>
+        <button class="ib" data-a="solo" title="Focar nesta conta"></button>
+        <span class="sep"></span>
+        <button class="ib danger" data-a="power" title="Ligar/desligar esta conta">${IC.power}</button>
+      </div>
+    </div>`;
+  const name = el.querySelector('input.name');
+  const st = el.querySelector('.st');
+  name.value = store.get(key('nome' + i), 'Conta ' + (i + 1));
+  name.onchange = () => { store.set(key('nome' + i), name.value); refreshTabs(); };
+  name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
+
+  const p = {
+    i, el, st, wv: null, timer: null, fast: 0,
+    zoom: store.get(key('zoom' + i), 0), muted: store.get(key('mute' + i), false),
+    wasIn: false, inStreak: 0, fails: 0, lastTry: 0, online: false,
+    reconSince: null, reconReloads: 0,
+    memAlta: 0, memReloadAt: 0,
+    credKey: `${ID}:${i}`,
+  };
+
+  p.mount = () => {
+    const wv = document.createElement('webview');
+    wv.setAttribute('partition', `persist:${PART}${i + 1}`);   // sessão isolada por conta
+    wv.setAttribute('allowpopups', '');
+    wv.setAttribute('webpreferences', 'backgroundThrottling=no');
+    wv.src = URL_JOGO;
+    wv.addEventListener('dom-ready', () => {
+      wv.setZoomLevel(p.zoom);
+      wv.setAudioMuted(p.muted);
+      p.inStreak = 0;
+      p.fast = 6;                 // confere rápido logo após carregar
+      schedule(p, 1500);
+    });
+    wv.addEventListener('did-start-loading', () => setSt(p, 'carregando…', 'load'));
+    wv.addEventListener('did-fail-load', e => {
+      if (e.errorCode === -3 || !e.isMainFrame) return;
+      setSt(p, 'falhou, tentando de novo em 15s', 'warn');
+      setTimeout(() => p.wv === wv && wv.reload(), 15000);
+    });
+    wv.addEventListener('render-process-gone', () => {
+      setSt(p, 'travou, recarregando…', 'warn');
+      setTimeout(() => p.wv === wv && wv.reload(), 3000);
+    });
+    el.querySelector('.offmsg')?.remove();
+    el.appendChild(wv);
+    p.wv = wv;
+    el.classList.remove('off');
+  };
+  p.unmount = () => {
+    clearTimeout(p.timer);
+    p.wv?.remove(); p.wv = null;
+    p.wasIn = false; p.inStreak = 0;
+    el.classList.add('off');
+    const m = document.createElement('div'); m.className = 'offmsg';
+    m.innerHTML = `<div class="big">${IC.power}</div><div>Esta conta está desligada</div><button class="btn primary">${IC.power}Ligar conta</button>`;
+    m.querySelector('button').onclick = () => { store.set(key('on' + i), true); p.mount(); };
+    el.appendChild(m);
+    setSt(p, 'desligada', '');
+  };
+  p.refreshMute = () => {
+    const b = el.querySelector('[data-a=mute]');
+    b.innerHTML = p.muted ? IC.mute : IC.vol;
+    b.title = p.muted ? 'Ativar som' : 'Silenciar';
+    p.wv?.setAudioMuted(p.muted);
+    refreshHeader();
+  };
+  p.refreshZoom = () => { el.querySelector('.zv').textContent = Math.round(Math.pow(1.2, p.zoom) * 100) + '%'; };
+  p.refreshSolo = () => {
+    const b = el.querySelector('[data-a=solo]');
+    const isSolo = layout === 'solo' && focused === p;
+    b.innerHTML = isSolo ? IC.min : IC.max;
+    b.title = isSolo ? 'Voltar para todas' : 'Focar nesta conta';
+  };
+
+  el.querySelector('.bar').addEventListener('click', e => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'key') openCred(p);
+    if (a === 'reload') p.wv?.reload();
+    if (a === 'mute') { p.muted = !p.muted; store.set(key('mute' + i), p.muted); p.refreshMute(); }
+    if (a === 'zoomin' || a === 'zoomout') {
+      p.zoom = Math.max(-4, Math.min(3, p.zoom + (a === 'zoomin' ? 0.5 : -0.5)));
+      store.set(key('zoom' + i), p.zoom); p.wv?.setZoomLevel(p.zoom); p.refreshZoom();
+    }
+    if (a === 'power') {
+      const on = !p.wv; store.set(key('on' + i), on);
+      on ? p.mount() : p.unmount();
+    }
+    if (a === 'solo') solo(p);
+  });
+
+  grid.appendChild(el);
+  panes.push(p);
+  p.refreshZoom();
+  p.refreshSolo();
+  p.refreshMute();
+  store.get(key('on' + i), true) ? p.mount() : p.unmount();
+  return p;
+}
+
+// ---------------- Cabeçalho ----------------
+const muteAllBtn = document.getElementById('muteAll');
+document.getElementById('reloadAll').innerHTML = IC.reload + 'Recarregar todas';
+document.getElementById('settingsBtn').innerHTML = IC.cog;
+
+function refreshHeader() {
+  if (panes.length < N) return;
+  const n = onlineCount();
+  document.getElementById('onlineTxt').textContent = `${n}/${N} online`;
+  document.getElementById('onlineChip').classList.toggle('live', n > 0);
+  document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('on', b.dataset.layout === layout));
+  const anyOn = panes.some(p => !p.muted);
+  muteAllBtn.innerHTML = anyOn ? IC.vol : IC.mute;
+  muteAllBtn.title = anyOn ? 'Mutar todas' : 'Ativar som de todas';
+  muteAllBtn.classList.toggle('active', !anyOn);
+  refreshTabs();
+}
+// Abas das contas: só aparecem com uma conta em tela cheia
+const tabsEl = document.getElementById('tabs');
+function refreshTabs() {
+  const on = layout === 'solo';
+  tabsEl.style.display = on ? '' : 'none';
+  if (!on) return;
+  const html = panes.map(p => {
+    const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
+    const cls = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
+    return `<button data-tab="${p.i}" class="${p === focused ? 'on' : ''}" title="${nome.replace(/"/g, '&quot;')} · ${p.st.title || ''}"><span class="dot ${cls}"></span><span class="tn">${nome.replace(/</g, '&lt;')}</span></button>`;
+  }).join('');
+  if (tabsEl.innerHTML !== html) tabsEl.innerHTML = html;
+}
+tabsEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  solo(panes[Number(b.dataset.tab)], false);
+});
+document.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => setLayout(b.dataset.layout));
+document.getElementById('reloadAll').onclick = () => panes.forEach(p => p.wv?.reload());
+muteAllBtn.onclick = () => {
+  const anyOn = panes.some(p => !p.muted);
+  panes.forEach(p => { p.muted = anyOn; store.set(key('mute' + p.i), p.muted); p.refreshMute(); });
+};
+
+// ---------------- Status ----------------
+function setSt(p, text, cls = '') {
+  if (p.lastSt !== text) {
+    p.lastSt = text;
+    window.registro?.add(`conta ${p.i + 1}: ${text}${layout === 'solo' ? (focused === p ? ' [tela cheia]' : ' [oculta]') : ''}`);
+  }
+  p.st.className = 'chip st ' + cls;
+  p.st.querySelector('.txt').textContent = text;
+  p.st.title = text;
+  p.online = cls === 'ok';
+  p.el.classList.toggle('online', p.online);
+  p.el.classList.toggle('warn', cls === 'warn');
+  refreshHeader();
+}
+
+// ---------------- Login automático ----------------
+// 'out' = formulário de login do PokeAFK visível, 'in' = jogo carregado.
+const DETECT = `(() => {
+  if (document.readyState !== 'complete') return 'loading';
+  // Tela inicial do site (antes do jogo): clica em "Jogar".
+  const play = [...document.querySelectorAll('[data-play]')].find(b => b.getClientRects().length);
+  if (play) { play.click(); return 'landing'; }
+  // "Bem-vindo de volta": clica em "Continuar como ...".
+  // Se o jogo mostrar erro nessa tela, troca para o login normal (o login automático assume).
+  const cont = [...document.querySelectorAll('[data-cont]')].find(b => b.getClientRects().length);
+  if (cont) {
+    const err = (cont.closest('[data-state]') || document).querySelector('.err');
+    if (err && err.textContent.trim()) document.querySelector('[data-other]')?.click();
+    else if (!cont.disabled) cont.click();
+    return 'landing';
+  }
+  const f = document.querySelector('form.login');
+  if (f && f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden') return 'out';
+  // Aviso "Reconectando" do jogo na tela (a conexão com o servidor caiu).
+  const rc = document.querySelector('.rc-word');
+  if (rc && rc.getClientRects().length && rc.textContent.trim() !== 'Conectado!') return 'recon';
+  return 'in';
+})()`;
+
+const fillScript = (c) => `(() => {
+  const f = document.querySelector('form.login');
+  if (!f) return 'noform';
+  const setVal = (el, v) => {
+    if (!el) return;
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  setVal(f.querySelector('input[name=name]'), ${JSON.stringify(c.email)});
+  setVal(f.querySelector('input[name=pass]'), ${JSON.stringify(c.pass)});
+  setTimeout(() => {
+    const b = f.querySelector('button[type=submit]');
+    b ? b.click() : f.requestSubmit();
+  }, 400);
+  return 'ok';
+})()`;
+
+const MAX_TENTATIVAS = 3;       // para de tentar se errar 3x (evita bloquear a conta)
+const ESPERA_TENTATIVA = 45000;
+const RAPIDO = 5000;            // intervalo da fase rápida (logo após carregar/tentar logar)
+
+function schedule(p, ms) {
+  clearTimeout(p.timer);
+  if (!p.wv) return;
+  p.timer = setTimeout(() => checkLogin(p), ms);
+}
+function nextDelay(p) {
+  if (p.fast > 0) { p.fast--; return RAPIDO; }
+  return (cfg.every || 30) * 1000;
+}
+
+async function checkLogin(p) {
+  const wv = p.wv;
+  if (!wv) return;
+  let r;
+  try { r = wv.isLoading() ? 'loading' : await wv.executeJavaScript(DETECT); }
+  catch { r = 'loading'; }
+  if (p.wv !== wv) return;
+  try { await handle(p, wv, r); }
+  finally { if (p.wv === wv) schedule(p, r === 'loading' ? RAPIDO : nextDelay(p)); }
+}
+
+// Conta presa em "Reconectando": o jogo tenta voltar sozinho; se não voltar nesse tempo,
+// o app recarrega a página. A espera cresce a cada recarga seguida (2, 5, 10 minutos).
+const ESPERA_RECON = [2, 5, 10];
+
+async function handle(p, wv, r) {
+  if (r === 'recon') {
+    p.inStreak = 0;
+    p.reconSince ??= Date.now();
+    const lim = ESPERA_RECON[Math.min(p.reconReloads, ESPERA_RECON.length - 1)] * 60000;
+    if (Date.now() - p.reconSince >= lim) {
+      p.reconSince = null;
+      p.reconReloads++;
+      setSt(p, 'sem conexão, recarregando…', 'warn');
+      wv.reload();
+    } else {
+      setSt(p, 'reconectando…', 'warn');
+    }
+    return;
+  }
+  if (r !== 'loading') p.reconSince = null;
+  if (r === 'in') {
+    p.inStreak++;
+    if (p.inStreak >= 10) p.reconReloads = 0;   // ficou estável: zera a espera
+    if (p.inStreak >= 2) {
+      if (!p.wasIn) { p.wasIn = true; p.fails = 0; }
+      setSt(p, 'online', 'ok');
+    } else if (!p.online) {
+      setSt(p, 'conectando…', 'load');
+    }
+    return;
+  }
+  if (r === 'landing') {
+    p.inStreak = 0;
+    p.fast = Math.max(p.fast, 6);   // volta a conferir rápido depois de entrar
+    setSt(p, 'entrando no jogo…', 'load');
+    return;
+  }
+  if (r !== 'out') return;
+  p.inStreak = 0;
+
+  // Estava logada e o login caiu: recarrega a página (depois o login automático entra).
+  if (p.wasIn && cfg.reloadOnLogout) {
+    p.wasIn = false;
+    p.lastTry = 0;
+    setSt(p, 'login caiu, recarregando…', 'warn');
+    wv.reload();
+    return;
+  }
+  p.wasIn = false;
+
+  if (!cfg.autoLogin) { setSt(p, 'deslogada', 'warn'); return; }
+  const c = await window.creds.get(p.credKey);
+  if (!c) { setSt(p, 'deslogada · configure a chave', 'warn'); return; }
+  if (p.fails >= MAX_TENTATIVAS) { setSt(p, 'login falhou · confira a chave', 'warn'); return; }
+  if (Date.now() - p.lastTry < ESPERA_TENTATIVA) return;
+
+  p.lastTry = Date.now();
+  p.fails++;
+  p.fast = 6;
+  setSt(p, `entrando… (${p.fails}/${MAX_TENTATIVAS})`, 'load');
+  try { await wv.executeJavaScript(fillScript(c)); } catch {}
+}
+
+// ---------------- Diálogo: login da conta ----------------
+const credDlg = document.getElementById('credDlg');
+const dEmail = document.getElementById('credEmail');
+const dPass = document.getElementById('credPass');
+document.getElementById('credIcon').innerHTML = IC.key;
+let credPane = null;
+
+async function refreshKeys() {
+  const emails = await window.creds.emails(ID);
+  panes.forEach(p => {
+    const b = p.el.querySelector('[data-a=key]');
+    b.classList.toggle('has', !!emails[p.i]);
+    b.title = emails[p.i] ? 'Login automático: ' + emails[p.i] : 'Configurar login automático';
+  });
+}
+async function openCred(p) {
+  credPane = p;
+  document.getElementById('credTitle').textContent = p.el.querySelector('input.name').value;
+  const emails = await window.creds.emails(ID);
+  const has = emails[p.i];
+  dEmail.value = has || '';
+  dPass.value = '';
+  dPass.placeholder = has ? 'Salva · digite para trocar' : '';
+  dPass.required = !has;
+  document.getElementById('credDel').style.visibility = has ? 'visible' : 'hidden';
+  credDlg.showModal();
+  dEmail.focus();
+}
+document.getElementById('credForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p = credPane;
+  let pass = dPass.value;
+  if (!pass) { const old = await window.creds.get(p.credKey); pass = old?.pass || ''; }
+  if (!dEmail.value.trim() || !pass) return;
+  const ok = await window.creds.set(p.credKey, dEmail.value.trim(), pass);
+  if (!ok) { alert('Não foi possível salvar com criptografia neste computador.'); return; }
+  dPass.value = '';
+  credDlg.close();
+  p.fails = 0; p.lastTry = 0; p.fast = 6;
+  refreshKeys(); schedule(p, 500);
+});
+document.getElementById('credDel').onclick = async () => {
+  await window.creds.remove(credPane.credKey);
+  dPass.value = ''; credDlg.close(); refreshKeys();
+};
+document.getElementById('credCancel').onclick = () => { dPass.value = ''; credDlg.close(); };
+
+// ---------------- Diálogo: configurações ----------------
+const setDlg = document.getElementById('setDlg');
+const sAuto = document.getElementById('sAuto'), sReload = document.getElementById('sReload'), sAwake = document.getElementById('sAwake'), sMem = document.getElementById('sMem'), sEvery = document.getElementById('sEvery');
+document.getElementById('setIcon').innerHTML = IC.cog;
+document.getElementById('settingsBtn').onclick = () => {
+  sAuto.checked = cfg.autoLogin;
+  sReload.checked = cfg.reloadOnLogout;
+  sAwake.checked = !!cfg.keepAwake;
+  sMem.value = String(cfg.memLimit || 0);
+  sEvery.value = String(cfg.every);
+  setDlg.showModal();
+};
+document.getElementById('setForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  Object.assign(cfg, { autoLogin: sAuto.checked, reloadOnLogout: sReload.checked, every: Number(sEvery.value), keepAwake: sAwake.checked, memLimit: Number(sMem.value) });
+  store.set(key('cfg'), cfg);
+  window.energia?.manterTela(cfg.keepAwake);
+  setDlg.close();
+  panes.forEach(p => { p.fast = 2; schedule(p, 500); });
+});
+document.getElementById('setCancel').onclick = () => setDlg.close();
+
+// ---------------- Início ----------------
+// macOS: tela cheia nativa tira o recuo dos botões da janela
+window.aoMudarTelaCheia?.(v => document.body.classList.toggle('fs', v));
+window.energia?.manterTela(cfg.keepAwake);
+
+for (let i = 0; i < N; i++) makePane(i);
+setLayout(layout === 'solo' ? '2x2' : layout);
+refreshKeys();
+
+// ---------------- Monitor de memória ----------------
+const MEM_INTERVALO = 10000;     // mede a cada 10 s
+const MEM_SEGUIDAS = 3;          // acima do limite por 3 medições (30 s) para recarregar
+const MEM_ESPERA = 10 * 60000;   // no máximo uma recarga por memória a cada 10 min por conta
+const GB = 1024 ** 3;
+const fmtMem = (b) => b >= GB ? (b / GB).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1024 ** 2) + ' MB';
+const ramChip = document.getElementById('ramChip'), ramTxt = document.getElementById('ramTxt');
+
+async function medirMemoria() {
+  if (!window.memoria) return;
+  const ids = panes.map(p => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } });
+  let m;
+  try { m = await window.memoria.info(ids); } catch { return; }
+
+  // Cabeçalho: total do app e situação do Mac
+  ramTxt.textContent = `RAM ${fmtMem(m.app)}` + (m.livrePct != null ? ` · ${ehMac ? 'Mac' : 'PC'} ${m.livrePct}% livre` : '');
+  ramChip.title = `O app está usando ${fmtMem(m.app)} de ${fmtMem(m.total)}.` +
+    (m.livrePct != null ? `\nMemória livre no ${ehMac ? 'Mac' : 'PC'}: ${m.livrePct}%.` : '') +
+    (m.swap != null ? `\nSwap em uso: ${fmtMem(m.swap)} (memória que transbordou para o disco).` : '') +
+    `\nSe ficar amarelo ou vermelho, desligue uma conta pelo botão de energia.`;
+  ramChip.classList.toggle('bad', m.livrePct != null && m.livrePct < 10);
+  ramChip.classList.toggle('warn', m.livrePct != null && m.livrePct >= 10 && m.livrePct < 25);
+
+  // Cada conta
+  const ref = (cfg.memLimit || 1.5) * GB;
+  panes.forEach((p, i) => {
+    const chip = p.el.querySelector('.ram');
+    const b = m.contas[i];
+    chip.textContent = b ? fmtMem(b) : '—';
+    chip.title = b ? `Esta conta está usando ${fmtMem(b)}` : 'Memória usada por esta conta';
+    chip.classList.toggle('bad', !!b && b >= ref);
+    chip.classList.toggle('warn', !!b && b >= ref * 0.8 && b < ref);
+
+    // Recarregar automaticamente se passar do limite (igual ao botão de recarregar)
+    if (!cfg.memLimit || !b || !p.wv) { p.memAlta = 0; return; }
+    p.memAlta = b >= cfg.memLimit * GB ? p.memAlta + 1 : 0;
+    if (p.memAlta >= MEM_SEGUIDAS && Date.now() - p.memReloadAt >= MEM_ESPERA) {
+      p.memAlta = 0;
+      p.memReloadAt = Date.now();
+      setSt(p, `memória alta (${fmtMem(b)}), recarregando…`, 'warn');
+      p.wv.reload();
+    }
+  });
+}
+setInterval(medirMemoria, MEM_INTERVALO);
+setTimeout(medirMemoria, 3000);
+
+</script>
+</body>
+</html>

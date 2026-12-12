@@ -1,0 +1,38 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('plataforma', process.platform);
+
+contextBridge.exposeInMainWorld('creds', {
+  emails: (gameId) => ipcRenderer.invoke('cred:emails', gameId),
+  get: (key) => ipcRenderer.invoke('cred:get', key),
+  set: (key, email, pass) => ipcRenderer.invoke('cred:set', key, email, pass),
+  remove: (key) => ipcRenderer.invoke('cred:del', key),
+});
+
+// Registro de quedas e recargas (arquivo registro.txt na pasta de dados do app).
+contextBridge.exposeInMainWorld('registro', {
+  add: (linha) => ipcRenderer.send('registro:add', String(linha).slice(0, 300)),
+});
+
+// Opção "Manter a tela ligada" (impede o Mac de apagar a tela).
+contextBridge.exposeInMainWorld('energia', {
+  manterTela: (ligado) => ipcRenderer.send('energia:tela', !!ligado),
+});
+
+// Tela cheia nativa do macOS: os botões da janela somem, então o cabeçalho tira o recuo.
+contextBridge.exposeInMainWorld('aoMudarTelaCheia', (cb) => {
+  ipcRenderer.on('tela-cheia', (_e, v) => cb(!!v));
+});
+
+// Monitor de memória: ids = webContentsId de cada conta (null se desligada).
+contextBridge.exposeInMainWorld('memoria', {
+  info: (ids) => ipcRenderer.invoke('mem:info', ids),
+});
+
+// Cor de destaque do macOS (segue a cor do Mac).
+contextBridge.exposeInMainWorld('sistema', {
+  aoMudarCor: (cb) => {
+    ipcRenderer.on('cor', (_e, c) => cb(c));
+    ipcRenderer.invoke('cor:atual').then(cb);
+  },
+});
