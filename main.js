@@ -342,7 +342,7 @@ ipcMain.handle('upd:instalar', async () => {
         'rm -rf "$APP.antigo"',
         'mv "$APP" "$APP.antigo" && /usr/bin/ditto "$NOVO" "$APP" && rm -rf "$APP.antigo" || { rm -rf "$APP"; mv "$APP.antigo" "$APP"; }',
         '/usr/bin/xattr -cr "$APP" 2>/dev/null',
-        'open "$APP"',
+        process.env.POKEAFK_DADOS ? `open --env POKEAFK_DADOS=${JSON.stringify(process.env.POKEAFK_DADOS)} "$APP"` : 'open "$APP"',
         `rm -rf ${JSON.stringify(pasta)}`,
       ].join('\n'), { mode: 0o755 });
       spawn('/bin/bash', [script], { detached: true, stdio: 'ignore' }).unref();
