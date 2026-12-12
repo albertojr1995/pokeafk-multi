@@ -5,7 +5,8 @@ const fs = require('fs');
 const isMac = process.platform === 'darwin';
 
 // Pasta de dados fixa (mantém logins e configurações mesmo que o nome do app mude).
-app.setPath('userData', path.join(app.getPath('appData'), 'PokeAFK Multi'));
+// Testes: POKEAFK_DADOS aponta para uma pasta temporária (nunca mexe nos logins reais).
+app.setPath('userData', process.env.POKEAFK_DADOS || path.join(app.getPath('appData'), 'PokeAFK Multi'));
 
 // ---- Credenciais: senha criptografada pelas Chaves (Keychain) do macOS, só abre neste usuário do Mac ----
 // Chave = "<idDoJogo>:<conta 0-3>"
@@ -172,7 +173,7 @@ app.whenReady().then(async () => {
     try { app.dock.setIcon(path.join(__dirname, 'build', 'icon-1024.png')); } catch {}
   }
   powerSaveBlocker.start('prevent-app-suspension');
-  registrar(`app aberto (versão ${app.getVersion()})`);
+  registrar(`app aberto (versão ${VERSAO})`);
   await limparCacheAntigo();
   for (let i = 1; i <= 4; i++) liberarArquivosDoJogo(session.fromPartition(`persist:conta${i}`));
   createWindow();
@@ -229,3 +230,137 @@ function overlayWindows() {
   return { color: '#00000000', symbolColor: escuro ? '#eceef3' : '#1d1d1f', height: 52 };
 }
 ipcMain.handle('cor:atual', () => corDestaque());
+
+// ======================================================================
+// Atualização automática (Mac e Windows) pelas versões publicadas no GitHub.
+// O GitHub Actions gera os dois instaladores a cada versão nova (tag vX.Y.Z).
+// Mac: baixa o .zip, troca o app na pasta Aplicativos e reabre (o app não é assinado,
+//      então o atualizador padrão do Electron não funciona no Mac).
+// Windows: baixa o instalador .exe e roda em modo silencioso; ele reabre o app.
+// ======================================================================
+const REPO = 'albertojr1995/pokeafk-multi';
+const VERSAO = require('./package.json').version;
+const { net } = require('electron');
+const { spawn } = require('child_process');
+
+const numVersao = (v) => String(v).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+function maisNova(a, b) {           // a > b ?
+  const x = numVersao(a), y = numVersao(b);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+function arquivoDaVersao(assets) {
+  return (assets || []).find(a => isMac ? /-mac\.zip$/i.test(a.name) : /\.exe$/i.test(a.name)) || null;
+}
+
+let atualizacao = null;              // { versao, url, nome, tamanho }
+let instalando = false;
+const avisarJanela = (canal, dados) => BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed()) w.webContents.send(canal, dados); });
+
+async function verificarAtualizacao() {
+  try {
+    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { 'User-Agent': 'PokeAFK-Multi', Accept: 'application/vnd.github+json' },
+    });
+    if (!r.ok) return { atual: VERSAO, erro: r.status === 404 ? null : `GitHub respondeu ${r.status}` };
+    const rel = await r.json();
+    const arq = arquivoDaVersao(rel.assets);
+    if (maisNova(rel.tag_name, VERSAO) && arq) {
+      atualizacao = { versao: String(rel.tag_name).replace(/^v/, ''), url: arq.browser_download_url, nome: arq.name, tamanho: arq.size };
+      avisarJanela('upd:disponivel', { versao: atualizacao.versao });
+    } else {
+      atualizacao = null;
+    }
+    return { atual: VERSAO, nova: atualizacao?.versao || null };
+  } catch (e) {
+    return { atual: VERSAO, erro: 'sem conexão com o GitHub' };
+  }
+}
+ipcMain.handle('upd:verificar', () => verificarAtualizacao());
+ipcMain.handle('upd:versao', () => VERSAO);
+
+async function baixar(url, destino, tamanho) {
+  const r = await net.fetch(url, { headers: { 'User-Agent': 'PokeAFK-Multi' } });
+  if (!r.ok || !r.body) throw new Error(`download falhou (${r.status})`);
+  const total = Number(r.headers.get('content-length')) || tamanho || 0;
+  const arq = fs.createWriteStream(destino);
+  const leitor = r.body.getReader();
+  let recebido = 0, ultimo = -1;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    recebido += value.length;
+    if (!arq.write(Buffer.from(value))) await new Promise(res => arq.once('drain', res));
+    const pct = total ? Math.floor(recebido / total * 100) : 0;
+    if (pct !== ultimo) { ultimo = pct; avisarJanela('upd:progresso', { pct }); }
+  }
+  await new Promise((res, rej) => arq.end(err => err ? rej(err) : res()));
+  if (tamanho && fs.statSync(destino).size !== tamanho) throw new Error('arquivo baixado incompleto');
+}
+
+ipcMain.handle('upd:instalar', async () => {
+  if (instalando) return { ok: false, erro: 'já está atualizando' };
+  if (!atualizacao) await verificarAtualizacao();
+  if (!atualizacao) return { ok: false, erro: 'nenhuma atualização encontrada' };
+  if (!app.isPackaged) return { ok: false, erro: 'só funciona no app instalado' };
+
+  // Mac: o app precisa estar numa pasta onde dá para trocá-lo (ex.: Aplicativos).
+  const appMac = isMac ? path.resolve(process.execPath, '..', '..', '..') : null;
+  if (isMac) {
+    if (!appMac.endsWith('.app') || appMac.includes('AppTranslocation') || appMac.startsWith('/Volumes/')) {
+      return { ok: false, erro: 'mova o app para a pasta Aplicativos e abra de lá' };
+    }
+    try { fs.accessSync(path.dirname(appMac), fs.constants.W_OK); }
+    catch { return { ok: false, erro: 'sem permissão para trocar o app nesta pasta' }; }
+  }
+
+  instalando = true;
+  try {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'pokeafk-atualizacao-'));
+    const arquivo = path.join(pasta, atualizacao.nome);
+    registrar(`atualização: baixando versão ${atualizacao.versao}`);
+    await baixar(atualizacao.url, arquivo, atualizacao.tamanho);
+    avisarJanela('upd:progresso', { pct: 100, instalando: true });
+    registrar(`atualização: instalando versão ${atualizacao.versao}`);
+
+    if (isMac) {
+      const extraido = path.join(pasta, 'novo');
+      fs.mkdirSync(extraido);
+      await new Promise((res, rej) => {
+        const p = spawn('/usr/bin/ditto', ['-x', '-k', arquivo, extraido]);
+        p.on('exit', c => c === 0 ? res() : rej(new Error('não consegui abrir o arquivo baixado')));
+      });
+      const novoApp = fs.readdirSync(extraido).find(n => n.endsWith('.app'));
+      if (!novoApp) throw new Error('arquivo baixado sem o app');
+      // Script que espera este app fechar, troca pelo novo e abre de novo.
+      const script = path.join(pasta, 'trocar.sh');
+      fs.writeFileSync(script, [
+        '#!/bin/bash',
+        `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.5; done`,
+        `APP=${JSON.stringify(appMac)}`,
+        `NOVO=${JSON.stringify(path.join(extraido, novoApp))}`,
+        'rm -rf "$APP.antigo"',
+        'mv "$APP" "$APP.antigo" && /usr/bin/ditto "$NOVO" "$APP" && rm -rf "$APP.antigo" || { rm -rf "$APP"; mv "$APP.antigo" "$APP"; }',
+        '/usr/bin/xattr -cr "$APP" 2>/dev/null',
+        'open "$APP"',
+        `rm -rf ${JSON.stringify(pasta)}`,
+      ].join('\n'), { mode: 0o755 });
+      spawn('/bin/bash', [script], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      // Instalador do Windows em modo silencioso; --force-run reabre o app no fim.
+      spawn(arquivo, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    }
+    setTimeout(() => app.quit(), 800);
+    return { ok: true };
+  } catch (e) {
+    instalando = false;
+    registrar(`atualização falhou: ${e.message}`);
+    return { ok: false, erro: e.message };
+  }
+});
+
+// Confere 30 s depois de abrir e depois a cada 1 hora.
+app.whenReady().then(() => {
+  setTimeout(verificarAtualizacao, 30 * 1000);
+  setInterval(verificarAtualizacao, 60 * 60 * 1000);
+});

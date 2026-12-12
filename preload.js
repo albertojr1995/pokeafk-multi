@@ -36,3 +36,12 @@ contextBridge.exposeInMainWorld('sistema', {
     ipcRenderer.invoke('cor:atual').then(cb);
   },
 });
+
+// Atualização automática pelo GitHub.
+contextBridge.exposeInMainWorld('atualizador', {
+  versao: () => ipcRenderer.invoke('upd:versao'),
+  verificar: () => ipcRenderer.invoke('upd:verificar'),
+  instalar: () => ipcRenderer.invoke('upd:instalar'),
+  aoDisponivel: (cb) => ipcRenderer.on('upd:disponivel', (_e, d) => cb(d)),
+  aoProgresso: (cb) => ipcRenderer.on('upd:progresso', (_e, d) => cb(d)),
+});

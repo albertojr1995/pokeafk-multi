@@ -25,18 +25,21 @@
       "package.json"
     ],
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "target": [{ "target": "dmg", "arch": ["arm64"] }, { "target": "zip", "arch": ["arm64"] }],
+      "artifactName": "PokeAFK-Multi-${version}-${arch}-mac.${ext}",
       "category": "public.app-category.games",
       "icon": "build/icon-1024.png"
     },
     "dmg": {
-      "title": "PokeAFK Multi"
+      "title": "PokeAFK Multi",
+      "artifactName": "PokeAFK-Multi-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "build/icon.png"
     },
     "nsis": {
+      "artifactName": "PokeAFK-Multi-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

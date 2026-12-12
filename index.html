@@ -315,6 +315,13 @@
   .dfoot { display: flex; gap: 8px; padding: 18px 22px 20px; }
   .btn.ghost-danger { background: transparent; border-color: transparent; box-shadow: none; color: var(--red); }
   .btn.ghost-danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+
+  /* Botão de atualização no topo (destaque citrus, pulsando de leve) */
+  header .btn.upd { background: var(--accent); color: var(--accent-ink); font-weight: 600; border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 0 var(--accent-ring); animation: chama 2.4s ease-in-out infinite; }
+  header .btn.upd svg { color: var(--accent-ink); }
+  header .btn.upd[disabled] { animation: none; opacity: .85; }
+  @keyframes chama { 50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 5px transparent; } 0% { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 0 var(--accent-ring); } }
 </style>
 </head>
 <body>
@@ -333,6 +340,7 @@
   </div>
   <div class="seg tabs" id="tabs" style="display:none"></div>
   <span class="spacer"></span>
+  <button class="btn primary upd" id="updBtn" style="display:none"></button>
   <button class="btn icon" id="muteAll"></button>
   <button class="btn icon" id="settingsBtn" title="Configurações"></button>
   <button class="btn primary" id="reloadAll"></button>
@@ -399,6 +407,12 @@
           </select>
         </div>
         <label class="row toggle"><span class="tl"><b>Manter a tela ligada</b><span>Impede o Mac de apagar a tela (gasta mais bateria)</span></span><input type="checkbox" id="sAwake"></label>
+      </div>
+      <div class="group">
+        <div class="row">
+          <span class="tl"><b>Versão <span id="verAtual">…</span></b><span id="verInfo">O app confere atualizações sozinho a cada hora</span></span>
+          <button type="button" class="btn" id="verBtn">Verificar agora</button>
+        </div>
       </div>
     </div>
     <div class="dfoot">
@@ -929,6 +943,48 @@ async function medirMemoria() {
 setInterval(medirMemoria, MEM_INTERVALO);
 setTimeout(medirMemoria, 3000);
 
+
+// ---------------- Atualização automática ----------------
+const updBtn = document.getElementById('updBtn');
+const verBtn = document.getElementById('verBtn'), verInfo = document.getElementById('verInfo');
+const IC_DOWN = svg('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>');
+let novaVersao = null;
+
+function mostrarAtualizacao(v) {
+  novaVersao = v;
+  updBtn.style.display = '';
+  updBtn.disabled = false;
+  updBtn.innerHTML = IC_DOWN + `Atualizar para ${v}`;
+  updBtn.title = `Versão ${v} disponível. Clique para baixar e instalar (o app reabre sozinho).`;
+  verInfo.textContent = `Versão ${v} disponível`;
+}
+async function instalarAtualizacao() {
+  updBtn.disabled = true;
+  updBtn.innerHTML = IC_DOWN + 'Baixando…';
+  const r = await window.atualizador.instalar();
+  if (!r.ok) {
+    updBtn.disabled = false;
+    updBtn.innerHTML = IC_DOWN + 'Tentar de novo';
+    updBtn.title = 'Não deu para atualizar: ' + r.erro;
+    verInfo.textContent = 'Não deu para atualizar: ' + r.erro;
+  }
+}
+if (window.atualizador) {
+  window.atualizador.versao().then(v => { document.getElementById('verAtual').textContent = v; });
+  window.atualizador.aoDisponivel(d => mostrarAtualizacao(d.versao));
+  window.atualizador.aoProgresso(d => {
+    updBtn.innerHTML = IC_DOWN + (d.instalando ? 'Instalando…' : `Baixando ${d.pct}%`);
+  });
+  updBtn.onclick = instalarAtualizacao;
+  verBtn.onclick = async () => {
+    verBtn.disabled = true; verInfo.textContent = 'Verificando…';
+    const r = await window.atualizador.verificar();
+    verBtn.disabled = false;
+    if (r.erro) verInfo.textContent = 'Não deu para verificar: ' + r.erro;
+    else if (r.nova) mostrarAtualizacao(r.nova);
+    else verInfo.textContent = 'Você está na versão mais nova';
+  };
+}
 </script>
 </body>
 </html>

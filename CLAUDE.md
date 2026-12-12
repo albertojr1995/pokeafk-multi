@@ -35,10 +35,22 @@ npm install
 npm run dist
 ```
 
-- Mac: `instalador/PokeAFK Multi-<versão>-arm64.dmg`. Instalar: fechar o app (Cmd+Q), abrir o .dmg, arrastar para Aplicativos, "Substituir". No Mac o Node fica em `~/.local/node/bin` (pôr no PATH).
-- Windows: `instalador/PokeAFK Multi Setup <versão>.exe`. Instalar: fechar o app e rodar o instalador por cima (mantém logins e configurações).
+- Mac: `instalador/PokeAFK-Multi-<versão>-arm64.dmg`. Instalar: fechar o app (Cmd+Q), abrir o .dmg, arrastar para Aplicativos, "Substituir". No Mac o Node fica em `~/.local/node/bin` (pôr no PATH).
+- Windows: `instalador/PokeAFK-Multi-Setup-<versão>.exe`. Instalar: fechar o app e rodar o instalador por cima (mantém logins e configurações).
 - Para rodar sem instalar: `Abrir PokeAFK.command` (Mac) ou `Abrir PokeAFK.bat` (Windows).
 
-## Mudanças nos dois computadores
+## Mudanças nos dois computadores e atualização automática
 
-O código fica num repositório privado no GitHub. Depois de mudar algo e testar: subir a versão, fazer commit com mensagem em português e `git push`. No outro computador: `git pull`, `npm install`, `npm run dist`. Antes de começar a mexer, sempre dê `git pull` para não trabalhar numa versão velha.
+O código fica no repositório **público** https://github.com/albertojr1995/pokeafk-multi (não há senhas nem dados pessoais nele; os logins ficam só em cada computador). Os apps instalados conferem a cada hora (e 30 s depois de abrir) a versão mais nova publicada ali e mostram no topo o botão **"Atualizar para X"**; nas Configurações há "Verificar agora". Mac: baixa o `.zip`, troca o app em Aplicativos e reabre. Windows: baixa o `Setup.exe` e instala em modo silencioso, reabrindo o app.
+
+Antes de mexer em qualquer coisa: `git pull`.
+
+**Para lançar uma versão nova** (depois de testar):
+1. Suba a versão em `package.json` (ex.: 1.3.0 → 1.3.1).
+2. `git add -A`, commit com mensagem em português explicando a mudança.
+3. `git tag v1.3.1` (igual à versão do package.json) e `git push origin main v1.3.1`.
+4. O GitHub Actions (`.github/workflows/lancar-versao.yml`) gera o instalador do Mac (`.dmg` + `-mac.zip`) e o do Windows (`.exe`) e publica a versão, uns 10 minutos depois. Acompanhe com `gh run watch` ou `gh run list`. Se falhar, corrija, suba a versão de novo e repita (não reaproveite uma tag que já foi usada).
+
+Não é preciso gerar os instaladores localmente para lançar; o `npm run dist` serve só para testar no próprio computador. A ferramenta `gh` (GitHub CLI) precisa estar logada (`gh auth login --web --scopes workflow`). No Mac ela fica em `~/.local/bin/gh`.
+
+Para testar o app sem tocar nos logins reais, defina `POKEAFK_DADOS=<pasta temporária>` antes de abrir.

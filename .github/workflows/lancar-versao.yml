@@ -1,0 +1,67 @@
+# Gera os instaladores do Mac e do Windows e publica a versão no GitHub.
+# Dispara quando uma tag vX.Y.Z é enviada (git push origin vX.Y.Z).
+# Os apps instalados veem a versão nova e mostram o botão "Atualizar".
+name: Lançar versão
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir versão do package.json
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "v$V" != "${GITHUB_REF_NAME}" ]; then
+            echo "A tag ${GITHUB_REF_NAME} não bate com a versão $V do package.json"; exit 1
+          fi
+      - name: Criar rascunho da versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "PokeAFK Multi ${GITHUB_REF_NAME#v}" --generate-notes
+
+  instaladores:
+    needs: preparar
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            alvo: --mac dmg zip --arm64
+            arquivos: instalador/*.dmg instalador/*-mac.zip
+          - os: windows-latest
+            alvo: --win nsis --x64
+            arquivos: instalador/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gerar instalador
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder ${{ matrix.alvo }} --publish never
+      - name: Enviar para a versão
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.arquivos }} --clobber
+
+  publicar:
+    needs: instaladores
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publicar a versão (os apps passam a ver a atualização)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
