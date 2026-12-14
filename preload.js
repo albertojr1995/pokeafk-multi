@@ -37,6 +37,17 @@ contextBridge.exposeInMainWorld('sistema', {
   },
 });
 
+// Abre a janela Monitor.
+contextBridge.exposeInMainWorld('abrirMonitor', () => ipcRenderer.send('monitor:abrir'));
+
+// Monitor preso na lateral: os dados chegam aqui e a página repassa para o painel.
+contextBridge.exposeInMainWorld('monitorLateral', {
+  aoMudar: (cb) => ipcRenderer.on('monitor:estado', (_e, d) => cb(d)),
+  opcao: (nome, valor) => ipcRenderer.send('monitor:opcao', nome, !!valor),
+  modo: (modo) => ipcRenderer.send('monitor:modo', modo),
+  desligar: () => ipcRenderer.send('monitor:desligar'),
+});
+
 // Atualização automática pelo GitHub.
 contextBridge.exposeInMainWorld('atualizador', {
   versao: () => ipcRenderer.invoke('upd:versao'),

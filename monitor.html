@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Monitor · PokeAFK Multi</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; user-select: none; font-variant-numeric: tabular-nums; }
+  .barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .barra b { flex: 1; font-size: 13px; }
+  button { background: #1f1f29; color: #9a9cab; border: 1px solid #30303d; border-radius: 7px; padding: 3px 9px; cursor: pointer; font: inherit; }
+  button.on { color: #B5D65A; border-color: #B5D65A66; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
+  .rotulo { color: #8b8d9c; font-size: 11px; }
+  .total { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
+  .total b { display: block; font-size: 15px; }
+  .verde { color: #4fd68a; } .vermelho { color: #ff7a85; } .azul { color: #a9b4ff; } .ouro { color: #ffcb47; } .fraco { color: #8b8d9c; }
+  .conta { border-left: 3px solid #8b8bff; }
+  .conta:nth-child(2) { border-left-color: #34c8e8; }
+  .conta:nth-child(3) { border-left-color: #3fd69a; }
+  .conta:nth-child(4) { border-left-color: #ffc53d; }
+  .linha { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .linha:first-child { margin-top: 0; }
+  .fim { margin-left: auto; }
+  .selo { border-radius: 5px; padding: 0 6px; font-size: 11px; background: #2a2a36; color: #b9bbc9; }
+  .selo.verde { background: #4fd68a22; color: #4fd68a; } .selo.vermelho { background: #ff7a8522; color: #ff7a85; }
+  .selo.ouro { background: #ffcb4722; color: #ffcb47; }
+  .trilho { height: 4px; background: #2c2c38; border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .trilho i { display: block; height: 100%; background: #8b8bff; }
+  .rodape { text-align: center; padding: 2px 0 6px; }
+  .rodape button { background: none; border: 0; text-decoration: underline; font-size: 11px; }
+  body.compacto .extra { display: none; }
+  body.lateral #fixado { display: none; }
+  @media (max-width: 400px) { .total { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="barra">
+  <b>Monitor</b>
+  <button id="avisos" title="Avisar shiny, ovo pronto, voto e conta caída">Avisos</button>
+  <button id="fixado" title="Manter por cima das outras janelas">Fixar</button>
+  <button id="compacto" title="Mostrar só o essencial">Compacto</button>
+  <button id="modo"></button>
+</div>
+<div id="total" class="caixa"></div>
+<div id="contas"></div>
+<div class="rodape"><button id="desligar" title="Para de escutar as contas e fecha esta janela">Desligar o Monitor</button></div>
+<script>
+const $ = (id) => document.getElementById(id);
+// Preso na lateral, o Monitor roda num quadro dentro do app e conversa com a página em volta.
+const NO_APP = window.parent !== window;
+if (NO_APP) {
+  document.body.classList.add('lateral');
+  const pedir = (pedido) => window.parent.postMessage(pedido, '*');
+  window.monitor = {
+    aoMudar: (cb) => addEventListener('message', (e) => { if (e.source === window.parent) cb(e.data); }),
+    opcao: (nome, valor) => pedir({ fazer: 'opcao', nome, valor }),
+    modo: (modo) => pedir({ fazer: 'modo', modo }),
+    desligar: () => pedir({ fazer: 'desligar' }),
+  };
+}
+$('modo').textContent = NO_APP ? 'Destacar' : 'Prender na lateral';
+$('modo').onclick = () => window.monitor.modo(NO_APP ? 'janela' : 'lateral');
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const n = (v) => {
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  for (const [lim, suf] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']]) {
+    if (a >= lim) return s + (a / lim).toLocaleString('pt-BR', { maximumFractionDigits: a / lim < 10 ? 2 : a / lim < 100 ? 1 : 0 }) + suf;
+  }
+  return s + Math.round(a);
+};
+const dinheiro = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₽${n(Math.abs(v))}`;
+const relogio = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000)), z = (x) => String(x).padStart(2, '0');
+  return `${Math.floor(t / 3600)}:${z(Math.floor(t / 60) % 60)}:${z(t % 60)}`;
+};
+const falta = (em) => (em <= Date.now() ? 'pronto' : relogio(em - Date.now()));
+const pct = (p) => Math.floor(p * 100) + '%';
+const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
+
+const ESTADOS = { cacando: ['verde', 'Caçando'], parada: ['', 'Parada'], caiu: ['vermelho', 'Caiu'] };
+
+function cartao(c, i) {
+  const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>`;
+  if (c.desligada) return `<div class="caixa conta"><div class="linha">${titulo}<span class="selo">Desligada</span></div></div>`;
+  if (!c.pronto) return `<div class="caixa conta"><div class="linha">${titulo}<span class="selo">Esperando o jogo…</span></div></div>`;
+  const [classe, texto] = ESTADOS[c.estado];
+  const voto = c.voto && (c.voto.liberado
+    ? '<span class="selo ouro fim">Voto liberado</span>'
+    : `<span class="selo verde fim">Voto ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h</span>`);
+  const p = c.lider;
+  const share = c.expShare.map(x =>
+    `<span class="selo">Exp. Share ${esc(x.nome)} Nv.${x.lv} · +${n(x.xp)} (${n(x.xpHora)}/h) · ${pct(x.pct)}</span>`).join('');
+  const ovos = [
+    c.casalEm ? `<span class="selo">Casal ${falta(c.casalEm)}</span>` : '',
+    c.ovos.length ? `<span class="selo">Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}</span>` : '',
+    c.ovosParados ? `<span class="selo">${c.ovosParados} ovo(s) sem incubadora</span>` : '',
+  ].join('');
+  return `<div class="caixa conta">
+    <div class="linha">${titulo}<span class="selo ${classe}">${texto}</span><span class="fraco">${relogio(c.ms)}</span>${voto || ''}</div>
+    ${p ? `<div class="linha"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
+    <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>` : ''}
+    ${share ? `<div class="linha extra">${share}</div>` : ''}
+    ${ovos ? `<div class="linha extra">${ovos}</div>` : ''}
+    <div class="linha"><b class="${cor(c.saldo)}">${dinheiro(c.saldo)}</b><span class="${cor(c.saldo)}">(${dinheiro(c.saldoHora)}/h)</span>
+      <span class="ouro">★ ${c.shinies}/${c.shiniesCapturados}</span><span class="selo" title="AFK Balls na mochila">AFK Ball: ${c.afkBall.toLocaleString('pt-BR')}</span><span class="fraco">${c.local ? esc(c.local) : 'sem sessão de caça'}</span></div>
+  </div>`;
+}
+
+let ultimo = null;
+function desenhar() {
+  if (!ultimo) return;
+  const { contas, cfg } = ultimo;
+  document.body.classList.toggle('compacto', cfg.compacto);
+  for (const k of ['avisos', 'fixado', 'compacto']) $(k).classList.toggle('on', cfg[k]);
+  const ok = contas.filter(c => c.pronto);
+  const soma = (k) => ok.reduce((a, c) => a + c[k], 0);
+  $('total').innerHTML = `
+    <div class="linha rotulo"><span>TOTAL DAS CONTAS · SESSÃO</span><span class="fim">${ok.filter(c => c.estado === 'cacando').length}/4 caçando</span></div>
+    <div class="total">
+      <div><span class="rotulo">Saldo</span><b class="${cor(soma('saldo'))}">${dinheiro(soma('saldo'))}</b><span class="${cor(soma('saldoHora'))}">${dinheiro(soma('saldoHora'))}/h</span></div>
+      <div><span class="rotulo">XP Pokémon</span><b class="azul">+${n(soma('xp'))}</b><span class="fraco">${n(soma('xpHora'))}/h</span></div>
+      <div><span class="rotulo">Shinies</span><b class="ouro">★ ${soma('shinies')}</b><span class="ouro">${soma('shiniesCapturados')} cap.</span></div>
+      <div><span class="rotulo">Abates / Cap.</span><b>${n(soma('abates'))} · ${n(soma('capturas'))}</b><span class="fraco">na sessão</span></div>
+    </div>`;
+  $('contas').innerHTML = contas.map(cartao).join('');
+}
+
+for (const k of ['avisos', 'fixado', 'compacto']) $(k).onclick = () => window.monitor.opcao(k, !ultimo?.cfg[k]);
+$('desligar').onclick = () => window.monitor.desligar();
+window.monitor.aoMudar((d) => { ultimo = d; desenhar(); });
+</script>
+</body>
+</html>

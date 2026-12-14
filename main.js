@@ -1,4 +1,4 @@
-const { app, BrowserWindow, powerSaveBlocker, ipcMain, safeStorage, session, webContents, systemPreferences, nativeTheme } = require('electron');
+const { app, BrowserWindow, powerSaveBlocker, ipcMain, safeStorage, session, webContents, systemPreferences, nativeTheme, shell } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -7,6 +7,12 @@ const isMac = process.platform === 'darwin';
 // Pasta de dados fixa (mantém logins e configurações mesmo que o nome do app mude).
 // Testes: POKEAFK_DADOS aponta para uma pasta temporária (nunca mexe nos logins reais).
 app.setPath('userData', process.env.POKEAFK_DADOS || path.join(app.getPath('appData'), 'PokeAFK Multi'));
+
+// Diagnóstico do Monitor (só escuta o que o jogo recebe): "Diagnostico do monitor.bat".
+if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
+
+// Janela Monitor (só escuta o que o jogo recebe).
+require('./monitor')();
 
 // ---- Credenciais: senha criptografada pelas Chaves (Keychain) do macOS, só abre neste usuário do Mac ----
 // Chave = "<idDoJogo>:<conta 0-3>"
@@ -126,9 +132,15 @@ app.on('web-contents-created', (_e, contents) => {
   if (contents.getType() !== 'webview') return;
   contents.setBackgroundThrottling(false);
 
+  // Canais de live (Twitch/Kick) abrem no navegador padrão do computador. O vínculo da conta usa
+  // id.twitch.tv / id.kick.com, que continuam dentro do app.
   // Popups (ex.: login) abrem numa janela que usa a MESMA sessão da conta.
   contents.setWindowOpenHandler(({ url }) => {
     if (!/^https?:/i.test(url)) return { action: 'deny' };
+    if (/^https:\/\/(www\.)?(twitch\.tv|kick\.com)\//i.test(url)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
     return {
       action: 'allow',
       overrideBrowserWindowOptions: {
