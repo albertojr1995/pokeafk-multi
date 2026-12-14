@@ -13,6 +13,7 @@ const ultimos = [null, null, null, null];   // último retrato, para saber o que
 let janela = null;          // Monitor destacado
 let principal = null;       // janela do app, onde fica o Monitor preso na lateral
 let cfg = null;
+const aoDesligar = [];      // quem depende da escuta (painel de hunts)
 
 const arquivo = () => path.join(app.getPath('userData'), 'monitor.json');
 function ler() {
@@ -82,6 +83,7 @@ function desligar() {
   for (const contents of vivas) { try { contents?.debugger.detach(); } catch {} }
   janela?.close();
   enviar();                 // esconde o painel lateral
+  aoDesligar.forEach(f => f());
 }
 
 // Botão "Monitor" do app: na lateral, mostra e esconde; destacado, abre a janela.
@@ -139,6 +141,9 @@ function passo() {
   enviar();
 }
 
+// O que o painel de hunts usa: o que a escuta já recebeu de cada conta.
+const api = { ligar, conta: (i) => (ler().ligado && vivas[i] ? contas[i] : null), aoDesligar: (f) => aoDesligar.push(f) };
+
 module.exports = function monitor() {
   ler();
   app.on('web-contents-created', (_e, contents) => {
@@ -174,4 +179,5 @@ module.exports = function monitor() {
       enviar();             // reabre o painel lateral como estava
     });
   });
+  return api;
 };

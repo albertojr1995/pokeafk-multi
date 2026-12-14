@@ -31,17 +31,28 @@ function receber(c, m, agora = Date.now()) {
   c.caiuEm = 0;
   if (m.t === 'welcome' && m.me) {
     c.me = m.me; c.sessao = null; c.abateEm = 0; c.votoLigado = !!m.voteOn;
+    c.liderUid = m.me.party?.[0]?.uid; c.troca = null;
   } else if (m.t === 'me' && c.me) {
     const antes = c.me.stats?.kills;
     const me = { ...c.me, ...(m.me || {}) };
     if (m.party) me.party = juntarEquipe(c.me.party, m.party);
     if (m.box) me.box = juntarEquipe(c.me.box, m.box);
     c.me = me;
+    // Trocou o Pokémon principal: guarda até onde a sessão tinha ido com o anterior.
+    const uid = me.party?.[0]?.uid;
+    if (uid !== c.liderUid) { c.liderUid = uid; c.troca = c.sessao; }
     if (antes !== undefined && me.stats?.kills > antes) c.abateEm = agora;
   } else if (m.t === 'analyzer' && m.s) {
     if (c.sessao && m.s.start === c.sessao.start && m.s.kills > c.sessao.kills) c.abateEm = agora;
     c.sessao = m.s; c.sessaoEm = agora;
   }
+}
+
+// A parte da sessão de caça feita com o Pokémon principal de agora (para comparar com estimativas).
+function sessaoDoLider(c) {
+  const s = c.sessao, t = c.troca;
+  if (!s || !t || t.start !== s.start) return s;
+  return { ...s, ms: s.ms - t.ms, kills: s.kills - t.kills, monExp: (s.monExp || 0) - (t.monExp || 0) };
 }
 
 const especie = (dex) => dados.especies[dex]?.[0] || `#${dex}`;
@@ -73,7 +84,8 @@ function retrato(c, agora = Date.now()) {
   const porHora = (v) => (ms > 0 ? v / (Math.max(ms, 60000) / 3600000) : 0);
 
   const todos = [...(me.party || []), ...(me.box || [])];
-  const lider = todos.find(p => p.uid === s?.pace?.uid) || me.party?.[0];
+  // O principal é o primeiro da equipe. A sessão de caça continua apontando o anterior depois de uma troca.
+  const lider = me.party?.[0];
   const pokemon = (p, xp) => p && {
     nome: p.nick || especie(p.dex), lv: p.lv, shiny: !!p.shiny,
     pct: progresso(p), xp, xpHora: porHora(xp),
@@ -129,4 +141,4 @@ function avisos(antes, depois) {
   return lista;
 }
 
-module.exports = { usarDados, novaConta, receber, retrato, avisos, juntarEquipe };
+module.exports = { usarDados, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider };

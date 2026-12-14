@@ -25,6 +25,7 @@ O usuário não programa: rode os comandos você mesmo, explique só o que ele p
 - `index.html`: toda a interface (CSS + JS). Classes `body.mac` / `body.win` para o que muda por sistema.
 - `escuta.js`, `monitor.js`, `calculos.js`, `monitor.html`, `preload-monitor.js`: janela Monitor. **Só escuta** o que o jogo recebe (a conexão fica num worker); nunca enviar mensagens ao jogo nem usar `Runtime.enable`.
 - `dados-jogo.json`: preços, nomes e curva de XP do jogo; o app atualiza a própria cópia quando o jogo muda (`coletar-dados.js`); `npx electron scripts/dados-jogo.js` refaz a que vai junto.
+- `hunts.js`, `hunts-calculo.js`, `hunts.html`, `preload-hunts.js`: painel "Melhores hunts" (XP, dinheiro e os dois). Usa o que o Monitor escuta. A estimativa é a do próprio jogo: o código do site roda numa janela escondida **sem login** e as funções são achadas pelo formato (`exportarFuncoes`). Só lê; nunca trocar de caçada pelo usuário.
 - `diagnostico.js` (`Diagnostico do monitor.bat`): anota os campos recebidos, para investigar mudanças do jogo.
 - `build/icon.svg`: ícone original; `build/icon-1024.png` (Mac) e `build/icon.png` (256, Windows) são gerados dele.
 - `scripts/build.js`: gera o instalador do sistema atual (`.dmg` arm64 no Mac, `.exe` NSIS x64 no Windows) em `instalador/`.

@@ -12,7 +12,9 @@ app.setPath('userData', process.env.POKEAFK_DADOS || path.join(app.getPath('appD
 if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
 
 // Janela Monitor (só escuta o que o jogo recebe).
-require('./monitor')();
+const monitor = require('./monitor')();
+// Painel "Melhores hunts": usa o que o Monitor escuta.
+require('./hunts')(monitor);
 
 // ---- Credenciais: senha criptografada pelas Chaves (Keychain) do macOS, só abre neste usuário do Mac ----
 // Chave = "<idDoJogo>:<conta 0-3>"

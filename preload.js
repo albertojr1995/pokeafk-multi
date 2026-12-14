@@ -48,6 +48,15 @@ contextBridge.exposeInMainWorld('monitorLateral', {
   desligar: () => ipcRenderer.send('monitor:desligar'),
 });
 
+// Painel "Melhores hunts": botão do topo e painel preso na lateral.
+contextBridge.exposeInMainWorld('huntsLateral', {
+  abrir: () => ipcRenderer.send('hunts:abrir'),
+  aoMudar: (cb) => ipcRenderer.on('hunts:estado', (_e, d) => cb(d)),
+  modo: (modo) => ipcRenderer.send('hunts:modo', modo),
+  fechar: () => ipcRenderer.send('hunts:fechar'),
+  atualizar: () => ipcRenderer.send('hunts:atualizar'),
+});
+
 // Atualização automática pelo GitHub.
 contextBridge.exposeInMainWorld('atualizador', {
   versao: () => ipcRenderer.invoke('upd:versao'),

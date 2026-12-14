@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Monitor · PokeAFK Multi</title>
 <style>
+  * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; user-select: none; font-variant-numeric: tabular-nums; }
   .barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -59,6 +60,8 @@ if (NO_APP) {
     modo: (modo) => pedir({ fazer: 'modo', modo }),
     desligar: () => pedir({ fazer: 'desligar' }),
   };
+  // A altura do conteúdo, para o painel de hunts ocupar o que sobra embaixo.
+  new ResizeObserver(() => pedir({ fazer: 'altura', valor: document.body.offsetHeight })).observe(document.body);
 }
 $('modo').textContent = NO_APP ? 'Destacar' : 'Prender na lateral';
 $('modo').onclick = () => window.monitor.modo(NO_APP ? 'janela' : 'lateral');

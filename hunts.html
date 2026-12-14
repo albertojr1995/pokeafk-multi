@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Melhores hunts · PokeAFK Multi</title>
+<style>
+  * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; user-select: none; font-variant-numeric: tabular-nums; }
+  .barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .barra b { flex: 1; font-size: 13px; }
+  button { background: #1f1f29; color: #9a9cab; border: 1px solid #30303d; border-radius: 7px; padding: 3px 9px; cursor: pointer; font: inherit; }
+  button.on { color: #B5D65A; border-color: #B5D65A66; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
+  .rotulo { color: #8b8d9c; font-size: 11px; }
+  .verde { color: #4fd68a; } .azul { color: #a9b4ff; } .ouro { color: #ffcb47; } .fraco { color: #8b8d9c; }
+  .conta { border-left: 3px solid #8b8bff; }
+  .conta.c1 { border-left-color: #34c8e8; }
+  .conta.c2 { border-left-color: #3fd69a; }
+  .conta.c3 { border-left-color: #ffc53d; }
+  .abas { display: flex; gap: 4px; margin-bottom: 7px; }
+  .abas button { flex: 1; }
+  .linha { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
+  .fim { margin-left: auto; }
+  .opcao { border-top: 1px solid #2c2c38; margin-top: 6px; padding-top: 6px; }
+  .opcao .nome { font-weight: 600; }
+  .selo { border-radius: 5px; padding: 0 6px; font-size: 10px; background: #2a2a36; color: #b9bbc9; text-transform: uppercase; letter-spacing: .04em; }
+  .selo.azul { background: #a9b4ff22; color: #a9b4ff; } .selo.ouro { background: #ffcb4722; color: #ffcb47; } .selo.verde { background: #4fd68a22; color: #4fd68a; }
+  .nota { font-size: 11px; padding: 0 2px; }
+  body:not(.lateral) .abas { display: none; }
+</style>
+</head>
+<body>
+<div class="barra">
+  <b>Melhores hunts</b>
+  <button id="atualizar" title="Calcular de novo agora">Atualizar</button>
+  <button id="modo"></button>
+  <button id="fechar" title="Fechar este painel">✕</button>
+</div>
+<div class="abas" id="abas"></div>
+<div id="contas"></div>
+<p class="nota fraco">Estimativa, com a conta que o próprio jogo usa. XP do Pokémon; ₽ é o loot vendido no Poké Mart menos as curas (sem bolas nem capturas).</p>
+<script>
+const $ = (id) => document.getElementById(id);
+// Preso na lateral, o painel roda num quadro dentro do app e conversa com a página em volta.
+const NO_APP = window.parent !== window;
+if (NO_APP) {
+  document.body.classList.add('lateral');
+  const pedir = (pedido) => window.parent.postMessage(pedido, '*');
+  window.hunts = {
+    aoMudar: (cb) => addEventListener('message', (e) => { if (e.source === window.parent) cb(e.data); }),
+    modo: (modo) => pedir({ fazer: 'modo', modo }),
+    fechar: () => pedir({ fazer: 'fechar' }),
+    atualizar: () => pedir({ fazer: 'atualizar' }),
+  };
+}
+$('modo').textContent = NO_APP ? 'Destacar' : 'Prender na lateral';
+$('modo').onclick = () => window.hunts.modo(NO_APP ? 'janela' : 'lateral');
+$('fechar').onclick = () => window.hunts.fechar();
+$('atualizar').onclick = () => window.hunts.atualizar();
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const n = (v) => {
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  for (const [lim, suf] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']]) {
+    if (a >= lim) return s + (a / lim).toLocaleString('pt-BR', { maximumFractionDigits: a / lim < 10 ? 2 : a / lim < 100 ? 1 : 0 }) + suf;
+  }
+  return s + Math.round(a);
+};
+const reais = (v) => `${v < 0 ? '−' : ''}₽${n(Math.abs(v))}`;
+
+const SITUACOES = {
+  desligada: 'Desligada',
+  esperando: 'Esperando o jogo…',
+  calculando: 'Calculando…',
+  nenhuma: 'Nenhuma caçada liberada que este Pokémon farme rápido e sem risco.',
+};
+
+function opcao(rotulos, h, atual) {
+  if (!h) return '';
+  return `<div class="opcao">
+    <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>
+      ${atual?.id === h.id ? '<span class="selo verde fim">você está aqui</span>' : ''}</div>
+    <div class="linha"><span class="azul">${n(h.xpHora)} XP/h</span><span class="${h.lootHora < 0 ? 'fraco' : 'ouro'}">${reais(h.lootHora)}/h</span>
+      <span class="fraco fim" title="Tempo médio por abate">${h.ttk.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s por abate</span></div>
+  </div>`;
+}
+
+// Junta os rótulos quando a mesma caçada vence em mais de uma categoria.
+function opcoes(c) {
+  const grupos = new Map();
+  for (const [campo, rotulo] of [['xp', ['XP', 'azul']], ['dinheiro', ['Dinheiro', 'ouro']], ['ambos', ['XP + ₽', 'verde']]]) {
+    const h = c[campo];
+    if (!grupos.has(h.id)) grupos.set(h.id, { h, rotulos: [] });
+    grupos.get(h.id).rotulos.push(rotulo);
+  }
+  return [...grupos.values()].map(g => opcao(g.rotulos, g.h, c.atual)).join('');
+}
+
+function cartao(c, i) {
+  const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>${c.pokemon ? `<span class="fraco fim">${esc(c.pokemon)} Nv. ${c.lv}</span>` : ''}`;
+  const corpo = c.situacao === 'pronto'
+    ? `${c.atual ? `<div class="linha fraco">Agora: ${esc(c.atual.nome)} · ${n(c.atual.xpHora)} XP/h · ${reais(c.atual.lootHora)}/h</div>` : ''}
+       ${c.semXp ? '<div class="linha ouro nota">Este Pokémon não está ganhando XP (nível máximo): a XP abaixo só vale para outro Pokémon ou depois de subir o limite.</div>' : ''}
+       ${opcoes(c)}
+       <div class="linha fraco nota">${c.medido ? 'Ajustado pelo ritmo real desta conta.' : 'Sem ajuste: falta ritmo medido (10 min numa caçada da lista).'}</div>`
+    : `<div class="linha fraco">${c.situacao === 'erro' ? 'Não deu para calcular: ' + esc(c.erro) : SITUACOES[c.situacao]}</div>`;
+  return `<div class="caixa conta c${i}"><div class="linha">${titulo}</div>${corpo}</div>`;
+}
+
+let ultimo = null;
+let aba = Number(localStorage.getItem('hunts.aba')) || 0;
+function desenhar() {
+  if (!ultimo) return;
+  const { contas } = ultimo;
+  $('abas').innerHTML = contas.map((c, i) => `<button data-i="${i}" class="${i === aba ? 'on' : ''}">C${i + 1}</button>`).join('');
+  $('contas').innerHTML = contas.map((c, i) => (!NO_APP || i === aba ? cartao(c, i) : '')).join('');
+}
+$('abas').onclick = (e) => {
+  const i = e.target.dataset.i;
+  if (i === undefined) return;
+  aba = Number(i);
+  localStorage.setItem('hunts.aba', i);
+  desenhar();
+};
+window.hunts.aoMudar((d) => { ultimo = d; desenhar(); });
+</script>
+</body>
+</html>
