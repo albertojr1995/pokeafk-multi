@@ -1,4 +1,5 @@
-# Gera os instaladores do Mac e do Windows e publica a versão no GitHub.
+# Gera o instalador do Windows e publica a versão no GitHub.
+# O Mac não entra aqui: a máquina Mac do GitHub demora ou nem vem. O Claude do Mac gera o instalador no próprio Mac (ver CLAUDE.md).
 # Dispara quando uma tag vX.Y.Z é enviada (git push origin vX.Y.Z).
 # Os apps instalados veem a versão nova e mostram o botão "Atualizar".
 name: Lançar versão
@@ -32,9 +33,6 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - os: macos-latest
-            alvo: --mac dmg zip --arm64
-            arquivos: instalador/*.dmg instalador/*-mac.zip
           - os: windows-latest
             alvo: --win nsis --x64
             arquivos: instalador/*.exe

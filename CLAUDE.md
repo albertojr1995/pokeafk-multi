@@ -53,8 +53,15 @@ Antes de mexer em qualquer coisa: `git pull`.
 1. Suba a versão em `package.json` (ex.: 1.3.0 → 1.3.1).
 2. `git add -A`, commit com mensagem em português explicando a mudança.
 3. `git tag v1.3.1` (igual à versão do package.json) e `git push origin main v1.3.1`.
-4. O GitHub Actions (`.github/workflows/lancar-versao.yml`) gera o instalador do Mac (`.dmg` + `-mac.zip`) e o do Windows (`.exe`) e publica a versão, uns 10 minutos depois. Acompanhe com `gh run watch` ou `gh run list`. Se falhar, corrija, suba a versão de novo e repita (não reaproveite uma tag que já foi usada).
+4. O GitHub Actions (`.github/workflows/lancar-versao.yml`) gera **só o instalador do Windows** (`.exe`) e publica a versão, uns 3 minutos depois. **O Mac não é gerado na nuvem** (a máquina Mac do GitHub demorava ou não vinha); veja "Atualizar o Mac" abaixo. Acompanhe com `gh run watch` ou `gh run list`. Se falhar, corrija, suba a versão de novo e repita (não reaproveite uma tag que já foi usada).
 
 Não é preciso gerar os instaladores localmente para lançar; o `npm run dist` serve só para testar no próprio computador. A ferramenta `gh` (GitHub CLI) precisa estar logada (`gh auth login --web --scopes workflow`). No Mac ela fica em `~/.local/bin/gh`.
 
 Para testar o app sem tocar nos logins reais, defina `POKEAFK_DADOS=<pasta temporária>` antes de abrir.
+
+## Atualizar o Mac (gerado no próprio Mac)
+Quando o Alberto pedir para atualizar o Mac, faça no Mac, na pasta do código (`~/Documents/app pokeafk`), com o app fechado (Cmd+Q):
+1. `git pull` (confira a versão em `package.json`; ela é a da última tag `vX.Y.Z`).
+2. `export PATH="$HOME/.local/node/bin:$PATH"`, `npm install` e `npm run dist`: gera `instalador/PokeAFK-Multi-<versão>-arm64.dmg`.
+3. Abra o `.dmg`, arraste para Aplicativos e escolha "Substituir". Os logins ficam na pasta de dados e não se perdem.
+4. Como a versão no GitHub não tem `-mac.zip`, o botão "Atualizar" do app do Mac não aparece: a atualização do Mac é sempre feita assim.
