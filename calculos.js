@@ -32,6 +32,7 @@ function receber(c, m, agora = Date.now()) {
   if (m.t === 'welcome' && m.me) {
     c.me = m.me; c.sessao = null; c.abateEm = 0; c.votoLigado = !!m.voteOn;
     c.liderUid = m.me.party?.[0]?.uid; c.troca = null;
+    c.treinoBase = m.me.trainer ? { exp: m.me.trainer.exp, em: agora } : null;
   } else if (m.t === 'me' && c.me) {
     const antes = c.me.stats?.kills;
     const me = { ...c.me, ...(m.me || {}) };
@@ -42,8 +43,11 @@ function receber(c, m, agora = Date.now()) {
     const uid = me.party?.[0]?.uid;
     if (uid !== c.liderUid) { c.liderUid = uid; c.troca = c.sessao; }
     if (antes !== undefined && me.stats?.kills > antes) c.abateEm = agora;
+    if (!c.treinoBase && me.trainer) c.treinoBase = { exp: me.trainer.exp, em: agora };
   } else if (m.t === 'analyzer' && m.s) {
     if (c.sessao && m.s.start === c.sessao.start && m.s.kills > c.sessao.kills) c.abateEm = agora;
+    // Caçada nova: a conta do XP do treinador recomeça daqui.
+    if (c.me?.trainer && m.s.start !== c.sessao?.start) c.treinoBase = { exp: c.me.trainer.exp, em: agora };
     c.sessao = m.s; c.sessaoEm = agora;
   }
 }
@@ -62,6 +66,13 @@ function progresso(p) {
   const curva = dados.xp[dados.especies[p.dex]?.[1]] || dados.xp.medium_fast;
   const de = curva[p.lv], ate = curva[p.lv + 1];
   return ate > de ? Math.min(1, Math.max(0, (p.exp - de) / (ate - de))) : 1;
+}
+
+// Nível do treinador e quanto falta para o próximo (0 a 1). A curva é a medium_fast (conferida com a conta real).
+function progressoTreinador(t) {
+  const curva = dados.xp.medium_fast;
+  const de = curva[t.lv], ate = curva[t.lv + 1];
+  return ate > de ? Math.min(1, Math.max(0, (t.exp - de) / (ate - de))) : 1;
 }
 
 // Saldo da sessão: loot e capturas menos o que foi gasto (o que veio de graça não conta), como o Analisador do jogo.
@@ -96,6 +107,15 @@ function retrato(c, agora = Date.now()) {
     .sort((a, b) => a.prontoEm - b.prontoEm);
   const casais = [me.daycare, me.castleDaycare, ...Object.values(me.castleDaycares || {})].filter(x => x?.at);
 
+  // XP do treinador: ganho desde o começo da caçada (ou da abertura), por hora de relógio.
+  const t = me.trainer, base = c.treinoBase;
+  const treinadorXp = t && base ? Math.max(0, t.exp - base.exp) : 0;
+  const treinadorMs = base ? agora - base.em : 0;
+  const treinador = t && {
+    lv: t.lv, pct: progressoTreinador(t), xp: treinadorXp,
+    xpHora: treinadorMs >= 60000 ? treinadorXp / (treinadorMs / 3600000) : 0,
+  };
+
   const liq = s ? saldo(s) : 0;
   const xp = s?.monExp || 0;
   return {
@@ -113,6 +133,7 @@ function retrato(c, agora = Date.now()) {
     afkBall: me.bag?.['afk-ball'] || 0,
     shinies: s?.shinySeen || 0,
     shiniesCapturados: s?.shinyCaught || 0,
+    treinador, treinadorXp: treinador?.xp || 0, treinadorXpHora: treinador?.xpHora || 0,
     lider: pokemon(lider, xp),
     expShare: (me.expShare || []).filter(uid => uid !== lider?.uid)
       .map(uid => pokemon(todos.find(p => p.uid === uid), s?.shareBy?.[uid] || 0)).filter(Boolean),

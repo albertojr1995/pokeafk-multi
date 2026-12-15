@@ -14,7 +14,7 @@
   button.on { color: #B5D65A; border-color: #B5D65A66; }
   .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
   .rotulo { color: #8b8d9c; font-size: 11px; }
-  .total { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
+  .total { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 4px; }
   .total b { display: block; font-size: 15px; }
   .verde { color: #4fd68a; } .vermelho { color: #ff7a85; } .azul { color: #a9b4ff; } .ouro { color: #ffcb47; } .fraco { color: #8b8d9c; }
   .conta { border-left: 3px solid #8b8bff; }
@@ -92,7 +92,7 @@ function cartao(c, i) {
   const voto = c.voto && (c.voto.liberado
     ? '<span class="selo ouro fim">Voto liberado</span>'
     : `<span class="selo verde fim">Voto ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h</span>`);
-  const p = c.lider;
+  const p = c.lider, t = c.treinador;
   const share = c.expShare.map(x =>
     `<span class="selo">Exp. Share ${esc(x.nome)} Nv.${x.lv} · +${n(x.xp)} (${n(x.xpHora)}/h) · ${pct(x.pct)}</span>`).join('');
   const ovos = [
@@ -104,6 +104,8 @@ function cartao(c, i) {
     <div class="linha">${titulo}<span class="selo ${classe}">${texto}</span><span class="fraco">${relogio(c.ms)}</span>${voto || ''}</div>
     ${p ? `<div class="linha"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
     <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>` : ''}
+    ${t ? `<div class="linha"><b>Treinador Nv. ${t.lv}</b><span class="azul">+${n(t.xp)} XP</span><span class="fraco">(${n(t.xpHora)}/h)</span><span class="fim fraco">${pct(t.pct)}</span></div>
+    <div class="trilho extra"><i style="width:${pct(t.pct)}"></i></div>` : ''}
     ${share ? `<div class="linha extra">${share}</div>` : ''}
     ${ovos ? `<div class="linha extra">${ovos}</div>` : ''}
     <div class="linha"><b class="${cor(c.saldo)}">${dinheiro(c.saldo)}</b><span class="${cor(c.saldo)}">(${dinheiro(c.saldoHora)}/h)</span>
@@ -124,6 +126,7 @@ function desenhar() {
     <div class="total">
       <div><span class="rotulo">Saldo</span><b class="${cor(soma('saldo'))}">${dinheiro(soma('saldo'))}</b><span class="${cor(soma('saldoHora'))}">${dinheiro(soma('saldoHora'))}/h</span></div>
       <div><span class="rotulo">XP Pokémon</span><b class="azul">+${n(soma('xp'))}</b><span class="fraco">${n(soma('xpHora'))}/h</span></div>
+      <div><span class="rotulo">XP Treinador</span><b class="azul">+${n(soma('treinadorXp'))}</b><span class="fraco">${n(soma('treinadorXpHora'))}/h</span></div>
       <div><span class="rotulo">Shinies</span><b class="ouro">★ ${soma('shinies')}</b><span class="ouro">${soma('shiniesCapturados')} cap.</span></div>
       <div><span class="rotulo">Abates / Cap.</span><b>${n(soma('abates'))} · ${n(soma('capturas'))}</b><span class="fraco">na sessão</span></div>
     </div>`;
