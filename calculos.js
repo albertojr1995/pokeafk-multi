@@ -48,9 +48,31 @@ function receber(c, m, agora = Date.now()) {
     if (c.sessao && m.s.start === c.sessao.start && m.s.kills > c.sessao.kills) c.abateEm = agora;
     // Caçada nova: a conta do XP do treinador recomeça daqui.
     if (c.me?.trainer && m.s.start !== c.sessao?.start) c.treinoBase = { exp: c.me.trainer.exp, em: agora };
+    if (m.s.start !== c.sessao?.start) c.shareBase = {};
     c.sessao = m.s; c.sessaoEm = agora;
   }
+  marcarShare(c, m.t === 'welcome', agora);
 }
+
+// Anota quando cada Pokémon entrou no Exp. Share e quanto XP ele já tinha, para medir o XP/h só desde então.
+// exato: a entrada foi vista (ou ele não tinha XP nenhum). Sem isso, o ritmo só vale depois de um tempo de medida própria.
+function marcarShare(c, abriu, agora) {
+  if (!c.me) return;
+  if (abriu || !c.shareBase) { c.shareBase = {}; c.shareVisto = null; }
+  const lista = c.me.expShare || [];
+  for (const uid of Object.keys(c.shareBase)) if (!lista.includes(uid)) delete c.shareBase[uid];
+  if (c.sessao) {
+    for (const uid of lista) {
+      if (c.shareBase[uid]) continue;
+      const xp = c.sessao.shareBy?.[uid] || 0;
+      const entrou = !!c.shareVisto && !c.shareVisto.has(uid);
+      c.shareBase[uid] = { xp, em: agora, exato: entrou || xp === 0 };
+    }
+  }
+  c.shareVisto = new Set(lista);
+}
+
+const SHARE_MEDIDA_MS = 3 * 60 * 1000;   // sem a hora de entrada, espera esse tempo de medida própria
 
 // A parte da sessão de caça feita com o Pokémon principal de agora (para comparar com estimativas).
 function sessaoDoLider(c) {
@@ -136,7 +158,15 @@ function retrato(c, agora = Date.now()) {
     treinador, treinadorXp: treinador?.xp || 0, treinadorXpHora: treinador?.xpHora || 0,
     lider: pokemon(lider, xp),
     expShare: (me.expShare || []).filter(uid => uid !== lider?.uid)
-      .map(uid => pokemon(todos.find(p => p.uid === uid), s?.shareBy?.[uid] || 0)).filter(Boolean),
+      .map(uid => {
+        const xp = s?.shareBy?.[uid] || 0, b = c.shareBase?.[uid];
+        const p = pokemon(todos.find(x => x.uid === uid), xp);
+        if (!p) return p;
+        // XP/h desde que entrou no Exp. Share; null enquanto não há medida confiável.
+        const ms = b ? agora - b.em : 0;
+        p.xpHora = !b || ms < (b.exato ? 0 : SHARE_MEDIDA_MS) ? null : Math.max(0, xp - b.xp) / (Math.max(ms, 60000) / 3600000);
+        return p;
+      }).filter(Boolean),
     ovos,
     ovosParados: (me.eggs || []).filter(o => !o.inc).length,
     casalEm: casais.length ? Math.min(...casais.map(x => x.at + CRIADOR_MS)) : null,

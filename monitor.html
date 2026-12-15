@@ -94,7 +94,7 @@ function cartao(c, i) {
     : `<span class="selo verde fim">Voto ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h</span>`);
   const p = c.lider, t = c.treinador;
   const share = c.expShare.map(x =>
-    `<span class="selo">Exp. Share ${esc(x.nome)} Nv.${x.lv} · +${n(x.xp)} (${n(x.xpHora)}/h) · ${pct(x.pct)}</span>`).join('');
+    `<span class="selo">Exp. Share ${esc(x.nome)} Nv.${x.lv} · +${n(x.xp)} (${x.xpHora == null ? '—' : n(x.xpHora)}/h) · ${pct(x.pct)}</span>`).join('');
   const ovos = [
     c.casalEm ? `<span class="selo">Casal ${falta(c.casalEm)}</span>` : '',
     c.ovos.length ? `<span class="selo">Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}</span>` : '',
