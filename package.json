@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "node scripts/build.js"
+    "dist": "node scripts/build.js",
+    "publicar-mac": "node scripts/publicar-mac.js"
   },
   "build": {
     "appId": "local.pokeafk.multi",

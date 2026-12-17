@@ -28,7 +28,7 @@ O usuário não programa: rode os comandos você mesmo, explique só o que ele p
 - `hunts.js`, `hunts-calculo.js`, `hunts.html`, `preload-hunts.js`: painel "Melhores hunts" (XP, dinheiro e os dois). Usa o que o Monitor escuta. A estimativa é a do próprio jogo: o código do site roda numa janela escondida **sem login** e as funções são achadas pelo formato (`exportarFuncoes`). Só lê; nunca trocar de caçada pelo usuário.
 - `diagnostico.js` (`Diagnostico do monitor.bat`): anota os campos recebidos, para investigar mudanças do jogo.
 - `build/icon.svg`: ícone original; `build/icon-1024.png` (Mac) e `build/icon.png` (256, Windows) são gerados dele.
-- `scripts/build.js`: gera o instalador do sistema atual (`.dmg` arm64 no Mac, `.exe` NSIS x64 no Windows) em `instalador/`.
+- `scripts/build.js`: gera o instalador do sistema atual (`.dmg` e `-mac.zip` arm64 no Mac, `.exe` NSIS x64 no Windows) em `instalador/`.
 - Pasta de dados (logins, configurações, `registro.txt`): `~/Library/Application Support/PokeAFK Multi` no Mac, `%APPDATA%\PokeAFK Multi` no Windows. Fica fora do código, então cada computador mantém os seus logins.
 
 ## Como atualizar e gerar o instalador
@@ -53,15 +53,17 @@ Antes de mexer em qualquer coisa: `git pull`.
 1. Suba a versão em `package.json` (ex.: 1.3.0 → 1.3.1).
 2. `git add -A`, commit com mensagem em português explicando a mudança.
 3. `git tag v1.3.1` (igual à versão do package.json) e `git push origin main v1.3.1`.
-4. O GitHub Actions (`.github/workflows/lancar-versao.yml`) gera **só o instalador do Windows** (`.exe`) e publica a versão, uns 3 minutos depois. **O Mac não é gerado na nuvem** (a máquina Mac do GitHub demorava ou não vinha); veja "Atualizar o Mac" abaixo. Acompanhe com `gh run watch` ou `gh run list`. Se falhar, corrija, suba a versão de novo e repita (não reaproveite uma tag que já foi usada).
+4. O GitHub Actions (`.github/workflows/lancar-versao.yml`) gera **só o instalador do Windows** (`.exe`) e publica a versão, uns 3 minutos depois. **O Mac não é gerado na nuvem** (a máquina Mac do GitHub demorava ou não vinha); ele é enviado do próprio Mac com `npm run publicar-mac` (veja "Atualizar o Mac" abaixo). Acompanhe com `gh run watch` ou `gh run list`. Se falhar, corrija, suba a versão de novo e repita (não reaproveite uma tag que já foi usada).
 
 Não é preciso gerar os instaladores localmente para lançar; o `npm run dist` serve só para testar no próprio computador. A ferramenta `gh` (GitHub CLI) precisa estar logada (`gh auth login --web --scopes workflow`). No Mac ela fica em `~/.local/bin/gh`.
 
 Para testar o app sem tocar nos logins reais, defina `POKEAFK_DADOS=<pasta temporária>` antes de abrir.
 
-## Atualizar o Mac (gerado no próprio Mac)
-Quando o Alberto pedir para atualizar o Mac, faça no Mac, na pasta do código (`~/Documents/app pokeafk`), com o app fechado (Cmd+Q):
-1. `git pull` (confira a versão em `package.json`; ela é a da última tag `vX.Y.Z`).
-2. `export PATH="$HOME/.local/node/bin:$PATH"`, `npm install` e `npm run dist`: gera `instalador/PokeAFK-Multi-<versão>-arm64.dmg`.
-3. Abra o `.dmg`, arraste para Aplicativos e escolha "Substituir". Os logins ficam na pasta de dados e não se perdem.
-4. Como a versão no GitHub não tem `-mac.zip`, o botão "Atualizar" do app do Mac não aparece: a atualização do Mac é sempre feita assim.
+## Atualizar o Mac (gerado e enviado do próprio Mac)
+O app do Mac se atualiza sozinho (botão "Atualizar para X") **só quando a versão no GitHub tem o `-mac.zip`**. Depois de cada versão nova (lançada do PC ou do Mac), com o Windows já publicado, o Claude do Mac roda na pasta do código (`~/Documents/app pokeafk`):
+1. `git pull`
+2. `export PATH="$HOME/.local/node/bin:$PATH"` e `npm install`
+3. `npm run publicar-mac`: gera o app do Mac e anexa o `-mac.zip` e o `.dmg` à versão `vX.Y.Z` do `package.json`.
+4. No app do Mac, o botão "Atualizar" aparece em até 1 hora (ou em Configurações, "Verificar agora").
+
+Não precisa instalar o `.dmg` à mão; ele fica na versão só para uma instalação do zero.

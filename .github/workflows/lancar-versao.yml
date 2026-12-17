@@ -1,5 +1,5 @@
 # Gera o instalador do Windows e publica a versão no GitHub.
-# O Mac não entra aqui: a máquina Mac do GitHub demora ou nem vem. O Claude do Mac gera o instalador no próprio Mac (ver CLAUDE.md).
+# O Mac não entra aqui: a máquina Mac do GitHub demora ou nem vem. O Claude do Mac gera e envia com "npm run publicar-mac" (ver CLAUDE.md).
 # Dispara quando uma tag vX.Y.Z é enviada (git push origin vX.Y.Z).
 # Os apps instalados veem a versão nova e mostram o botão "Atualizar".
 name: Lançar versão
