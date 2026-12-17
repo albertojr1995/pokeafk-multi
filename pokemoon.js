@@ -266,7 +266,7 @@
       el.classList.add('off');
       const m = document.createElement('div'); m.className = 'offmsg';
       m.innerHTML = `<div class="big">${IC.power}</div><div>Esta conta está desligada</div><button class="btn primary">${IC.power}Ligar conta</button>`;
-      m.querySelector('button').onclick = () => { store.set(k('on' + i), true); p.mount(); };
+      m.querySelector('button').onclick = () => ligarConta(p);
       el.appendChild(m);
       setSt(p, 'desligada', '');
     };
@@ -290,8 +290,8 @@
         store.set(k('zoom' + i), p.zoom); p.refreshZoom(); ajustarZoom();
       }
       if (a === 'power') {
-        const on = !p.wv; store.set(k('on' + i), on);
-        on ? p.mount() : p.unmount();
+        if (!p.wv) ligarConta(p);
+        else { store.set(k('on' + i), false); p.unmount(); }
       }
     });
 
@@ -299,8 +299,53 @@
     luas.push(p);
     p.refreshZoom();
     p.refreshMute();
-    store.get(k('on' + i), true) ? p.mount() : p.unmount();
+    store.get(k('on' + i), true) && !jogoDesligado(ID_LUA) ? p.mount() : p.unmount();
   }
+
+  // ---- Ligar e desligar um jogo inteiro (botão direito na barra lateral) ----
+  // Desligar fecha as páginas das contas; o liga/desliga de cada conta é guardado à parte.
+  function jogoDesligado(j) { return !!store.get('desligado:' + j, false); }
+  function ligarConta(p) {
+    store.set(k('on' + p.i), true);
+    if (jogoDesligado(ID_LUA)) ligarJogo(ID_LUA, true); else p.mount();
+  }
+  function marcarJogos() {
+    document.querySelectorAll('[data-jogo]').forEach(b => {
+      const off = jogoDesligado(b.dataset.jogo);
+      b.classList.toggle('desligado', off);
+      b.title = `${b.dataset.jogo === ID_LUA ? 'Pokémoon Idle' : 'PokeAFK'}${off ? ' (desligado)' : ''}: botão direito para ${off ? 'ligar' : 'desligar'}`;
+    });
+  }
+  function ligarJogo(j, ligar) {
+    store.set('desligado:' + j, !ligar);
+    const lista = j === ID_LUA ? luas : panes;
+    const chave = (p) => j === ID_LUA ? k('on' + p.i) : key('on' + p.i);
+    for (const p of lista) {
+      if (!ligar && p.wv) p.unmount();
+      if (ligar && !p.wv && store.get(chave(p), true)) p.mount();
+    }
+    if (ligar && j === ID_LUA) abrirContas();
+    marcarJogos();
+    desenharResumo();
+    refreshHeader();
+  }
+
+  const menu = document.getElementById('menuJogo');
+  const item = menu.querySelector('button');
+  const fecharMenu = () => { menu.hidden = true; };
+  document.querySelectorAll('[data-jogo]').forEach(b => b.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const j = b.dataset.jogo, off = jogoDesligado(j);
+    item.innerHTML = IC.power + `${off ? 'Ligar' : 'Desligar'} contas do ${j === ID_LUA ? 'Pokémoon' : 'PokeAFK'}`;
+    item.onclick = () => { fecharMenu(); ligarJogo(j, off); };
+    const r = b.getBoundingClientRect();
+    menu.style.left = r.right + 6 + 'px';
+    menu.style.top = r.top + 8 + 'px';
+    menu.hidden = false;
+  }));
+  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) fecharMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
+  window.addEventListener('blur', fecharMenu);   // clique dentro de uma conta
 
   // As contas só são abertas depois que a aba do Pokémoon for usada pela primeira vez.
   function abrirContas() {
@@ -329,6 +374,7 @@
 
   window.lua = {
     ativo: () => jogo === ID_LUA,
+    ligarJogo,
     emSimples: () => simples,
     alternarSimples() {
       simples = !simples;
@@ -357,4 +403,5 @@
 
   if (store.get(k('usado'), false)) abrirContas();
   setJogo(store.get('jogo', 'pokeafk'));
+  marcarJogos();
 })();

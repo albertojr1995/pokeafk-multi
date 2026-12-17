@@ -174,6 +174,11 @@
   #jogos button { width: 50px; height: 56px; border: .5px solid var(--stroke); border-radius: 16px; background: var(--glass); color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; font-weight: 600; cursor: default; box-shadow: inset 0 1px 0 var(--hl); }
   #jogos button svg.i { width: 20px; height: 20px; }
   #jogos button:hover { color: var(--text); }
+  #jogos button.desligado { opacity: .4; }
+  #menuJogo { position: fixed; z-index: 10; padding: 5px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); box-shadow: 0 8px 28px rgba(0,0,0,.35); backdrop-filter: blur(30px); }
+  #menuJogo[hidden] { display: none; }
+  #menuJogo button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: default; }
+  #menuJogo button:hover { background: var(--hover); }
   #jogos button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
   /* Pokémoon: uma conta grande e duas miniaturas. */
@@ -407,6 +412,8 @@
   <button class="btn icon" id="settingsBtn" title="Configurações"></button>
   <button class="btn primary" id="reloadAll"></button>
 </header>
+
+<div id="menuJogo" hidden><button type="button"></button></div>
 
 <div class="corpo">
   <nav id="jogos">
@@ -664,7 +671,7 @@ function makePane(i) {
     el.classList.add('off');
     const m = document.createElement('div'); m.className = 'offmsg';
     m.innerHTML = `<div class="big">${IC.power}</div><div>Esta conta está desligada</div><button class="btn primary">${IC.power}Ligar conta</button>`;
-    m.querySelector('button').onclick = () => { store.set(key('on' + i), true); p.mount(); };
+    m.querySelector('button').onclick = () => ligarConta(p);
     el.appendChild(m);
     setSt(p, 'desligada', '');
   };
@@ -693,8 +700,8 @@ function makePane(i) {
       store.set(key('zoom' + i), p.zoom); p.wv?.setZoomLevel(p.zoom); p.refreshZoom();
     }
     if (a === 'power') {
-      const on = !p.wv; store.set(key('on' + i), on);
-      on ? p.mount() : p.unmount();
+      if (!p.wv) ligarConta(p);
+      else { store.set(key('on' + i), false); p.unmount(); }
     }
     if (a === 'solo') solo(p);
   });
@@ -704,8 +711,14 @@ function makePane(i) {
   p.refreshZoom();
   p.refreshSolo();
   p.refreshMute();
-  store.get(key('on' + i), true) ? p.mount() : p.unmount();
+  store.get(key('on' + i), true) && !store.get('desligado:pokeafk', false) ? p.mount() : p.unmount();
   return p;
+}
+// Ligar uma conta com o jogo desligado na barra lateral religa o jogo.
+function ligarConta(p) {
+  store.set(key('on' + p.i), true);
+  if (store.get('desligado:pokeafk', false)) window.lua.ligarJogo('pokeafk', true);
+  else p.mount();
 }
 
 // ---------------- Cabeçalho ----------------
