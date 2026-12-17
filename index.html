@@ -167,7 +167,39 @@
   /* Com os dois abertos, o Monitor fica do tamanho do conteúdo e as hunts ocupam o resto. */
   #lateral:has(> #huntsPainel:not([hidden])) #monitorPainel { flex: 0 1 var(--altura-monitor, 60%); }
   /* Modo simples: as contas continuam abertas e do mesmo tamanho, só escondidas; o Monitor toma a tela. */
-  .corpo { position: relative; }
+  .palco { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
+
+  /* Barra lateral: um botão por jogo. */
+  #jogos { width: 58px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 2px 0 10px 8px; }
+  #jogos button { width: 50px; height: 56px; border: .5px solid var(--stroke); border-radius: 16px; background: var(--glass); color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; font-weight: 600; cursor: default; box-shadow: inset 0 1px 0 var(--hl); }
+  #jogos button svg.i { width: 20px; height: 20px; }
+  #jogos button:hover { color: var(--text); }
+  #jogos button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+  /* Pokémoon: uma conta grande e duas miniaturas. */
+  .grid.moon { grid-template-columns: 2.2fr 1fr; grid-template-rows: 1fr 1fr; }
+  .moon .pane.grande { grid-column: 1; grid-row: 1 / 3; }
+  .moon .pane:not(.grande) { grid-column: 2; }
+  .moon .pane:not(.grande) :is(.zoom, .ram, [data-a=mute]) { display: none; }
+  .moon .capa { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; z-index: 2; border: 0; background: transparent; cursor: pointer; }
+  .moon .pane.grande .capa, .moon .pane.off .capa { display: none; }
+
+  /* O jogo que não está na tela continua aberto e do mesmo tamanho, só escondido. */
+  body:not(.jogo-lua) #moon, body.jogo-lua #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  body.jogo-lua #lateral { display: none !important; }
+
+  /* Modo simples do Pokémoon: as contas ficam escondidas e o resumo toma a tela. */
+  #resumoLua { display: none; flex: 1; min-width: 0; gap: 10px; padding: 2px 10px 10px; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto 1fr; }
+  body.jogo-lua.lua-simples #resumoLua { display: grid; }
+  body.jogo-lua.lua-simples #moon { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  #resumoLua .cartao { background: var(--pane); border: .5px solid var(--stroke); border-radius: 20px; padding: 18px 20px; box-shadow: inset 0 1px 0 var(--hl), var(--shadow); min-height: 0; overflow: auto; font-size: clamp(13px, 1.2vw, 18px); }
+  #resumoLua .total { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 48px; }
+  #resumoLua h3 { margin: 0 0 4px; font-size: 1.25em; }
+  #resumoLua small { display: block; color: var(--text-2); font-size: .8em; }
+  #resumoLua b.v { font-size: 1.7em; font-variant-numeric: tabular-nums; }
+  #resumoLua .linha { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: .5px solid var(--stroke); font-variant-numeric: tabular-nums; }
+  #resumoLua .linha span { color: var(--text-2); }
+  body.jogo-lua header :is(.seg, #monitorBtn, #huntsBtn) { display: none !important; }
   body.simples #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
@@ -368,11 +400,19 @@
 </header>
 
 <div class="corpo">
+  <nav id="jogos">
+    <button data-jogo="pokeafk" class="on" title="PokeAFK"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h6"/><path d="M15 12h6"/><circle cx="12" cy="12" r="3"/></svg>AFK</button>
+    <button data-jogo="pokemoon" title="Pokémoon Idle"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Moon</button>
+  </nav>
+  <div class="palco">
   <div id="lateral">
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
+  <main class="grid moon" id="moon"></main>
+  <section id="resumoLua"></section>
+  </div>
 </div>
 
 <!-- Login automático de uma conta -->
@@ -384,7 +424,7 @@
     </div>
     <div class="dbody">
       <div class="group">
-        <div class="field"><label for="credEmail">E-mail</label><input id="credEmail" type="text" autocomplete="off" spellcheck="false" required></div>
+        <div class="field"><label for="credEmail" id="credRotulo">E-mail</label><input id="credEmail" type="text" autocomplete="off" spellcheck="false" required></div>
         <div class="field"><label for="credPass">Senha</label><input id="credPass" type="password" autocomplete="off" required></div>
       </div>
       <div class="note">
@@ -586,9 +626,9 @@ function makePane(i) {
     wv.setAttribute('webpreferences', 'backgroundThrottling=no');
     wv.src = URL_JOGO;
     wv.addEventListener('dom-ready', () => {
-      if (modoSimples) window.simples.conta(wv.getWebContentsId(), true);
+      if (afkEscondido()) window.simples.conta(wv.getWebContentsId(), true);
       wv.setZoomLevel(p.zoom);
-      wv.setAudioMuted(p.muted);
+      wv.setAudioMuted(p.muted || !!window.lua?.ativo());
       p.inStreak = 0;
       p.fast = 6;                 // confere rápido logo após carregar
       schedule(p, 1500);
@@ -623,7 +663,7 @@ function makePane(i) {
     const b = el.querySelector('[data-a=mute]');
     b.innerHTML = p.muted ? IC.mute : IC.vol;
     b.title = p.muted ? 'Ativar som' : 'Silenciar';
-    p.wv?.setAudioMuted(p.muted);
+    p.wv?.setAudioMuted(p.muted || !!window.lua?.ativo());
     refreshHeader();
   };
   p.refreshZoom = () => { el.querySelector('.zv').textContent = Math.round(Math.pow(1.2, p.zoom) * 100) + '%'; };
@@ -665,6 +705,7 @@ document.getElementById('reloadAll').innerHTML = IC.reload + 'Recarregar todas';
 document.getElementById('settingsBtn').innerHTML = IC.cog;
 
 function refreshHeader() {
+  if (window.lua?.ativo()) return window.lua.cabecalho();
   if (panes.length < N) return;
   const n = onlineCount();
   document.getElementById('onlineTxt').textContent = `${n}/${N} online`;
@@ -694,8 +735,9 @@ tabsEl.addEventListener('click', e => {
   solo(panes[Number(b.dataset.tab)], false);
 });
 document.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => setLayout(b.dataset.layout));
-document.getElementById('reloadAll').onclick = () => panes.forEach(p => p.wv?.reload());
+document.getElementById('reloadAll').onclick = () => window.lua?.ativo() ? window.lua.recarregar() : panes.forEach(p => p.wv?.reload());
 muteAllBtn.onclick = () => {
+  if (window.lua?.ativo()) return window.lua.mutar();
   const anyOn = panes.some(p => !p.muted);
   panes.forEach(p => { p.muted = anyOn; store.set(key('mute' + p.i), p.muted); p.refreshMute(); });
 };
@@ -864,7 +906,8 @@ async function refreshKeys() {
 async function openCred(p) {
   credPane = p;
   document.getElementById('credTitle').textContent = p.el.querySelector('input.name').value;
-  const emails = await window.creds.emails(ID);
+  document.getElementById('credRotulo').textContent = p.rotulo || 'E-mail';
+  const emails = await window.creds.emails(p.gameId || ID);
   const has = emails[p.i];
   dEmail.value = has || '';
   dPass.value = '';
@@ -885,11 +928,14 @@ document.getElementById('credForm').addEventListener('submit', async (e) => {
   dPass.value = '';
   credDlg.close();
   p.fails = 0; p.lastTry = 0; p.fast = 6;
+  if (p.depoisDaChave) return p.depoisDaChave();
   refreshKeys(); schedule(p, 500);
 });
 document.getElementById('credDel').onclick = async () => {
   await window.creds.remove(credPane.credKey);
-  dPass.value = ''; credDlg.close(); refreshKeys();
+  dPass.value = ''; credDlg.close();
+  if (credPane.depoisDaChave) return credPane.depoisDaChave();
+  refreshKeys();
 };
 document.getElementById('credCancel').onclick = () => { dPass.value = ''; credDlg.close(); };
 
@@ -924,8 +970,20 @@ document.getElementById('monitorBtn').onclick = () => window.abrirMonitor?.();
 // Monitor preso na lateral: repassa os dados ao painel e os pedidos do painel ao app.
 const painel = document.getElementById('monitorPainel');
 const quadro = painel.querySelector('iframe');
-let modoSimples = false, estadoMonitor = null;
+let estadoMonitor = null;
 const simplesBtn = document.getElementById('simplesBtn');
+// PokeAFK sem desenhar: no Modo simples ou com outro jogo na tela.
+var modoSimples = false;
+const afkEscondido = () => modoSimples || !!window.lua?.ativo();
+function aplicarEnergiaAfk() {
+  panes.forEach(p => {
+    try {
+      if (!p.wv) return;
+      window.simples.conta(p.wv.getWebContentsId(), afkEscondido());
+      p.wv.setAudioMuted(p.muted || !!window.lua?.ativo());
+    } catch {}
+  });
+}
 function mostrarMonitor() {
   if (!estadoMonitor) return;
   const { ligado, modo, lateral } = estadoMonitor.cfg;
@@ -934,13 +992,18 @@ function mostrarMonitor() {
   if (!painel.hidden) quadro.contentWindow.postMessage({ ...estadoMonitor, amplo: modoSimples }, '*');
 }
 window.monitorLateral?.aoMudar(estado => { estadoMonitor = estado; mostrarMonitor(); });
+function rotuloSimples() {
+  const ligado = window.lua?.ativo() ? window.lua.emSimples() : modoSimples;
+  simplesBtn.classList.toggle('active', ligado);
+  simplesBtn.textContent = ligado ? 'Ver os jogos' : 'Modo simples';
+}
 simplesBtn.onclick = () => {
+  if (window.lua?.ativo()) { window.lua.alternarSimples(); return rotuloSimples(); }
   modoSimples = !modoSimples;
   document.body.classList.toggle('simples', modoSimples);
-  simplesBtn.classList.toggle('active', modoSimples);
-  simplesBtn.textContent = modoSimples ? 'Ver os jogos' : 'Modo simples';
+  rotuloSimples();
   document.getElementById('monitorBtn').style.display = modoSimples ? 'none' : '';
-  panes.forEach(p => { try { if (p.wv) window.simples.conta(p.wv.getWebContentsId(), modoSimples); } catch {} });
+  aplicarEnergiaAfk();
   if (modoSimples) window.simples.ligarMonitor();
   mostrarMonitor();
 };
@@ -984,7 +1047,8 @@ const ramChip = document.getElementById('ramChip'), ramTxt = document.getElement
 
 async function medirMemoria() {
   if (!window.memoria) return;
-  const ids = panes.map(p => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } });
+  const todas = [...panes, ...(window.lua?.contas() || [])];   // PokeAFK e, depois, Pokémoon
+  const ids = todas.map(p => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } });
   let m;
   try { m = await window.memoria.info(ids); } catch { return; }
 
@@ -999,7 +1063,7 @@ async function medirMemoria() {
 
   // Cada conta
   const ref = (cfg.memLimit || 1.5) * GB;
-  panes.forEach((p, i) => {
+  todas.forEach((p, i) => {
     const chip = p.el.querySelector('.ram');
     const b = m.contas[i];
     chip.textContent = b ? fmtMem(b) : '—';
@@ -1013,7 +1077,7 @@ async function medirMemoria() {
     if (p.memAlta >= MEM_SEGUIDAS && Date.now() - p.memReloadAt >= MEM_ESPERA) {
       p.memAlta = 0;
       p.memReloadAt = Date.now();
-      setSt(p, `memória alta (${fmtMem(b)}), recarregando…`, 'warn');
+      if (panes.includes(p)) setSt(p, `memória alta (${fmtMem(b)}), recarregando…`, 'warn');
       p.wv.reload();
     }
   });
@@ -1064,5 +1128,6 @@ if (window.atualizador) {
   };
 }
 </script>
+<script src="pokemoon.js"></script>
 </body>
 </html>
