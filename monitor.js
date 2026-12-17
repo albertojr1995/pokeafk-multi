@@ -105,7 +105,7 @@ function abrirJanela() {
   janela = new BrowserWindow({
     width: 430, height: 680, minWidth: 340, minHeight: 220,
     ...(cfg.pos || {}),
-    title: 'Monitor · PokeAFK Multi',
+    title: 'Monitor PokeAFK · IDLEhub',
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#14141b',
     alwaysOnTop: cfg.fixado,
@@ -153,6 +153,8 @@ module.exports = function monitor() {
     if (cfg.ligado) ouvir(contents);
   });
   ipcMain.on('monitor:abrir', botao);
+  // Modo simples: liga a escuta (se ainda não estava) sem abrir janela nem mexer na lateral.
+  ipcMain.on('monitor:ligar', () => { ligar(); enviar(); });
   ipcMain.on('monitor:modo', (_e, modo) => { if (modo === 'janela' || modo === 'lateral') mudarModo(modo); });
   ipcMain.on('monitor:opcao', (_e, nome, valor) => {
     if (!['fixado', 'compacto', 'avisos'].includes(nome)) return;

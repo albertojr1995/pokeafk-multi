@@ -20,7 +20,7 @@ rodar('git', ['diff', '--exit-code', '--stat', tag, '--', ...pkg.build.files.fil
 rodar('node', ['scripts/build.js'], 'Falha ao gerar o app do Mac.');
 
 if (!process.argv.includes('--sem-enviar')) {
-  const base = `instalador/PokeAFK-Multi-${pkg.version}-arm64`;
+  const base = `instalador/IDLEhub-${pkg.version}-arm64`;
   rodar('gh', ['release', 'upload', tag, `${base}-mac.zip`, `${base}.dmg`, '--clobber'], `Falha ao enviar para a ${tag}. Ela já foi publicada?`);
   console.log(`Pronto: o app do Mac já vê a ${pkg.version}.`);
 }

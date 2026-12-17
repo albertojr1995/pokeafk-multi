@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Abre o PokeAFK Multi sem instalar. Na primeira vez, instala as dependências (npm install).
+# Abre o IDLEhub sem instalar. Na primeira vez, instala as dependências (npm install).
 cd "$(dirname "$0")"
 # Node instalado em ~/.local/node (se existir)
 [ -d "$HOME/.local/node/bin" ] && export PATH="$HOME/.local/node/bin:$PATH"

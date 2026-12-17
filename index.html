@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>PokeAFK Multi</title>
+<title>IDLEhub</title>
 <meta name="color-scheme" content="light dark">
 <style>
   /* ============================================================
@@ -166,6 +166,13 @@
   #huntsPainel { flex: 1 0 280px; }
   /* Com os dois abertos, o Monitor fica do tamanho do conteúdo e as hunts ocupam o resto. */
   #lateral:has(> #huntsPainel:not([hidden])) #monitorPainel { flex: 0 1 var(--altura-monitor, 60%); }
+  /* Modo simples: as contas continuam abertas e do mesmo tamanho, só escondidas; o Monitor toma a tela. */
+  .corpo { position: relative; }
+  body.simples #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
+  body.simples #monitorPainel { flex: 1; }
+  body.simples #huntsPainel:not([hidden]) { flex: 0 0 340px; }
+  body.simples header .seg { display: none; }
   .grid { flex: 1; display: grid; gap: 10px; padding: 2px 10px 10px; min-height: 0; }
   .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
@@ -340,7 +347,7 @@
   <div class="brand">
     <img class="appicon" src="build/icon.png" alt="">
     <div class="titles">
-      <h1>PokeAFK Multi</h1>
+      <h1>IDLEhub</h1>
       <span class="sub" id="onlineChip"><span class="dot"></span><span id="onlineTxt">0/4 online</span></span>
     </div>
   </div>
@@ -352,6 +359,7 @@
   <div class="seg tabs" id="tabs" style="display:none"></div>
   <span class="spacer"></span>
   <button class="btn primary upd" id="updBtn" style="display:none"></button>
+  <button class="btn primary" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela">Modo simples</button>
   <button class="btn primary" id="monitorBtn" title="Números das 4 contas numa janela pequena">Monitor</button>
   <button class="btn primary" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta">Hunts</button>
   <button class="btn icon" id="muteAll"></button>
@@ -578,6 +586,7 @@ function makePane(i) {
     wv.setAttribute('webpreferences', 'backgroundThrottling=no');
     wv.src = URL_JOGO;
     wv.addEventListener('dom-ready', () => {
+      if (modoSimples) window.simples.conta(wv.getWebContentsId(), true);
       wv.setZoomLevel(p.zoom);
       wv.setAudioMuted(p.muted);
       p.inStreak = 0;
@@ -915,12 +924,26 @@ document.getElementById('monitorBtn').onclick = () => window.abrirMonitor?.();
 // Monitor preso na lateral: repassa os dados ao painel e os pedidos do painel ao app.
 const painel = document.getElementById('monitorPainel');
 const quadro = painel.querySelector('iframe');
-window.monitorLateral?.aoMudar(estado => {
-  const { ligado, modo, lateral } = estado.cfg;
-  painel.hidden = !(ligado && modo === 'lateral' && lateral);
-  document.getElementById('monitorBtn').classList.toggle('active', !painel.hidden);
-  if (!painel.hidden) quadro.contentWindow.postMessage(estado, '*');
-});
+let modoSimples = false, estadoMonitor = null;
+const simplesBtn = document.getElementById('simplesBtn');
+function mostrarMonitor() {
+  if (!estadoMonitor) return;
+  const { ligado, modo, lateral } = estadoMonitor.cfg;
+  painel.hidden = !(ligado && (modoSimples || (modo === 'lateral' && lateral)));
+  document.getElementById('monitorBtn').classList.toggle('active', !modoSimples && !painel.hidden);
+  if (!painel.hidden) quadro.contentWindow.postMessage({ ...estadoMonitor, amplo: modoSimples }, '*');
+}
+window.monitorLateral?.aoMudar(estado => { estadoMonitor = estado; mostrarMonitor(); });
+simplesBtn.onclick = () => {
+  modoSimples = !modoSimples;
+  document.body.classList.toggle('simples', modoSimples);
+  simplesBtn.classList.toggle('active', modoSimples);
+  simplesBtn.textContent = modoSimples ? 'Ver os jogos' : 'Modo simples';
+  document.getElementById('monitorBtn').style.display = modoSimples ? 'none' : '';
+  panes.forEach(p => { try { if (p.wv) window.simples.conta(p.wv.getWebContentsId(), modoSimples); } catch {} });
+  if (modoSimples) window.simples.ligarMonitor();
+  mostrarMonitor();
+};
 window.addEventListener('message', e => {
   if (e.source !== quadro.contentWindow) return;
   const { fazer, nome, valor, modo } = e.data || {};

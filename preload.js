@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+contextBridge.exposeInMainWorld('simples', {
+  conta: (id, ligado) => ipcRenderer.send('simples:conta', id, ligado),
+  ligarMonitor: () => ipcRenderer.send('monitor:ligar'),
+});
 contextBridge.exposeInMainWorld('plataforma', process.platform);
 
 contextBridge.exposeInMainWorld('creds', {

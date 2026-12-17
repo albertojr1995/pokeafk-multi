@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Monitor · PokeAFK Multi</title>
+<title>Monitor PokeAFK · IDLEhub</title>
 <style>
   * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -33,12 +33,24 @@
   .rodape button { background: none; border: 0; text-decoration: underline; font-size: 11px; }
   body.compacto .extra { display: none; }
   body.lateral #fixado { display: none; }
+  .detalhe { display: none; }
+  /* Modo simples: resumo no topo e as 4 contas em 2×2, ocupando a tela toda. */
+  body.amplo { font-size: 14px; padding: 12px; height: 100vh; display: flex; flex-direction: column; }
+  body.amplo .barra button:not(#avisos), body.amplo .rodape { display: none; }
+  body.amplo #total { margin-bottom: 10px; }
+  body.amplo #contas { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+  body.amplo .conta { margin: 0; overflow: auto; }
+  body.amplo .total b { font-size: 22px; }
+  body.amplo .detalhe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #2c2c38; }
+  body.amplo .detalhe .linha { justify-content: space-between; flex-wrap: nowrap; margin-top: 2px; font-size: 13px; }
+  body.amplo .detalhe .rotulo { display: block; }
+  body.amplo .detalhe .rotulo ~ .rotulo { margin-top: 8px; }
   @media (max-width: 400px) { .total { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
 <div class="barra">
-  <b>Monitor</b>
+  <b>Monitor PokeAFK</b>
   <button id="avisos" title="Avisar shiny, ovo pronto, voto e conta caída">Avisos</button>
   <button id="fixado" title="Manter por cima das outras janelas">Fixar</button>
   <button id="compacto" title="Mostrar só o essencial">Compacto</button>
@@ -84,6 +96,17 @@ const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
 
 const ESTADOS = { cacando: ['verde', 'Caçando'], parada: ['', 'Parada'], caiu: ['vermelho', 'Caiu'] };
 
+function detalhes(c) {
+  const linha = (a, b) => `<div class="linha"><span>${a}</span><span class="fraco">${b}</span></div>`;
+  const bloco = (titulo, linhas) => `<span class="rotulo">${titulo}</span>${linhas || '<div class="linha fraco">—</div>'}`;
+  return `<div class="detalhe">
+    <div>${bloco('SESSÃO DE CAÇA', linha('Abates', n(c.abates)) + linha('Abates/h', n(c.abatesHora)) + linha('Capturas', n(c.capturas)) + linha('Gasto', '₽' + n(c.gasto)))}
+      ${c.ovos.length ? bloco('OVOS', c.ovos.map(o => linha(esc(o.nome), falta(o.prontoEm))).join('')) : ''}</div>
+    <div>${bloco('EQUIPE', c.equipe.map(p => linha(`${p.shiny ? '★ ' : ''}${esc(p.nome)}`, `Nv. ${p.lv} · ${pct(p.pct)}`)).join(''))}</div>
+    <div>${bloco('LOOT MAIS VALIOSO', c.loot.map(x => linha(`${esc(x.item.replace(/-/g, ' '))} × ${n(x.n)}`, '₽' + n(x.valor))).join(''))}</div>
+  </div>`;
+}
+
 function cartao(c, i) {
   const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>`;
   if (c.desligada) return `<div class="caixa conta"><div class="linha">${titulo}<span class="selo">Desligada</span></div></div>`;
@@ -110,6 +133,7 @@ function cartao(c, i) {
     ${ovos ? `<div class="linha extra">${ovos}</div>` : ''}
     <div class="linha"><b class="${cor(c.saldo)}">${dinheiro(c.saldo)}</b><span class="${cor(c.saldo)}">(${dinheiro(c.saldoHora)}/h)</span>
       <span class="ouro">★ ${c.shinies}/${c.shiniesCapturados}</span><span class="selo" title="AFK Balls na mochila">AFK Ball: ${c.afkBall.toLocaleString('pt-BR')}</span><span class="fraco">${c.local ? esc(c.local) : 'sem sessão de caça'}</span></div>
+    ${detalhes(c)}
   </div>`;
 }
 
@@ -117,7 +141,8 @@ let ultimo = null;
 function desenhar() {
   if (!ultimo) return;
   const { contas, cfg } = ultimo;
-  document.body.classList.toggle('compacto', cfg.compacto);
+  document.body.classList.toggle('amplo', !!ultimo.amplo);
+  document.body.classList.toggle('compacto', cfg.compacto && !ultimo.amplo);
   for (const k of ['avisos', 'fixado', 'compacto']) $(k).classList.toggle('on', cfg[k]);
   const ok = contas.filter(c => c.pronto);
   const soma = (k) => ok.reduce((a, c) => a + c[k], 0);

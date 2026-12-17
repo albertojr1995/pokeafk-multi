@@ -102,7 +102,7 @@ function abrirJanela() {
   janela = new BrowserWindow({
     width: 400, height: 720, minWidth: 320, minHeight: 240,
     ...(cfg.pos || {}),
-    title: 'Melhores hunts · PokeAFK Multi',
+    title: 'Melhores hunts PokeAFK · IDLEhub',
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#14141b',
     alwaysOnTop: cfg.fixado,

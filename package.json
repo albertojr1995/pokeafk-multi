@@ -1,9 +1,9 @@
 {
   "name": "pokeafk-multi",
-  "productName": "PokeAFK Multi",
-  "version": "1.6.1",
-  "description": "Janela única com até 4 contas do PokeAFK, cada uma com sessão isolada",
-  "author": "PokeAFK Multi",
+  "productName": "IDLEhub",
+  "version": "1.7.0",
+  "description": "HUB de jogos idle: até 4 contas do PokeAFK numa janela, cada uma com sessão isolada",
+  "author": "IDLEhub",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -13,7 +13,7 @@
   },
   "build": {
     "appId": "local.pokeafk.multi",
-    "productName": "PokeAFK Multi",
+    "productName": "IDLEhub",
     "directories": {
       "output": "instalador"
     },
@@ -52,13 +52,13 @@
           ]
         }
       ],
-      "artifactName": "PokeAFK-Multi-${version}-${arch}-mac.${ext}",
+      "artifactName": "IDLEhub-${version}-${arch}-mac.${ext}",
       "category": "public.app-category.games",
       "icon": "build/icon-1024.png"
     },
     "dmg": {
-      "title": "PokeAFK Multi",
-      "artifactName": "PokeAFK-Multi-${version}-${arch}.${ext}"
+      "title": "IDLEhub",
+      "artifactName": "IDLEhub-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -72,13 +72,13 @@
       "icon": "build/icon.png"
     },
     "nsis": {
-      "artifactName": "PokeAFK-Multi-Setup-${version}.${ext}",
+      "artifactName": "IDLEhub-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PokeAFK Multi"
+      "shortcutName": "IDLEhub"
     }
   },
   "devDependencies": {

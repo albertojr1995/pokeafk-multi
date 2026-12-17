@@ -8,6 +8,9 @@ const isMac = process.platform === 'darwin';
 // Testes: POKEAFK_DADOS aponta para uma pasta temporária (nunca mexe nos logins reais).
 app.setPath('userData', process.env.POKEAFK_DADOS || path.join(app.getPath('appData'), 'PokeAFK Multi'));
 
+// Mac: a chave das senhas salvas (Chaves do macOS) leva o nome do app; mantém o antigo para não perder os logins.
+if (isMac) app.setName('PokeAFK Multi');
+
 // Diagnóstico do Monitor (só escuta o que o jogo recebe): "Diagnostico do monitor.bat".
 if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
 
@@ -87,13 +90,13 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // User agent de Chrome normal (sem "Electron"), para logins como o do Google não recusarem.
 app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/, '')
-  .replace(/\s(pokeafk-multi|afk-multi|AFK Multi|PokeAFK Multi)\/\S+/, '');
+  .replace(/\s(pokeafk-multi|afk-multi|AFK Multi|PokeAFK Multi|IDLEhub)\/\S+/, '');
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
     height: 950,
-    title: 'PokeAFK Multi',
+    title: 'IDLEhub',
     minWidth: 900,
     minHeight: 560,
     icon: path.join(__dirname, 'build', 'icon.png'),
@@ -195,6 +198,14 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => app.quit());
 
+// ---- Modo simples ----
+// Com as contas escondidas, o jogo se vê como uma aba em segundo plano e para de desenhar. Os relógios e a
+// conexão continuam (os switches acima impedem o Chromium de atrasá-los). Nada é injetado na página.
+ipcMain.on('simples:conta', (_e, id, ligado) => {
+  const wc = Number.isInteger(id) ? webContents.fromId(id) : null;
+  if (wc && !wc.isDestroyed() && wc.getType() === 'webview') wc.setBackgroundThrottling(!!ligado);
+});
+
 // ---- Monitor de memória ----
 // Devolve quanto cada conta usa (processo da página do jogo), o total do app
 // e a situação do Mac (memória livre segundo o macOS e uso de swap).
@@ -274,7 +285,7 @@ const avisarJanela = (canal, dados) => BrowserWindow.getAllWindows().forEach(w =
 async function verificarAtualizacao() {
   try {
     const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { 'User-Agent': 'PokeAFK-Multi', Accept: 'application/vnd.github+json' },
+      headers: { 'User-Agent': 'IDLEhub', Accept: 'application/vnd.github+json' },
     });
     if (!r.ok) return { atual: VERSAO, erro: r.status === 404 ? null : `GitHub respondeu ${r.status}` };
     const rel = await r.json();
@@ -294,7 +305,7 @@ ipcMain.handle('upd:verificar', () => verificarAtualizacao());
 ipcMain.handle('upd:versao', () => VERSAO);
 
 async function baixar(url, destino, tamanho) {
-  const r = await net.fetch(url, { headers: { 'User-Agent': 'PokeAFK-Multi' } });
+  const r = await net.fetch(url, { headers: { 'User-Agent': 'IDLEhub' } });
   if (!r.ok || !r.body) throw new Error(`download falhou (${r.status})`);
   const total = Number(r.headers.get('content-length')) || tamanho || 0;
   const arq = fs.createWriteStream(destino);

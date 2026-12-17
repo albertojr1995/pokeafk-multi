@@ -169,6 +169,12 @@ function retrato(c, agora = Date.now()) {
       }).filter(Boolean),
     ovos,
     ovosParados: (me.eggs || []).filter(o => !o.inc).length,
+    // Detalhes do modo simples
+    equipe: (me.party || []).map(p => ({ nome: p.nick || especie(p.dex), lv: p.lv, shiny: !!p.shiny, pct: progresso(p) })),
+    abatesHora: porHora(s?.kills || 0),
+    loot: Object.entries(s?.loot || {}).map(([k, n]) => ({ item: k, n, valor: n * (dados.precos[k]?.[0] || 0) }))
+      .sort((a, b) => b.valor - a.valor).slice(0, 6),
+    gasto: Object.entries(s?.used || {}).reduce((t, [k, n]) => t + Math.max(0, n - (s.freeUsed?.[k] || 0)) * (dados.precos[k]?.[1] || 0), 0),
     casalEm: casais.length ? Math.min(...casais.map(x => x.at + CRIADOR_MS)) : null,
     voto: c.votoLigado ? { liberado: (me.voteNext || 0) <= agora, em: me.voteNext || 0 } : null,
   };

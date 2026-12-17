@@ -1,4 +1,6 @@
-# PokeAFK Multi
+# IDLEhub
+
+Antes se chamava PokeAFK Multi. A pasta de dados (`PokeAFK Multi`), o `appId`, o repositório e, no Mac, o `app.setName` mantêm o nome antigo de propósito: trocar perde logins ou a atualização automática.
 
 App de desktop (Electron) que abre até 4 contas do jogo https://pokeafk.io/ numa única janela, cada uma com sessão isolada (`persist:conta1`..`persist:conta4`). **Um único código para Mac e Windows**: o mesmo visual (vidro, cor citrus `#B5D65A`, ícone da pokébola) e as mesmas funções nos dois. O código decide o que muda por sistema com `process.platform` / `window.plataforma`.
 
@@ -24,6 +26,7 @@ O usuário não programa: rode os comandos você mesmo, explique só o que ele p
 - `preload.js`: pontes seguras para a página (`creds`, `registro`, `energia`, `memoria`, `sistema`, `plataforma`).
 - `index.html`: toda a interface (CSS + JS). Classes `body.mac` / `body.win` para o que muda por sistema.
 - `escuta.js`, `monitor.js`, `calculos.js`, `monitor.html`, `preload-monitor.js`: janela Monitor. **Só escuta** o que o jogo recebe (a conexão fica num worker); nunca enviar mensagens ao jogo nem usar `Runtime.enable`.
+- Modo simples (botão no topo): esconde as contas com `visibility: hidden` (mantém o tamanho) e liga o `setBackgroundThrottling` de cada uma, para o jogo parar de desenhar sem parar de rodar. Não fechar as páginas nem usar a caça offline: o jogo tem que continuar conectado.
 - `dados-jogo.json`: preços, nomes e curva de XP do jogo; o app atualiza a própria cópia quando o jogo muda (`coletar-dados.js`); `npx electron scripts/dados-jogo.js` refaz a que vai junto.
 - `hunts.js`, `hunts-calculo.js`, `hunts.html`, `preload-hunts.js`: painel "Melhores hunts" (XP, dinheiro e os dois). Usa o que o Monitor escuta. A estimativa é a do próprio jogo: o código do site roda numa janela escondida **sem login** e as funções são achadas pelo formato (`exportarFuncoes`). Só lê; nunca trocar de caçada pelo usuário.
 - `diagnostico.js` (`Diagnostico do monitor.bat`): anota os campos recebidos, para investigar mudanças do jogo.
@@ -39,9 +42,9 @@ npm install
 npm run dist
 ```
 
-- Mac: `instalador/PokeAFK-Multi-<versão>-arm64.dmg`. Instalar: fechar o app (Cmd+Q), abrir o .dmg, arrastar para Aplicativos, "Substituir". No Mac o Node fica em `~/.local/node/bin` (pôr no PATH).
-- Windows: `instalador/PokeAFK-Multi-Setup-<versão>.exe`. Instalar: fechar o app e rodar o instalador por cima (mantém logins e configurações).
-- Para rodar sem instalar: `Abrir PokeAFK.command` (Mac) ou `Abrir PokeAFK.bat` (Windows).
+- Mac: `instalador/IDLEhub-<versão>-arm64.dmg`. Instalar: fechar o app (Cmd+Q), abrir o .dmg, arrastar para Aplicativos, "Substituir". No Mac o Node fica em `~/.local/node/bin` (pôr no PATH).
+- Windows: `instalador/IDLEhub-Setup-<versão>.exe`. Instalar: fechar o app e rodar o instalador por cima (mantém logins e configurações).
+- Para rodar sem instalar: `Abrir IDLEhub.command` (Mac) ou `Abrir IDLEhub.bat` (Windows).
 
 ## Mudanças nos dois computadores e atualização automática
 
