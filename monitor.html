@@ -35,14 +35,16 @@
   body.lateral #fixado { display: none; }
   .detalhe { display: none; }
   /* Modo simples: resumo no topo e as 4 contas em 2×2, ocupando a tela toda. */
-  body.amplo { font-size: 14px; padding: 12px; height: 100vh; display: flex; flex-direction: column; }
+  body.amplo { font-size: clamp(13px, min(1.05vw, 1.65vh), 19px); padding: 12px; height: 100vh; display: flex; flex-direction: column; }
   body.amplo .barra button:not(#avisos), body.amplo .rodape { display: none; }
   body.amplo #total { margin-bottom: 10px; }
   body.amplo #contas { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
   body.amplo .conta { margin: 0; overflow: auto; }
-  body.amplo .total b { font-size: 22px; }
+  body.amplo .total b { font-size: 1.6em; }
+  body.amplo .rotulo, body.amplo .selo { font-size: .82em; }
+  body.amplo .barra b { font-size: 1.05em; }
   body.amplo .detalhe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #2c2c38; }
-  body.amplo .detalhe .linha { justify-content: space-between; flex-wrap: nowrap; margin-top: 2px; font-size: 13px; }
+  body.amplo .detalhe .linha { justify-content: space-between; flex-wrap: nowrap; margin-top: 2px; font-size: .93em; }
   body.amplo .detalhe .rotulo { display: block; }
   body.amplo .detalhe .rotulo ~ .rotulo { margin-top: 8px; }
   @media (max-width: 400px) { .total { grid-template-columns: 1fr 1fr; } }
