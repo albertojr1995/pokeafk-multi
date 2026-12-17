@@ -184,6 +184,14 @@
   .moon .capa { position: absolute; left: 0; right: 0; top: 44px; bottom: 0; z-index: 2; border: 0; background: transparent; cursor: pointer; }
   .moon .pane.grande .capa, .moon .pane.off .capa { display: none; }
 
+  /* Uma conta em tela cheia: as outras ficam do mesmo tamanho, escondidas e sem desenhar. */
+  .grid.moon.solo { position: relative; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .moon.solo .pane { grid-column: 1; grid-row: 1; }
+  .moon.solo .pane:not(.foco) { visibility: hidden; pointer-events: none; }
+  .moon.solo .pane.foco :is(.zoom, .ram, [data-a=mute]) { display: flex; }
+  .moon.solo .capa { display: none; }
+  body:not(.jogo-lua) #tabsLua, body.lua-simples #tabsLua { display: none !important; }
+
   /* O jogo que não está na tela continua aberto e do mesmo tamanho, só escondido. */
   body:not(.jogo-lua) #moon, body.jogo-lua #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   body.jogo-lua #lateral { display: none !important; }
@@ -199,7 +207,7 @@
   #resumoLua b.v { font-size: 1.7em; font-variant-numeric: tabular-nums; }
   #resumoLua .linha { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: .5px solid var(--stroke); font-variant-numeric: tabular-nums; }
   #resumoLua .linha span { color: var(--text-2); }
-  body.jogo-lua header :is(.seg, #monitorBtn, #huntsBtn) { display: none !important; }
+  body.jogo-lua header :is(.seg:not(#tabsLua), #monitorBtn, #huntsBtn) { display: none !important; }
   body.simples #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
@@ -389,6 +397,7 @@
     <button data-layout="1x4" title="Lado a lado"><svg class="i" viewBox="0 0 24 24"><rect width="4" height="18" x="2" y="3" rx="1.5"/><rect width="4" height="18" x="7.3" y="3" rx="1.5"/><rect width="4" height="18" x="12.6" y="3" rx="1.5"/><rect width="4" height="18" x="18" y="3" rx="1.5"/></svg>Lado a lado</button>
   </div>
   <div class="seg tabs" id="tabs" style="display:none"></div>
+  <div class="seg tabs" id="tabsLua" style="display:none"></div>
   <span class="spacer"></span>
   <button class="btn primary upd" id="updBtn" style="display:none"></button>
   <button class="btn primary" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela">Modo simples</button>

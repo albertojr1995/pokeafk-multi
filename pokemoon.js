@@ -11,6 +11,8 @@
   let grande = Math.min(N_LUA - 1, Math.max(0, Number(store.get(k('grande'), 0)) || 0));
   let jogo = 'pokeafk';
   let simples = false;
+  let foco = null;                // conta em tela cheia (null = uma grande e duas miniaturas)
+  const abas = document.getElementById('tabsLua');
   const resumo = document.getElementById('resumoLua');
   const MAX_LOGIN = 3, ESPERA_LOGIN = 45000;   // para de tentar após 3 erros (evita bloquear a conta)
 
@@ -135,7 +137,7 @@
     if (resumo.innerHTML !== html) resumo.innerHTML = html;
   }
 
-  // A grande usa o zoom escolhido; as miniaturas encolhem na proporção, para mostrar a mesma tela.
+  // A grande (ou a em tela cheia) usa o zoom escolhido; as miniaturas encolhem na proporção, para mostrar a mesma tela.
   function ajustarZoom() {
     const g = luas[grande];
     if (!g) return;
@@ -143,7 +145,7 @@
     for (const p of luas) {
       if (!p.wv || !p.pronta) continue;
       let f = Math.pow(1.2, p.zoom);
-      if (p !== g) {
+      if (p !== g && !foco) {
         const razao = g.wv && g.wv.clientWidth ? Math.min(p.wv.clientWidth / g.wv.clientWidth, p.wv.clientHeight / g.wv.clientHeight) : 0.45;
         f = base * razao;
       }
@@ -157,10 +159,42 @@
     setTimeout(ajustarZoom, 60);
   }
 
+  // Tela cheia de uma conta; com null, volta para a grande e as duas miniaturas.
+  function telaCheia(p) {
+    foco = p;
+    if (p) aumentar(p.i);
+    area.classList.toggle('solo', !!p);
+    luas.forEach(q => {
+      q.el.classList.toggle('foco', q === p);
+      const b = q.el.querySelector('[data-a=solo]');
+      b.innerHTML = q === p ? IC.min : IC.max;
+      b.title = q === p ? 'Voltar para todas' : 'Focar nesta conta';
+      aplicarEnergia(q);
+    });
+    desenharAbas();
+    setTimeout(ajustarZoom, 60);
+  }
+
+  // Abas no topo para trocar de conta sem sair da tela cheia.
+  function desenharAbas() {
+    abas.style.display = foco ? '' : 'none';
+    if (!foco) return;
+    const html = luas.map(p => {
+      const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
+      const cor = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
+      return `<button data-lua="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
+    }).join('');
+    if (abas.innerHTML !== html) abas.innerHTML = html;
+  }
+  abas.addEventListener('click', e => {
+    const b = e.target.closest('[data-lua]');
+    if (b) telaCheia(luas[Number(b.dataset.lua)]);
+  });
+
   function aplicarEnergia(p) {
     if (!p.wv || !p.pronta) return;
     try {
-      window.simples.conta(p.wv.getWebContentsId(), fora() || simples);
+      window.simples.conta(p.wv.getWebContentsId(), fora() || simples || (!!foco && foco !== p));
       p.wv.setAudioMuted(p.muted || fora());
     } catch {}
   }
@@ -184,7 +218,7 @@
           <button class="ib" data-a="key" title="Configurar login automático">${IC.key}</button>
           <button class="ib" data-a="mute" title="Som"></button>
           <button class="ib" data-a="reload" title="Recarregar">${IC.reload}</button>
-          <button class="ib" data-a="solo" title="Deixar esta conta grande">${IC.max}</button>
+          <button class="ib" data-a="solo" title="Focar nesta conta">${IC.max}</button>
           <span class="sep"></span>
           <button class="ib danger" data-a="power" title="Ligar/desligar esta conta">${IC.power}</button>
         </div>
@@ -192,7 +226,7 @@
       <button class="capa" title="Clique para deixar esta conta grande"></button>`;
     const name = el.querySelector('input.name');
     name.value = store.get(k('nome' + i), 'Conta ' + (i + 1));
-    name.onchange = () => store.set(k('nome' + i), name.value);
+    name.onchange = () => { store.set(k('nome' + i), name.value); desenharAbas(); };
     name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
     el.querySelector('.capa').onclick = () => aumentar(i);
 
@@ -250,7 +284,7 @@
       if (a === 'key') openCred(p);
       if (a === 'reload') p.wv?.reload();
       if (a === 'mute') { p.muted = !p.muted; store.set(k('mute' + i), p.muted); p.refreshMute(); }
-      if (a === 'solo') aumentar(i);
+      if (a === 'solo') telaCheia(foco === p ? null : p);
       if (a === 'zoomin' || a === 'zoomout') {
         p.zoom = Math.max(-4, Math.min(3, p.zoom + (a === 'zoomin' ? 0.5 : -0.5)));
         store.set(k('zoom' + i), p.zoom); p.refreshZoom(); ajustarZoom();
@@ -312,6 +346,7 @@
       muteAllBtn.innerHTML = algumSom ? IC.vol : IC.mute;
       muteAllBtn.title = algumSom ? 'Mutar todas' : 'Ativar som de todas';
       muteAllBtn.classList.toggle('active', !algumSom);
+      desenharAbas();
     },
     recarregar: () => luas.forEach(p => p.wv?.reload()),
     mutar() {
