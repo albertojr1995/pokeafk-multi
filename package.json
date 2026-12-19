@@ -1,8 +1,8 @@
 {
   "name": "pokeafk-multi",
   "productName": "IDLEhub",
-  "version": "1.8.2",
-  "description": "HUB de jogos idle: até 4 contas do PokeAFK numa janela, cada uma com sessão isolada",
+  "version": "1.9.0",
+  "description": "HUB de jogos idle: até 4 contas do PokeAFK e 4 do VALOR IDLE numa janela, cada uma com sessão isolada",
   "author": "IDLEhub",
   "main": "main.js",
   "private": true,
@@ -33,7 +33,7 @@
       "hunts.html",
       "preload-hunts.js",
       "index.html",
-      "pokemoon.js",
+      "valoridle.js",
       "build/icon.png",
       "build/icon-1024.png",
       "package.json"

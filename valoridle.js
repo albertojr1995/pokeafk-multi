@@ -1,70 +1,74 @@
-// Aba do Pokémoon Idle (idlepokemoon.com.br): 3 contas, uma grande à esquerda e duas miniaturas à direita.
+// Aba do VALOR IDLE (valoridle.com.br): 4 contas, em grade 2×2; uma em foco ocupa a tela, com abas no topo.
 // Também cuida da barra lateral que troca de jogo. O jogo fora da tela continua aberto e conectado, sem desenhar.
-// Nada de automação dentro do jogo: o app só preenche o login antes de entrar e depois apenas lê os números.
+// Nada de automação dentro do jogo: o app só faz o login e o "Jogar" da entrada e depois apenas lê os números.
+// Os termos proíbem robôs e limitam a 4 contas por rede.
 (() => {
-  const URL_LUA = 'https://idlepokemoon.com.br/play';
-  const ID_LUA = 'pokemoon';      // prefixo das configurações
-  const N_LUA = 3;                // limite do jogo: 3 contas ao mesmo tempo
-  const k = (nome) => `${ID_LUA}:${nome}`;
-  const area = document.getElementById('moon');
-  const luas = [];
-  let grande = Math.min(N_LUA - 1, Math.max(0, Number(store.get(k('grande'), 0)) || 0));
+  const URL_VALOR = 'https://valoridle.com.br/';
+  const ID_VALOR = 'valoridle';  // prefixo das configurações
+  const N_VALOR = 4;             // limite do jogo: 4 contas por rede
+  const k = (nome) => `${ID_VALOR}:${nome}`;
+  const area = document.getElementById('valor');
+  const contas = [];
   let jogo = 'pokeafk';
   let simples = false;
-  let foco = null;                // conta em tela cheia (null = uma grande e duas miniaturas)
-  const abas = document.getElementById('tabsLua');
-  const resumo = document.getElementById('resumoLua');
+  let foco = null;                // conta em tela cheia (null = grade 2×2)
+  const abas = document.getElementById('tabsValor');
+  const resumo = document.getElementById('resumoValor');
   const MAX_LOGIN = 3, ESPERA_LOGIN = 45000;   // para de tentar após 3 erros (evita bloquear a conta)
 
-  // Só leitura: em que tela a conta está e, dentro do jogo, os números que o próprio jogo já tem.
+  // Só leitura: em que tela a conta está e, dentro do jogo, os números que o jogo mostra na própria tela.
+  // O código do jogo é fechado numa função, então não dá para ler o estado dele direto.
   const OLHAR = `(() => {
     if (document.readyState !== 'complete') return { s: 'loading' };
-    const aparece = (id) => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-    if (aparece('dev-limit')) return { s: 'limite' };
-    if (aparece('mfa-overlay')) return { s: 'codigo' };
-    if (aparece('lq-pos')) return { s: 'fila' };
-    if (aparece('login')) return { s: 'out' };
-    const e = window.IPM_ESTADO && window.IPM_ESTADO();
-    if (!e || !e.player) return { s: 'loading' };
-    if (typeof gameState !== 'undefined' && gameState.wsOK === false) return { s: 'recon' };
-    const n = (v) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null;
-    const d = { nome: String(e.player.name || ''), nivel: n(e.player.level), dinheiro: n(e.player.gold), capturas: n(e.player.catches) };
-    try {
-      if (e.hunt && window.HuntAnalise) {
-        const c = window.HuntAnalise.contas(e.hunt);
-        d.tempo = n(c.secs); d.abates = n(e.hunt.kills); d.xpH = n(c.porH(Number(e.hunt.xp) || 0)); d.saldoH = n(c.porH(c.saldo));
-      }
-    } catch {}
-    return { s: 'in', d };
+    const visivel = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const um = (sel) => [...document.querySelectorAll(sel)].find(visivel);
+    if (um('#sessOut')) return { s: 'outro' };
+    if (um('#ipBlock')) return { s: 'limite' };
+    if (um('form[data-f=login]')) return { s: 'out' };
+    if (um('[data-ti=play], [data-ti=enter]')) return { s: 'entrar' };
+    if (!um('#app')) return { s: 'loading' };
+    const t = (sel) => (document.querySelector(sel)?.textContent || '').replace(/\\s+/g, ' ').trim();
+    const moedas = [...(document.getElementById('wallet')?.children || [])].map(e => e.textContent.trim()).filter(Boolean);
+    return { s: 'in', d: {
+      fase: t('#stageInfo'), carteira: moedas.join(' · '),
+      expMin: t('#hudLive .xpm b'),
+      dps: t('#hudLive span:not(.xpm) b'),
+    } };
   })()`;
 
-  // Preenche a tela de entrada do jogo e clica em "Entrar". A verificação anti-robô é do usuário.
+  // Na tela de entrada, clica em "Jogar" / "Entrar" (a conta já está salva no navegador dela).
+  const CONTINUAR = `(() => {
+    const b = [...document.querySelectorAll('[data-ti=play], [data-ti=enter]')].find(e => e.getClientRects().length && !e.disabled);
+    b?.click();
+    return !!b;
+  })()`;
+
+  // Preenche a tela de entrada do jogo e clica em "Jogar".
   const preencher = (c) => `(() => {
-    const nome = document.getElementById('li-name'), senha = document.getElementById('li-pass'), botao = document.getElementById('btn-login');
-    if (!nome || !senha || !botao) return false;
-    document.getElementById('li-tab-login')?.click();
-    nome.value = ${JSON.stringify(c.email)};
+    const form = [...document.querySelectorAll('form[data-f=login]')].find(f => f.getClientRects().length);
+    const email = form?.querySelector('[name=email]'), senha = form?.querySelector('[name=pw]'), botao = form?.querySelector('[type=submit]');
+    if (!email || !senha || !botao) return false;
+    email.value = ${JSON.stringify(c.email)};
     senha.value = ${JSON.stringify(c.pass)};
-    for (const el of [nome, senha]) el.dispatchEvent(new Event('input', { bubbles: true }));
+    for (const el of [email, senha]) el.dispatchEvent(new Event('input', { bubbles: true }));
     setTimeout(() => botao.click(), 400);
     return true;
   })()`;
   const ESTADOS = {
     loading: ['carregando…', 'load'],
-    limite: ['limite de 3 contas', 'warn'],
-    codigo: ['digite o código de verificação', 'warn'],
-    fila: ['na fila do servidor', 'load'],
+    limite: ['limite de 4 contas na rede', 'warn'],
+    outro: ['aberta em outro lugar', 'warn'],
+    entrar: ['entrando no jogo…', 'load'],
     out: ['entre na conta', 'warn'],
-    recon: ['reconectando…', 'warn'],
     in: ['online', 'ok'],
   };
 
-  const fora = () => jogo !== ID_LUA;
+  const fora = () => jogo !== ID_VALOR;
 
   function setSt(p, texto, cls) {
     if (p.lastSt !== texto) {
       p.lastSt = texto;
-      window.registro?.add(`pokemoon conta ${p.i + 1}: ${texto}`);
+      window.registro?.add(`valoridle conta ${p.i + 1}: ${texto}`);
     }
     p.st.className = 'chip st ' + cls;
     p.st.querySelector('.txt').textContent = texto;
@@ -85,6 +89,7 @@
     p.dados = r.d || null;
     if (r.s === 'in') p.fails = 0;
     if (r.s === 'out') await entrar(p, wv);
+    else if (r.s === 'entrar') { setSt(p, ...ESTADOS.entrar); try { await wv.executeJavaScript(CONTINUAR); } catch {} }
     else setSt(p, ...(ESTADOS[r.s] || ESTADOS.loading));
     if (p.wv !== wv) return;
     desenharResumo();
@@ -105,8 +110,8 @@
   }
 
   async function marcarChaves() {
-    const salvos = await window.creds.emails(ID_LUA);
-    luas.forEach(p => {
+    const salvos = await window.creds.emails(ID_VALOR);
+    contas.forEach(p => {
       const b = p.el.querySelector('[data-a=key]');
       b.classList.toggle('has', !!salvos[p.i]);
       b.title = salvos[p.i] ? 'Login automático: ' + salvos[p.i] : 'Configurar login automático';
@@ -115,80 +120,54 @@
 
   // ---- Modo simples: um cartão por conta, com o que o jogo já mostra ----
   const texto = (v) => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const num = (v) => v == null ? '—' : Math.round(v).toLocaleString('pt-BR');
-  const tempo = (s) => s == null ? '—' : `${Math.floor(s / 3600)}h${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}`;
-  const linha = (rotulo, v) => `<div class="linha"><span>${rotulo}</span><b>${v}</b></div>`;
-  const soma = (campo) => {
-    const v = luas.map(p => p.dados?.[campo]).filter(x => x != null);
-    return v.length ? v.reduce((a, b) => a + b, 0) : null;
-  };
+  const linha = (rotulo, v) => `<div class="linha"><span>${rotulo}</span><b>${texto(v || '—')}</b></div>`;
   function desenharResumo() {
     if (!simples) return;
-    const total = [['Contas online', `${luas.filter(p => p.online).length}/${N_LUA}`], ['Dinheiro', num(soma('dinheiro'))], ['XP por hora', num(soma('xpH'))],
-      ['Saldo por hora', num(soma('saldoH'))], ['Abates na sessão', num(soma('abates'))]];
-    const cartoes = luas.map(p => {
+    const cartoes = contas.map(p => {
       const d = p.dados || {};
       const nome = p.el.querySelector('input.name').value;
-      return `<div class="cartao"><h3>${texto(nome)}</h3><small>${texto(p.lastSt || '')}${d.nome ? ' · ' + texto(d.nome) : ''}</small>` +
-        linha('Nível do treinador', num(d.nivel)) + linha('Dinheiro', num(d.dinheiro)) + linha('Capturas', num(d.capturas)) +
-        linha('Tempo de caça', tempo(d.tempo)) + linha('Abates', num(d.abates)) + linha('XP por hora', num(d.xpH)) + linha('Saldo por hora', num(d.saldoH)) + '</div>';
+      return `<div class="cartao"><h3>${texto(nome)}</h3><small>${texto(p.lastSt || '')}</small>` +
+        linha('Onde está', d.fase) + linha('Ouro · diamantes', d.carteira) + linha('EXP por minuto', d.expMin) + linha('Dano por segundo', d.dps) + '</div>';
     });
-    const html = `<div class="cartao total">${total.map(([r, v]) => `<div><small>${r}</small><b class="v">${v}</b></div>`).join('')}</div>` + cartoes.join('');
+    const html = `<div class="cartao total"><div><small>Contas online</small><b class="v">${contas.filter(p => p.online).length}/${N_VALOR}</b></div></div>` + cartoes.join('');
     if (resumo.innerHTML !== html) resumo.innerHTML = html;
   }
 
-  // A grande (ou a em tela cheia) usa o zoom escolhido; as miniaturas encolhem na proporção, para mostrar a mesma tela.
   function ajustarZoom() {
-    const g = luas[grande];
-    if (!g) return;
-    const base = Math.pow(1.2, g.zoom);
-    for (const p of luas) {
+    for (const p of contas) {
       if (!p.wv || !p.pronta) continue;
-      let f = Math.pow(1.2, p.zoom);
-      if (p !== g && !foco) {
-        const razao = g.wv && g.wv.clientWidth ? Math.min(p.wv.clientWidth / g.wv.clientWidth, p.wv.clientHeight / g.wv.clientHeight) : 0.45;
-        f = base * razao;
-      }
-      try { p.wv.setZoomFactor(Math.max(0.25, Math.min(3, f))); } catch {}
+      try { p.wv.setZoomLevel(p.zoom); } catch {}
     }
   }
 
-  function aumentar(i) {
-    grande = i; store.set(k('grande'), i);
-    luas.forEach(p => p.el.classList.toggle('grande', p.i === i));
-    setTimeout(ajustarZoom, 60);
-  }
-
-  // Tela cheia de uma conta; com null, volta para a grande e as duas miniaturas.
+  // Tela cheia de uma conta; com null, volta para a grade.
   function telaCheia(p) {
     foco = p;
-    if (p) aumentar(p.i);
     area.classList.toggle('solo', !!p);
-    luas.forEach(q => {
+    contas.forEach(q => {
       q.el.classList.toggle('foco', q === p);
       const b = q.el.querySelector('[data-a=solo]');
       b.innerHTML = q === p ? IC.min : IC.max;
-      b.title = q === p ? 'Voltar para todas' : 'Focar nesta conta';
+      b.title = q === p ? 'Voltar para a grade' : 'Focar nesta conta';
       aplicarEnergia(q);
     });
     desenharAbas();
-    setTimeout(ajustarZoom, 60);
   }
 
   // Abas no topo para trocar de conta sem sair da tela cheia.
   function desenharAbas() {
     abas.style.display = foco ? '' : 'none';
     if (!foco) return;
-    const html = luas.map(p => {
+    const html = contas.map(p => {
       const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
       const cor = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
-      return `<button data-lua="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
+      return `<button data-conta="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
     }).join('');
     if (abas.innerHTML !== html) abas.innerHTML = html;
   }
   abas.addEventListener('click', e => {
-    const b = e.target.closest('[data-lua]');
-    if (b) telaCheia(luas[Number(b.dataset.lua)]);
+    const b = e.target.closest('[data-conta]');
+    if (b) telaCheia(contas[Number(b.dataset.conta)]);
   });
 
   function aplicarEnergia(p) {
@@ -201,7 +180,7 @@
 
   function criar(i) {
     const el = document.createElement('section');
-    el.className = 'pane' + (i === grande ? ' grande' : '');
+    el.className = 'pane';
     el.innerHTML = `
       <div class="bar">
         <span class="num">${i + 1}</span>
@@ -222,29 +201,27 @@
           <span class="sep"></span>
           <button class="ib danger" data-a="power" title="Ligar/desligar esta conta">${IC.power}</button>
         </div>
-      </div>
-      <button class="capa" title="Clique para deixar esta conta grande"></button>`;
+      </div>`;
     const name = el.querySelector('input.name');
     name.value = store.get(k('nome' + i), 'Conta ' + (i + 1));
     name.onchange = () => { store.set(k('nome' + i), name.value); desenharAbas(); };
     name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
-    el.querySelector('.capa').onclick = () => aumentar(i);
 
     const p = {
       i, el, st: el.querySelector('.st'), wv: null, timer: null, pronta: false, online: false,
       zoom: store.get(k('zoom' + i), -1), muted: store.get(k('mute' + i), false),
       dados: null, fails: 0, lastTry: 0,
-      gameId: ID_LUA, credKey: `${ID_LUA}:${i}`, rotulo: 'Nome do treinador',
+      gameId: ID_VALOR, credKey: `${ID_VALOR}:${i}`, rotulo: 'E-mail',
     };
     p.depoisDaChave = () => { p.fails = 0; p.lastTry = 0; marcarChaves(); olhar(p); };
     p.mount = () => {
       const wv = document.createElement('webview');
-      wv.setAttribute('partition', `persist:lua${i + 1}`);       // sessão isolada por conta
+      wv.setAttribute('partition', `persist:valor${i + 1}`);       // sessão isolada por conta
       wv.setAttribute('allowpopups', '');
       wv.setAttribute('webpreferences', 'backgroundThrottling=no');
-      wv.src = URL_LUA;
+      wv.src = URL_VALOR;
       wv.addEventListener('dom-ready', () => { p.pronta = true; aplicarEnergia(p); ajustarZoom(); olhar(p); });
-      // Só a página em si: os quadros de dentro (verificação anti-robô) também "carregam".
+      // Só a página em si: os quadros de dentro (verificação do Google) também "carregam".
       wv.addEventListener('did-start-navigation', e => { if (e.isMainFrame && !e.isInPlace) setSt(p, ...ESTADOS.loading); });
       wv.addEventListener('did-fail-load', e => {
         if (e.errorCode === -3 || !e.isMainFrame) return;
@@ -296,10 +273,10 @@
     });
 
     area.appendChild(el);
-    luas.push(p);
+    contas.push(p);
     p.refreshZoom();
     p.refreshMute();
-    store.get(k('on' + i), true) && !jogoDesligado(ID_LUA) ? p.mount() : p.unmount();
+    store.get(k('on' + i), true) && !jogoDesligado(ID_VALOR) ? p.mount() : p.unmount();
   }
 
   // ---- Ligar e desligar um jogo inteiro (botão direito na barra lateral) ----
@@ -307,24 +284,24 @@
   function jogoDesligado(j) { return !!store.get('desligado:' + j, false); }
   function ligarConta(p) {
     store.set(k('on' + p.i), true);
-    if (jogoDesligado(ID_LUA)) ligarJogo(ID_LUA, true); else p.mount();
+    if (jogoDesligado(ID_VALOR)) ligarJogo(ID_VALOR, true); else p.mount();
   }
   function marcarJogos() {
     document.querySelectorAll('[data-jogo]').forEach(b => {
       const off = jogoDesligado(b.dataset.jogo);
       b.classList.toggle('desligado', off);
-      b.title = `${b.dataset.jogo === ID_LUA ? 'Pokémoon Idle' : 'PokeAFK'}${off ? ' (desligado)' : ''}: botão direito para ${off ? 'ligar' : 'desligar'}`;
+      b.title = `${b.dataset.jogo === ID_VALOR ? 'VALOR IDLE' : 'PokeAFK'}${off ? ' (desligado)' : ''}: botão direito para ${off ? 'ligar' : 'desligar'}`;
     });
   }
   function ligarJogo(j, ligar) {
     store.set('desligado:' + j, !ligar);
-    const lista = j === ID_LUA ? luas : panes;
-    const chave = (p) => j === ID_LUA ? k('on' + p.i) : key('on' + p.i);
+    const lista = j === ID_VALOR ? contas : panes;
+    const chave = (p) => j === ID_VALOR ? k('on' + p.i) : key('on' + p.i);
     for (const p of lista) {
       if (!ligar && p.wv) p.unmount();
       if (ligar && !p.wv && store.get(chave(p), true)) p.mount();
     }
-    if (ligar && j === ID_LUA) abrirContas();
+    if (ligar && j === ID_VALOR) abrirContas();
     marcarJogos();
     desenharResumo();
     refreshHeader();
@@ -336,7 +313,7 @@
   document.querySelectorAll('[data-jogo]').forEach(b => b.addEventListener('contextmenu', e => {
     e.preventDefault();
     const j = b.dataset.jogo, off = jogoDesligado(j);
-    item.innerHTML = IC.power + `${off ? 'Ligar' : 'Desligar'} contas do ${j === ID_LUA ? 'Pokémoon' : 'PokeAFK'}`;
+    item.innerHTML = IC.power + `${off ? 'Ligar' : 'Desligar'} contas do ${j === ID_VALOR ? 'VALOR IDLE' : 'PokeAFK'}`;
     item.onclick = () => { fecharMenu(); ligarJogo(j, off); };
     const r = b.getBoundingClientRect();
     menu.style.left = r.right + 6 + 'px';
@@ -347,57 +324,56 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
   window.addEventListener('blur', fecharMenu);   // clique dentro de uma conta
 
-  // As contas só são abertas depois que a aba do Pokémoon for usada pela primeira vez.
+  // As contas só são abertas depois que a aba do VALOR IDLE for usada pela primeira vez.
   function abrirContas() {
-    if (luas.length) return;
+    if (contas.length) return;
     store.set(k('usado'), true);
-    for (let i = 0; i < N_LUA; i++) criar(i);
+    for (let i = 0; i < N_VALOR; i++) criar(i);
     marcarChaves();
   }
 
   function setJogo(novo) {
-    jogo = novo === ID_LUA ? ID_LUA : 'pokeafk';
+    jogo = novo === ID_VALOR ? ID_VALOR : 'pokeafk';
     store.set('jogo', jogo);
-    document.body.classList.toggle('jogo-lua', jogo === ID_LUA);
+    document.body.classList.toggle('jogo-valor', jogo === ID_VALOR);
     document.querySelectorAll('[data-jogo]').forEach(b => b.classList.toggle('on', b.dataset.jogo === jogo));
-    if (jogo === ID_LUA) abrirContas();
-    luas.forEach(aplicarEnergia);
+    if (jogo === ID_VALOR) abrirContas();
+    contas.forEach(aplicarEnergia);
     aplicarEnergiaAfk();
     refreshHeader();
     rotuloSimples();
     desenharResumo();
-    setTimeout(ajustarZoom, 60);
+    ajustarZoom();
   }
 
   document.querySelectorAll('[data-jogo]').forEach(b => b.onclick = () => setJogo(b.dataset.jogo));
-  new ResizeObserver(() => { clearTimeout(area.t); area.t = setTimeout(ajustarZoom, 150); }).observe(area);
-
-  window.lua = {
-    ativo: () => jogo === ID_LUA,
+  
+  window.valor = {
+    ativo: () => jogo === ID_VALOR,
     ligarJogo,
     emSimples: () => simples,
     alternarSimples() {
       simples = !simples;
-      document.body.classList.toggle('lua-simples', simples);
-      luas.forEach(aplicarEnergia);
+      document.body.classList.toggle('valor-simples', simples);
+      contas.forEach(aplicarEnergia);
       desenharResumo();
-      if (!simples) setTimeout(ajustarZoom, 60);
+      
     },
-    contas: () => luas,
+    contas: () => contas,
     cabecalho() {
-      const n = luas.filter(p => p.online).length;
-      document.getElementById('onlineTxt').textContent = `${n}/${N_LUA} online`;
+      const n = contas.filter(p => p.online).length;
+      document.getElementById('onlineTxt').textContent = `${n}/${N_VALOR} online`;
       document.getElementById('onlineChip').classList.toggle('live', n > 0);
-      const algumSom = luas.some(p => !p.muted);
+      const algumSom = contas.some(p => !p.muted);
       muteAllBtn.innerHTML = algumSom ? IC.vol : IC.mute;
       muteAllBtn.title = algumSom ? 'Mutar todas' : 'Ativar som de todas';
       muteAllBtn.classList.toggle('active', !algumSom);
       desenharAbas();
     },
-    recarregar: () => luas.forEach(p => p.wv?.reload()),
+    recarregar: () => contas.forEach(p => p.wv?.reload()),
     mutar() {
-      const algumSom = luas.some(p => !p.muted);
-      luas.forEach(p => { p.muted = algumSom; store.set(k('mute' + p.i), p.muted); p.refreshMute(); });
+      const algumSom = contas.some(p => !p.muted);
+      contas.forEach(p => { p.muted = algumSom; store.set(k('mute' + p.i), p.muted); p.refreshMute(); });
     },
   };
 
