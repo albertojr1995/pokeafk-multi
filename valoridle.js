@@ -348,7 +348,7 @@
 
   document.querySelectorAll('[data-jogo]').forEach(b => b.onclick = () => setJogo(b.dataset.jogo));
   
-  window.valor = {
+  window.valorIdle = {
     ativo: () => jogo === ID_VALOR,
     ligarJogo,
     emSimples: () => simples,

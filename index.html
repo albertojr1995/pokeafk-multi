@@ -635,7 +635,7 @@ function makePane(i) {
     wv.addEventListener('dom-ready', () => {
       if (afkEscondido()) window.simples.conta(wv.getWebContentsId(), true);
       wv.setZoomLevel(p.zoom);
-      wv.setAudioMuted(p.muted || !!window.valor?.ativo());
+      wv.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
       p.inStreak = 0;
       p.fast = 6;                 // confere rápido logo após carregar
       schedule(p, 1500);
@@ -670,7 +670,7 @@ function makePane(i) {
     const b = el.querySelector('[data-a=mute]');
     b.innerHTML = p.muted ? IC.mute : IC.vol;
     b.title = p.muted ? 'Ativar som' : 'Silenciar';
-    p.wv?.setAudioMuted(p.muted || !!window.valor?.ativo());
+    p.wv?.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
     refreshHeader();
   };
   p.refreshZoom = () => { el.querySelector('.zv').textContent = Math.round(Math.pow(1.2, p.zoom) * 100) + '%'; };
@@ -708,7 +708,7 @@ function makePane(i) {
 // Ligar uma conta com o jogo desligado na barra lateral religa o jogo.
 function ligarConta(p) {
   store.set(key('on' + p.i), true);
-  if (store.get('desligado:pokeafk', false)) window.valor.ligarJogo('pokeafk', true);
+  if (store.get('desligado:pokeafk', false)) window.valorIdle.ligarJogo('pokeafk', true);
   else p.mount();
 }
 
@@ -718,7 +718,7 @@ document.getElementById('reloadAll').innerHTML = IC.reload + 'Recarregar todas';
 document.getElementById('settingsBtn').innerHTML = IC.cog;
 
 function refreshHeader() {
-  if (window.valor?.ativo()) return window.valor.cabecalho();
+  if (window.valorIdle?.ativo()) return window.valorIdle.cabecalho();
   if (panes.length < N) return;
   const n = onlineCount();
   document.getElementById('onlineTxt').textContent = `${n}/${N} online`;
@@ -748,9 +748,9 @@ tabsEl.addEventListener('click', e => {
   solo(panes[Number(b.dataset.tab)], false);
 });
 document.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => setLayout(b.dataset.layout));
-document.getElementById('reloadAll').onclick = () => window.valor?.ativo() ? window.valor.recarregar() : panes.forEach(p => p.wv?.reload());
+document.getElementById('reloadAll').onclick = () => window.valorIdle?.ativo() ? window.valorIdle.recarregar() : panes.forEach(p => p.wv?.reload());
 muteAllBtn.onclick = () => {
-  if (window.valor?.ativo()) return window.valor.mutar();
+  if (window.valorIdle?.ativo()) return window.valorIdle.mutar();
   const anyOn = panes.some(p => !p.muted);
   panes.forEach(p => { p.muted = anyOn; store.set(key('mute' + p.i), p.muted); p.refreshMute(); });
 };
@@ -987,13 +987,13 @@ let estadoMonitor = null;
 const simplesBtn = document.getElementById('simplesBtn');
 // PokeAFK sem desenhar: no Modo simples ou com outro jogo na tela.
 var modoSimples = false;
-const afkEscondido = () => modoSimples || !!window.valor?.ativo();
+const afkEscondido = () => modoSimples || !!window.valorIdle?.ativo();
 function aplicarEnergiaAfk() {
   panes.forEach(p => {
     try {
       if (!p.wv) return;
       window.simples.conta(p.wv.getWebContentsId(), afkEscondido());
-      p.wv.setAudioMuted(p.muted || !!window.valor?.ativo());
+      p.wv.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
     } catch {}
   });
 }
@@ -1006,12 +1006,12 @@ function mostrarMonitor() {
 }
 window.monitorLateral?.aoMudar(estado => { estadoMonitor = estado; mostrarMonitor(); });
 function rotuloSimples() {
-  const ligado = window.valor?.ativo() ? window.valor.emSimples() : modoSimples;
+  const ligado = window.valorIdle?.ativo() ? window.valorIdle.emSimples() : modoSimples;
   simplesBtn.classList.toggle('active', ligado);
   simplesBtn.textContent = ligado ? 'Ver os jogos' : 'Modo simples';
 }
 simplesBtn.onclick = () => {
-  if (window.valor?.ativo()) { window.valor.alternarSimples(); return rotuloSimples(); }
+  if (window.valorIdle?.ativo()) { window.valorIdle.alternarSimples(); return rotuloSimples(); }
   modoSimples = !modoSimples;
   document.body.classList.toggle('simples', modoSimples);
   rotuloSimples();
@@ -1060,7 +1060,7 @@ const ramChip = document.getElementById('ramChip'), ramTxt = document.getElement
 
 async function medirMemoria() {
   if (!window.memoria) return;
-  const todas = [...panes, ...(window.valor?.contas() || [])];   // PokeAFK e, depois, VALOR IDLE
+  const todas = [...panes, ...(window.valorIdle?.contas() || [])];   // PokeAFK e, depois, VALOR IDLE
   const ids = todas.map(p => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } });
   let m;
   try { m = await window.memoria.info(ids); } catch { return; }
