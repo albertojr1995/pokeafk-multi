@@ -287,6 +287,8 @@ async function verificarAtualizacao() {
     const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
       headers: { 'User-Agent': 'IDLEhub', Accept: 'application/vnd.github+json' },
     });
+    // 403/429: o GitHub limita a 60 consultas por hora por internet; o app tenta de novo na próxima hora.
+    if (r.status === 403 || r.status === 429) return { atual: VERSAO, erro: 'o GitHub está ocupado. Tente de novo em alguns minutos' };
     if (!r.ok) return { atual: VERSAO, erro: r.status === 404 ? null : `GitHub respondeu ${r.status}` };
     const rel = await r.json();
     const arq = arquivoDaVersao(rel.assets);

@@ -208,7 +208,7 @@
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
   body.simples #monitorPainel { flex: 1 !important; }
-  body.simples #huntsPainel, body.simples #huntsBtn, body.simples header .seg { display: none; }
+  body.simples #huntsPainel, body.simples #huntsBtn, body.simples header .seg:not(#tabsValor) { display: none; }
   .grid { flex: 1; display: grid; gap: 10px; padding: 2px 10px 10px; min-height: 0; }
   .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
