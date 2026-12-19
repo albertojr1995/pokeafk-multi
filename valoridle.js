@@ -162,10 +162,11 @@
       const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
       const cor = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
       return `<button data-conta="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
-    }).join('');
+    }).join('') + `<button data-grade title="Voltar para a grade 2×2">${IC.min}Grade 2×2</button>`;
     if (abas.innerHTML !== html) abas.innerHTML = html;
   }
   abas.addEventListener('click', e => {
+    if (e.target.closest('[data-grade]')) return telaCheia(null);
     const b = e.target.closest('[data-conta]');
     if (b) telaCheia(contas[Number(b.dataset.conta)]);
   });
