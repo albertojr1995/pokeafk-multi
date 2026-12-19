@@ -330,6 +330,7 @@
     if (contas.length) return;
     store.set(k('usado'), true);
     for (let i = 0; i < N_VALOR; i++) criar(i);
+    ativarTroca(area, () => contas, k('ordem'));
     marcarChaves();
   }
 

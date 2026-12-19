@@ -226,6 +226,12 @@
     box-shadow: inset 0 1px 0 var(--hl), var(--shadow);
     transition: box-shadow .25s;
   }
+  /* Trocar contas de lugar: arrastar a barra de uma conta e soltar sobre outra. */
+  .grid:not(.solo):not(.l-solo) .bar { cursor: grab; }
+  body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: none; }
+  body.arrastando webview { pointer-events: none; }
+  .pane.arrastada { opacity: .55; }
+  .pane.alvo { box-shadow: 0 0 0 2px var(--accent), var(--shadow) !important; }
   .pane.online { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1.5px var(--accent-ring), var(--shadow); }
   .pane.warn { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent), var(--shadow); }
 
@@ -561,6 +567,50 @@ const IC = {
   power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>'),
   cog: svg('<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'),
 };
+
+// ---------------- Trocar contas de lugar ----------------
+// Arrastar a barra de uma conta e soltar sobre outra troca as duas de lugar. Só muda a ordem na tela
+// (CSS order): a página da conta não sai do lugar no documento, então não recarrega nem desloga.
+function ativarTroca(area, lista, chave) {
+  const ordem = () => {
+    const o = store.get(chave, null), ids = lista().map(p => p.i);
+    return Array.isArray(o) && o.length === ids.length && ids.every(i => o.includes(i)) ? o : ids;
+  };
+  const aplicar = () => ordem().forEach((i, pos) => { const p = lista().find(q => q.i === i); if (p) p.el.style.order = pos; });
+  area.addEventListener('pointerdown', e => {
+    const bar = e.target.closest('.bar');
+    if (!bar || e.button !== 0 || e.target.closest('button, input')) return;
+    if (area.classList.contains('solo') || area.classList.contains('l-solo')) return;
+    const origem = lista().find(p => p.el.contains(bar)); if (!origem) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let alvo = null, ativo = false;
+    bar.setPointerCapture(e.pointerId);
+    const mover = ev => {
+      if (!ativo && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      if (!ativo) { ativo = true; document.body.classList.add('arrastando'); origem.el.classList.add('arrastada'); }
+      const sob = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pane');
+      const novo = lista().find(p => p.el === sob && p !== origem) || null;
+      if (novo !== alvo) { alvo?.el.classList.remove('alvo'); alvo = novo; alvo?.el.classList.add('alvo'); }
+    };
+    const soltar = () => {
+      bar.removeEventListener('pointermove', mover);
+      bar.removeEventListener('pointerup', soltar);
+      bar.removeEventListener('pointercancel', soltar);
+      document.body.classList.remove('arrastando');
+      origem.el.classList.remove('arrastada');
+      alvo?.el.classList.remove('alvo');
+      if (!ativo || !alvo) return;
+      const o = ordem(), a = o.indexOf(origem.i), b = o.indexOf(alvo.i);
+      [o[a], o[b]] = [o[b], o[a]];
+      store.set(chave, o);
+      aplicar();
+    };
+    bar.addEventListener('pointermove', mover);
+    bar.addEventListener('pointerup', soltar);
+    bar.addEventListener('pointercancel', soltar);
+  });
+  aplicar();
+}
 
 // ---------------- Grade e layout ----------------
 const grid = document.getElementById('grid');
@@ -1047,6 +1097,7 @@ window.addEventListener('message', e => {
 });
 
 for (let i = 0; i < N; i++) makePane(i);
+ativarTroca(grid, () => panes, key('ordem'));
 setLayout(layout === 'solo' ? '2x2' : layout);
 refreshKeys();
 
