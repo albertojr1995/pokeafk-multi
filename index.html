@@ -190,7 +190,12 @@
 
   /* O jogo que não está na tela continua aberto e do mesmo tamanho, só escondido. */
   body:not(.jogo-valor) #valor, body.jogo-valor #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
-  body.jogo-valor #lateral { display: none !important; }
+  /* Na aba do VALOR IDLE, a lateral mostra só o otimizador; no PokeAFK, o otimizador some. */
+  body.jogo-valor #lateral > aside:not(#otimPainel), body:not(.jogo-valor) #otimPainel { display: none !important; }
+  body.jogo-valor #lateral:not(:has(> #otimPainel:not([hidden]))), body.jogo-valor.valor-simples #lateral { display: none !important; }
+  body.jogo-valor #lateral { width: 400px; }
+  #otimPainel { flex: 1; }
+  body:not(.jogo-valor) #otimBtn { display: none; }
 
   /* Modo simples do VALOR IDLE: as contas ficam escondidas e o resumo toma a tela. */
   #resumoValor { display: none; flex: 1; min-width: 0; gap: 10px; padding: 2px 10px 10px; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr 1fr; }
@@ -404,6 +409,7 @@
   <button class="btn primary upd" id="updBtn" style="display:none"></button>
   <button class="btn primary" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela">Modo simples</button>
   <button class="btn primary" id="monitorBtn" title="Números das 4 contas numa janela pequena">Monitor</button>
+  <button class="btn primary" id="otimBtn" title="Melhor time e builds de cada conta do VALOR IDLE (só recomenda; você aplica no jogo)">Otimizar</button>
   <button class="btn primary" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta">Hunts</button>
   <button class="btn icon" id="muteAll"></button>
   <button class="btn icon" id="settingsBtn" title="Configurações"></button>
@@ -421,6 +427,7 @@
   <div id="lateral">
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
+    <aside id="otimPainel" hidden><iframe src="valor-otimizador.html" title="Otimizador VALOR IDLE"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
   <main class="grid valor" id="valor"></main>
@@ -571,12 +578,18 @@ const IC = {
 // ---------------- Trocar contas de lugar ----------------
 // Arrastar a barra de uma conta e soltar sobre outra troca as duas de lugar. Só muda a ordem na tela
 // (CSS order): a página da conta não sai do lugar no documento, então não recarrega nem desloga.
+// Contas na ordem em que aparecem na grade (a que fica no canto de cima à esquerda primeiro).
+const naOrdem = (lista) => [...lista].sort((a, b) => (Number(a.el.style.order) || 0) - (Number(b.el.style.order) || 0));
 function ativarTroca(area, lista, chave) {
   const ordem = () => {
     const o = store.get(chave, null), ids = lista().map(p => p.i);
     return Array.isArray(o) && o.length === ids.length && ids.every(i => o.includes(i)) ? o : ids;
   };
-  const aplicar = () => ordem().forEach((i, pos) => { const p = lista().find(q => q.i === i); if (p) p.el.style.order = pos; });
+  // Avisa quem mostra as contas em lista (abas, otimizador) que a ordem mudou.
+  const aplicar = () => {
+    ordem().forEach((i, pos) => { const p = lista().find(q => q.i === i); if (p) p.el.style.order = pos; });
+    area.dispatchEvent(new Event('ordem'));
+  };
   area.addEventListener('pointerdown', e => {
     const bar = e.target.closest('.bar');
     if (!bar || e.button !== 0 || e.target.closest('button, input')) return;
@@ -786,7 +799,7 @@ function refreshTabs() {
   const on = layout === 'solo';
   tabsEl.style.display = on ? '' : 'none';
   if (!on) return;
-  const html = panes.map(p => {
+  const html = naOrdem(panes).map(p => {
     const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
     const cls = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
     return `<button data-tab="${p.i}" class="${p === focused ? 'on' : ''}" title="${nome.replace(/"/g, '&quot;')} · ${p.st.title || ''}"><span class="dot ${cls}"></span><span class="tn">${nome.replace(/</g, '&lt;')}</span></button>`;

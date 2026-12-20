@@ -18,6 +18,8 @@ if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
 const monitor = require('./monitor')();
 // Painel "Melhores hunts": usa o que o Monitor escuta.
 require('./hunts')(monitor);
+// Otimizador de time e builds do VALOR IDLE: só lê o save e recomenda.
+require('./valor-otimizador')();
 
 // ---- Credenciais: senha criptografada pelas Chaves (Keychain) do macOS, só abre neste usuário do Mac ----
 // Chave = "<idDoJogo>:<conta 0-3>"

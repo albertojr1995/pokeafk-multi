@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Otimizador VALOR IDLE · IDLEhub</title>
+<style>
+  * { scrollbar-width: thin; scrollbar-color: #30303d transparent; box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #14141b; color: #eceef3; font: 13px/1.5 -apple-system, "Segoe UI", sans-serif; padding: 10px; user-select: none; font-variant-numeric: tabular-nums; }
+  button, select { font: inherit; color: inherit; }
+  button { background: #1f1f29; color: #b4b6c4; border: 1px solid #30303d; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #4a4a5c; color: #eceef3; }
+  button:disabled { opacity: .5; cursor: default; }
+  select { background: #1f1f29; border: 1px solid #30303d; border-radius: 7px; padding: 3px 6px; max-width: 60%; }
+  .fraco { color: #8b8d9c; } .mais { color: #6fdc8c; } .menos { color: #ff8a8a; } .aviso { color: #ffcb47; } .erro { color: #ff8a8a; }
+  .peq { font-size: 11.5px; }
+
+  .topo { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .topo b { flex: 1; font-size: 14px; }
+  .contas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+  .contas button { padding: 6px 4px; border-radius: 9px; text-align: center; line-height: 1.25; border-bottom: 3px solid var(--cor); }
+  .contas button.sel { background: #262634; color: #eceef3; border-color: #4a4a5c; border-bottom-color: var(--cor); }
+  .contas small { display: block; color: #8b8d9c; font-size: 11px; }
+
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .resumo { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .resumo .grande { font-size: 18px; font-weight: 600; }
+  .time { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .chip { background: #24242f; border-radius: 6px; padding: 2px 7px; font-size: 12px; }
+  .chip.novo { background: #1d3326; color: #8fe6a8; }
+  .chip.comprar { background: #3a2f14; color: #ffd46a; }
+
+  .abas { display: flex; gap: 4px; margin-bottom: 10px; }
+  .abas button { flex: 1; padding: 7px; border-radius: 9px; }
+  .abas button.sel { background: #2b2b5e; color: #fff; border-color: #4a4aa8; }
+  .seg { display: flex; gap: 4px; margin-bottom: 8px; }
+  .seg button { flex: 1; padding: 5px 4px; font-size: 12px; }
+  .seg button.sel { background: #262634; color: #fff; border-color: #6b6bd0; }
+  .campo { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; color: #8b8d9c; }
+  .vai { width: 100%; margin-top: 8px; padding: 8px; background: #2b2b5e; color: #fff; border-color: #4a4aa8; font-weight: 600; }
+  .barraP { height: 6px; background: #2c2c38; border-radius: 3px; overflow: hidden; margin: 10px 0 4px; }
+  .barraP i { display: block; height: 100%; background: #8b8bff; transition: width .3s; }
+
+  .manchete { font-size: 15px; font-weight: 600; margin: 2px 0 8px; }
+  .compara { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 8px; align-items: baseline; margin-bottom: 8px; }
+  .compara span:nth-child(4n+1) { color: #8b8d9c; }
+  .compara .seta { color: #55576a; }
+  .passos { list-style: none; counter-reset: p; }
+  .passos li { counter-increment: p; position: relative; padding: 6px 0 6px 26px; border-top: 1px solid #262631; }
+  .passos li:first-child { border-top: 0; }
+  .passos li::before { content: counter(p); position: absolute; left: 0; top: 6px; width: 18px; height: 18px; border-radius: 50%; background: #2b2b5e; color: #fff; font-size: 11px; text-align: center; line-height: 18px; }
+  .heroi { font-weight: 600; }
+  .tag { display: inline-block; font-size: 11px; border-radius: 5px; padding: 0 5px; margin-left: 4px; }
+  .tag.ok { background: #1d3326; color: #8fe6a8; } .tag.mal { background: #3a1d22; color: #ff9a9a; } .tag.compra { background: #3a2f14; color: #ffd46a; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: #8b8d9c; font-size: 12px; }
+  details .dentro { padding: 6px 0 0 2px; }
+  .linha { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .linha span:first-child { color: #8b8d9c; }
+  .marcar { max-height: 160px; overflow: auto; margin-top: 4px; }
+  .marcar label { display: flex; gap: 6px; align-items: center; padding: 1px 0; color: #eceef3; }
+  .rodape { color: #6b6d7c; font-size: 11px; padding: 0 2px; }
+</style>
+</head>
+<body>
+<div class="topo">
+  <b>Otimizador</b>
+  <button id="ler" title="Ler de novo o save das 4 contas">Atualizar</button>
+  <button id="fechar" title="Fechar">✕</button>
+</div>
+<div class="contas" id="contas"></div>
+<div id="corpo"><p class="fraco">Lendo os saves…</p></div>
+<p class="rodape">Calculado pelo motor do próprio jogo. Nada é aplicado no jogo: você faz as trocas à mão.</p>
+<script>
+const $ = (id) => document.getElementById(id);
+const pedir = (pedido) => window.parent.postMessage(pedido, '*');
+$('fechar').onclick = () => pedir({ fazer: 'fechar' });
+$('ler').onclick = () => { $('ler').disabled = true; pedir({ fazer: 'lerSaves' }); };
+const esc = (t) => String(t ?? '—').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const k = (v) => v == null ? '—' : v >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'K' : Math.round(v).toLocaleString('pt-BR');
+const um = (v) => v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const seg = (ms) => ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
+const horas = (h) => h == null ? '—' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${h.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`;
+const fase = (t) => String(t || '—').replace(/^Normal · /, '').replace('Mundo ', 'M').replace(' · Fase ', '-');
+const pct = (a, b) => { if (!a) return ''; const d = (b / a - 1) * 100; if (Math.abs(d) < 0.5) return ''; return ` <span class="${d > 0 ? 'mais' : 'menos'}">${d > 0 ? '+' : ''}${Math.round(d)}%</span>`; };
+const linha = (a, b) => `<div class="linha"><span>${a}</span><span>${b}</span></div>`;
+const CORES = ['#8b8bff', '#34c8e8', '#3fd69a', '#ffc53d'];
+
+const form = [0, 1, 2, 3].map(() => ({ aba: 'analise', anModo: 'map', obj: 'farm', prio: 'xp,ouro,baus', nivel: 'potencial', foco: [], tirar: false, fixos: [], rarMax: '5', pot: '75', itens: 'ideais', modo: 'forte' }));
+const otim = [null, null, null, null], analise = [null, null, null, null], herois = [null, null, null, null], idealInfo = [null, null, null, null];
+let ultimo = null, ordem = [0, 1, 2, 3], conta = null;
+const nomeDe = (i) => ultimo?.nomes?.[i] || 'Conta ' + (i + 1);
+
+// ---------- Abas das contas e resumo ----------
+function abasContas() {
+  const cs = ultimo?.contas || [];
+  $('contas').innerHTML = ordem.filter(i => cs[i]).map(i => {
+    const c = cs[i], m = c.motor?.ok ? c.motor.res : null;
+    const ocupado = otim[i]?.rodando || analise[i]?.carregando;
+    return `<button data-conta="${i}" class="${i === conta ? 'sel' : ''}" style="--cor:${CORES[i]}">${esc(nomeDe(i))}<small>${ocupado ? 'calculando…' : m ? fase(m.faseAtual) : c.erro ? 'erro' : c.resumo ? '…' : 'sem save'}</small></button>`;
+  }).join('');
+}
+function resumoConta(c) {
+  if (c.erro) return `<div class="caixa erro">${esc(c.erro)}</div>`;
+  if (!c.resumo) return `<div class="caixa fraco">Nenhum save nesta conta ainda. Entre no jogo e clique em Atualizar.</div>`;
+  const m = c.motor;
+  if (!m) return `<div class="caixa fraco">Carregando o motor do jogo…</div>`;
+  if (!m.ok) return `<div class="caixa erro">Motor do jogo: ${esc(m.erro)}</div>`;
+  const s = m.sim, res = m.res;
+  const avisos = [...(c.resumo.avisos || []), ...(res.treinando ? ['A conta está treinando: a tela pode estar uma fase abaixo.'] : [])];
+  return `<div class="caixa"><div class="resumo">` +
+    `<span class="grande">${esc(fase(res.faseAtual))}</span>` +
+    `<span class="fraco">poder ${k(res.poderTime)}</span>` +
+    (s && !s.erro ? `<span class="fraco">EXP/min ${k(s.xpHora / 60)}${c.tela?.expMin ? ` (tela ${esc(c.tela.expMin)})` : ''}</span>` : '') +
+    `</div><div class="time">${res.time.map(h => h ? `<span class="chip">${esc(h.nome)} <span class="fraco">${h.nivel}</span></span>` : '<span class="chip fraco">vazia</span>').join('')}</div>` +
+    avisos.map(a => `<div class="aviso peq" style="margin-top:6px">${esc(a)}</div>`).join('') + '</div>';
+}
+
+// ---------- Análise rápida ----------
+function telaAnalise(i) {
+  const f = form[i], a = analise[i], r = a?.r;
+  let h = `<div class="seg">${[['map', 'Para o mapa'], ['boss', 'Para chefes']].map(([v, t]) => `<button data-c="${i}" data-set="anModo" data-v="${v}" class="${f.anModo === v ? 'sel' : ''}" ${a?.carregando ? 'disabled' : ''}>${t}</button>`).join('')}</div>` +
+    `<div class="fraco peq">Testa trocas de itens e habilidades com o que a conta já tem.</div>` +
+    `<button class="vai" data-c="${i}" data-acao="analisar" ${a?.carregando ? 'disabled' : ''}>${a?.carregando ? `Analisando… (até ${f.anModo === 'boss' ? '2 min' : '1 min'})` : 'Analisar'}</button>`;
+  if (a?.erro) h += `<div class="erro" style="margin-top:8px">${esc(a.erro)}</div>`;
+  if (!r || a?.carregando) return h;
+  const v = r.verificacao;
+  const passos = [];
+  for (const x of r.herois) {
+    if (x.build && !x.build.habilidadesOk && x.build.habVerif?.ok) passos.push(`<span class="heroi">${esc(x.nome)}</span>: usar as habilidades <b>${esc(x.build.habilidades.join(' + '))}</b>`);
+    for (const t of x.trocas.filter(t => t.verif?.ok)) {
+      passos.push(`<span class="heroi">${esc(x.nome)}</span> · ${esc(t.espaco)}: <b>${esc(t.para?.nome || 'tirar')}</b> <span class="fraco">${esc(t.para?.raridade || '')}</span>` +
+        (t.completa ? `<span class="tag ok">fecha ${esc(t.completa.replace(/\s*\(\d+\)\s*→\s*/, ' '))}</span>` : '') +
+        (t.quebra?.length ? `<span class="tag mal">quebra ${esc(t.quebra[0].replace(/\s*→.*$/, ''))}</span>` : '') +
+        `<div class="fraco peq">${esc(t.deOnde)}${t.de ? ` · sai ${esc(t.de.nome)}` : ''}</div>`);
+    }
+  }
+  const ganhoTxt = r.modo === 'boss'
+    ? (v.depois.vitorias > v.antes.vitorias ? `vence ${v.depois.vitorias} de ${v.depois.lutas} lutas (hoje ${v.antes.vitorias})` : `derrota ${um(v.depois.abates)} inimigos (hoje ${um(v.antes.abates)})`)
+    : `EXP/h${pct(v.antes.xp, v.depois.xp) || ' igual'}`;
+  h += `<div style="margin-top:12px"><div class="manchete">${passos.length ? `${passos.length} ${passos.length === 1 ? 'mudança' : 'mudanças'} · ${ganhoTxt}` : 'Já está bem montado'}</div>` +
+    `<div class="fraco peq" style="margin:-6px 0 6px">${esc(fase(v.fase))}, medido em 30 lutas</div>` +
+    (passos.length ? `<ol class="passos">${passos.map(p => `<li>${p}</li>`).join('')}</ol>` : `<div class="fraco">Nenhuma troca com os itens da conta rende pelo menos 3% a mais.</div>`);
+  // Recolhido: o que foi testado e não entrou, e o que procurar.
+  const nao = r.herois.flatMap(x => x.trocas.filter(t => t.verif && !t.verif.ok).map(t => ({ x, t })));
+  if (nao.length) h += `<details><summary>Testadas e descartadas (${nao.length})</summary><div class="dentro">${nao.map(({ x, t }) => `<div class="peq" style="padding:2px 0"><b>${esc(x.nome)}</b> · ${esc(t.espaco)}: ${esc(t.para?.nome || 'tirar')} <span class="fraco">— ${esc(t.verif.texto.replace(/ em 30 lutas$/, ''))}</span></div>`).join('')}</div></details>`;
+  const proc = r.herois.filter(x => x.build).map(x => linha(esc(x.nome), esc(x.build.atributos.filter(t => t.rel >= 5).slice(0, 2).map(t => t.nome).join(' e ') + (x.build.conjunto ? ` · ${x.build.conjunto}` : ''))));
+  if (proc.length) h += `<details><summary>O que procurar nos próximos itens</summary><div class="dentro peq">${proc.join('')}</div></details>`;
+  return h + '</div>';
+}
+
+// ---------- Otimizar ----------
+const PRIOS = { 'xp,ouro,baus': 'EXP primeiro', 'ouro,xp,baus': 'Ouro primeiro', 'baus,xp,ouro': 'Baús primeiro' };
+const sel = (campo, i, opcoes, valor, travar) => `<select data-c="${i}" data-campo="${campo}" ${travar ? 'disabled' : ''}>` +
+  Object.entries(opcoes).map(([v, t]) => `<option value="${v}" ${v === valor ? 'selected' : ''}>${esc(t)}</option>`).join('') + '</select>';
+const marcar = (i, campo, lista, max, rodando) => `<div class="marcar">${lista.map(x => `<label><input type="checkbox" data-c="${i}" data-campo="${campo}" value="${x.id}" ${form[i][campo].includes(x.id) ? 'checked' : ''} ${rodando || (!form[i][campo].includes(x.id) && form[i][campo].length >= max) ? 'disabled' : ''}>${esc(x.nome)} <span class="fraco">${esc(x.raridade)} · nv ${x.lv}</span></label>`).join('')}</div>`;
+
+function telaOtim(i) {
+  const f = form[i], o = otim[i], rodando = !!o?.rodando, lista = herois[i] || [];
+  const OBJ = [['farm', 'Melhor farm'], ['prog', 'Passar de fase'], ['ideal', 'Time ideal']];
+  let h = `<div class="seg">${OBJ.map(([v, t]) => `<button data-c="${i}" data-set="obj" data-v="${v}" class="${f.obj === v ? 'sel' : ''}" ${rodando ? 'disabled' : ''}>${t}</button>`).join('')}</div>`;
+  if (f.obj === 'farm') h += `<div class="fraco peq">Melhor time, itens e fase para farmar, com os heróis da conta.</div>` +
+    `<div class="campo">Prioridade ${sel('prio', i, PRIOS, f.prio, rodando)}</div>`;
+  if (f.obj === 'prog') h += `<div class="fraco peq">O time que passa da sua fase máxima, com os heróis da conta.</div>`;
+  if (f.obj === 'ideal') {
+    const inf = idealInfo[i];
+    const rar = inf ? Object.fromEntries(inf.raridades.map(x => [String(x.r), x.nome])) : { 5: 'Mítico' };
+    const qual = inf ? Object.fromEntries(inf.qualidades.slice().reverse().map(x => [String(x.pot), x.nome])) : { 75: 'Excelente' };
+    h += `<div class="fraco peq">O time mais forte que dá para montar, incluindo heróis que você não tem (para saber o que comprar).</div>` +
+      `<div class="campo">Até a raridade ${sel('rarMax', i, rar, f.rarMax, rodando)}</div>` +
+      `<div class="campo">Itens ${sel('itens', i, { ideais: 'Os ideais', meus: 'Os meus' }, f.itens, rodando)}</div>` +
+      (lista.length ? `<details ${f.fixosAberto ? 'open' : ''} data-c="${i}" data-campo="fixosAberto"><summary>Manter heróis da conta no time (${f.fixos.length}/4)</summary>${marcar(i, 'fixos', lista, 4, rodando)}</details>` : '') +
+      `<details ${f.maisAberto ? 'open' : ''} data-c="${i}" data-campo="maisAberto"><summary>Mais opções</summary><div class="dentro">` +
+      `<div class="campo">Buscar ${sel('modo', i, { forte: 'O mais forte possível', passar: 'O mínimo para passar' }, f.modo, rodando)}</div>` +
+      `<div class="campo">Qualidade ${sel('pot', i, qual, f.pot, rodando)}</div></div></details>`;
+  } else {
+    const tirarPode = f.obj === 'farm' && !f.foco.length && f.prio.startsWith('baus');
+    h += `<details ${f.maisAberto ? 'open' : ''} data-c="${i}" data-campo="maisAberto"><summary>Mais opções</summary><div class="dentro">` +
+      `<div class="campo">Nível ${sel('nivel', i, { potencial: 'Nivelado (o melhor time)', atual: 'O de hoje' }, f.nivel, rodando)}</div>` +
+      (f.obj === 'farm' && lista.length ? `<div class="fraco peq" style="margin-top:4px">Heróis para upar (EXP vira prioridade):</div>${marcar(i, 'foco', lista, 5, rodando)}` : '') +
+      (tirarPode ? `<label class="campo"><span>Pode tirar itens para o chefe valer baú</span><input type="checkbox" data-c="${i}" data-campo="tirar" ${f.tirar ? 'checked' : ''} ${rodando ? 'disabled' : ''}></label>` : '') +
+      '</div></details>';
+  }
+  if (rodando) {
+    const p = o.progresso || {};
+    const w = p.total ? Math.min(100, Math.round(p.feito / p.total * 100)) : 3;
+    h += `<div class="barraP"><i style="width:${w}%"></i></div><div class="fraco peq">${esc(p.etapa || 'Começando')} · ${seg(Date.now() - o.inicio)}</div>` +
+      `<button class="vai" style="background:#1f1f29;border-color:#30303d" data-c="${i}" data-acao="cancelar">Cancelar</button>`;
+    return h;
+  }
+  h += `<button class="vai" data-c="${i}" data-acao="otimizar">Otimizar${f.obj === 'ideal' && f.modo === 'forte' ? ' (2 a 4 min)' : ' (1 a 3 min)'}</button>`;
+  if (o?.erro) h += `<div class="${o.erro === 'cancelado' ? 'fraco' : 'erro'}" style="margin-top:8px">${o.erro === 'cancelado' ? 'Cancelado.' : esc(o.erro)}</div>`;
+  if (o?.resultado) h += `<div style="margin-top:12px">${o.resultado.tipo === 'ideal' ? resultadoIdeal(i, o.resultado) : resultado(o.resultado)}</div>`;
+  return h;
+}
+
+function resultado(r) {
+  const a = r.atual.r, b = r.recomendado.r, t = r.trocas || [];
+  if (r.mantido || !t.length) return `<div class="manchete">Mantenha como está</div><div class="fraco">Nenhuma mudança ficou melhor que o time de hoje.</div>`;
+  const linhaC = (rot, x, y) => `<span>${rot}</span><span>${x}</span><span class="seta">→</span><span>${y}</span>`;
+  let h = `<div class="manchete">${r.obj === 'prog' ? (b.vitorias * 2 > b.lutas ? `Passa ${esc(fase(r.rotulo))}` : `Ainda não passa ${esc(fase(r.rotulo))}`) : `Farmar em ${esc(fase(r.rotulo))}`}</div>` +
+    `<div class="compara">` +
+    (r.obj === 'prog'
+      ? linhaC('Vitórias', `${a.vitorias}/${a.lutas}`, `<b>${b.vitorias}/${b.lutas}</b>`)
+      : linhaC('EXP/min', k(a.xp / 60), `<b>${k(b.xp / 60)}</b>${pct(a.xp, b.xp)}`) + linhaC('Ouro/h', k(a.ouro), `${k(b.ouro)}${pct(a.ouro, b.ouro)}`)) +
+    '</div>';
+  h += `<ol class="passos">${t.map(x => `<li>${esc(x.texto)}</li>`).join('')}</ol>`;
+  if (r.subir?.length) h += `<div class="aviso peq" style="margin-top:6px">Para render isso, os heróis novos precisam subir de nível: ~${horas(Math.max(...r.subir.map(s => s.horas || 0)))} de farm.</div>` +
+    `<details><summary>Níveis que faltam</summary><div class="dentro peq">${r.subir.map(s => linha(`${esc(s.nome)} ${s.nivel} → ${s.alvo}`, horas(s.horas))).join('')}</div></details>`;
+  if (r.falta) h += `<div class="aviso peq" style="margin-top:6px">${r.falta.niveis ? `Falta: +${r.falta.niveis} níveis em todo o time (~${horas(r.falta.horas)} de farm).` : 'Com os heróis e itens de hoje, o motor não vence essa fase.'}</div>`;
+  if (r.alternativas?.length) h += `<details><summary>Outros heróis que chegaram perto</summary><div class="dentro peq">${r.alternativas.slice(0, 5).map(x => linha(`${esc(x.nome)} no lugar de ${esc(x.noLugarDe || '—')}`, r.obj === 'prog' ? `${x.r.vitorias}/${x.r.lutas} vit.` : `EXP/min ${k(x.r.xp / 60)}`)).join('')}</div></details>`;
+  return h;
+}
+
+function resultadoIdeal(i, r) {
+  let h;
+  if (r.modo === 'forte') {
+    h = r.naoMelhora ? `<div class="manchete">Seu time de hoje já é o mais forte</div>`
+      : `<div class="manchete">Chega até ${esc(fase(r.teto.rotulo).replace(/-10$/, ''))}</div><div class="fraco peq" style="margin:-6px 0 8px">último chefe vencido · hoje ${esc(fase(r.hoje.teto).replace(/-10$/, ''))}</div>`;
+  } else {
+    const a = r.hoje.r, b = r.recomendado.r;
+    h = `<div class="manchete">${b.vitorias * 2 > b.lutas ? 'Passa' : 'Ainda não passa'} ${esc(fase(r.rotulo))}</div><div class="fraco peq" style="margin:-6px 0 8px">vitórias ${a.vitorias}/${a.lutas} hoje → ${b.vitorias}/${b.lutas}</div>`;
+  }
+  h += `<ol class="passos">${r.time.map(x => `<li><span class="heroi">${esc(x.nome)}</span> <span class="fraco">${esc(x.funcao)}</span>${x.hipo ? `<span class="tag compra">comprar ${esc(x.raridade)}</span>` : '<span class="tag ok">já tem</span>'}` +
+    `<details ${form[i]['ab' + x.id] ? 'open' : ''} data-c="${i}" data-campo="ab${x.id}" style="margin-top:2px"><summary>Habilidades e itens</summary><div class="dentro peq">` +
+    linha('Habilidades', esc(x.habilidades.join(' + '))) + (x.conjuntos.length ? linha('Conjunto', esc(x.conjuntos.join(', '))) : '') +
+    x.itens.map(it => it.vazio ? '' : `<div class="linha"><span>${esc(it.espaco)}</span><span style="text-align:right">${esc(it.nome)} <span class="fraco">${esc(it.raridade)}${it.hipo ? '' : ' · seu'}</span><br><span class="fraco">${esc(it.linhas.join(' · '))}</span></span></div>`).join('') +
+    '</div></details></li>').join('')}</ol>`;
+  if (r.falta?.niveis) h += `<div class="aviso peq" style="margin-top:6px">Ainda perde: vence com +${r.falta.niveis} níveis em todo o time.</div>`;
+  if (r.alternativas?.length) h += `<details><summary>Outras combinações fortes</summary><div class="dentro peq">${r.alternativas.slice(0, 5).map(x => r.modo === 'forte'
+    ? linha(`${esc(x.troca)} no lugar de ${esc(x.sai)}`, `até ${esc(fase(x.teto).replace(/-10$/, ''))}`)
+    : linha(`${esc(x.nome)} no lugar de ${esc(x.noLugarDe)}`, `${x.r.vitorias}/${x.r.lutas} vit.`)).join('')}</div></details>`;
+  h += `<div class="fraco peq" style="margin-top:8px">Heróis de compra na qualidade ${esc(r.qualidade)}; todos no nível do seu herói mais alto.${r.cortados?.length ? ` Ficaram de fora para caber no tempo: ${esc(r.cortados.join(', '))}.` : ''}</div>`;
+  return h;
+}
+
+// ---------- Montagem ----------
+function desenhar() {
+  if (!ultimo) return;
+  const cs = ultimo.contas || [];
+  if (conta == null || !cs[conta]) conta = ordem.find(i => cs[i]?.motor?.ok) ?? ordem.find(i => cs[i]) ?? null;
+  abasContas();
+  if (conta == null) { $('corpo').innerHTML = '<p class="fraco">Nenhuma conta.</p>'; return; }
+  const c = cs[conta], f = form[conta];
+  let h = resumoConta(c);
+  if (c.motor?.ok) {
+    h += `<div class="abas"><button data-c="${conta}" data-set="aba" data-v="analise" class="${f.aba === 'analise' ? 'sel' : ''}">Análise rápida</button><button data-c="${conta}" data-set="aba" data-v="otim" class="${f.aba === 'otim' ? 'sel' : ''}">Otimizar</button></div>` +
+      `<div class="caixa" id="ferr">${f.aba === 'analise' ? telaAnalise(conta) : telaOtim(conta)}</div>`;
+  }
+  $('corpo').innerHTML = h;
+}
+function redesenharFerr(i) { if (i !== conta) { abasContas(); return; } const el = $('ferr'); if (el) el.innerHTML = form[i].aba === 'analise' ? telaAnalise(i) : telaOtim(i); abasContas(); }
+
+document.addEventListener('click', (e) => {
+  const bc = e.target.closest('button[data-conta]');
+  if (bc) { conta = Number(bc.dataset.conta); desenhar(); return; }
+  const bs = e.target.closest('button[data-set]');
+  if (bs) { const i = Number(bs.dataset.c); form[i][bs.dataset.set] = bs.dataset.v; if (bs.dataset.set === 'aba') desenhar(); else redesenharFerr(i); return; }
+  const b = e.target.closest('button[data-acao]'); if (!b) return;
+  const i = Number(b.dataset.c), f = form[i];
+  if (b.dataset.acao === 'analisar') { analise[i] = Object.assign({}, analise[i], { carregando: true, erro: null }); redesenharFerr(i); pedir({ fazer: 'analisar', conta: i, modo: f.anModo }); return; }
+  if (b.dataset.acao === 'cancelar') { b.disabled = true; pedir({ fazer: 'cancelar', conta: i }); return; }
+  otim[i] = { rodando: true, inicio: Date.now(), progresso: null };
+  redesenharFerr(i);
+  if (f.obj === 'ideal') { pedir({ fazer: 'otimizar', conta: i, opc: { tipo: 'ideal', modo: f.modo, fixos: f.fixos, rarMax: Number(f.rarMax), pot: Number(f.pot), itens: f.itens } }); return; }
+  const tirarPode = f.obj === 'farm' && !f.foco.length && f.prio.startsWith('baus');
+  pedir({ fazer: 'otimizar', conta: i, opc: { obj: f.obj, prio: f.prio.split(','), nivel: f.nivel, foco: f.obj === 'farm' ? f.foco : [], tirar: tirarPode && f.tirar } });
+});
+document.addEventListener('change', (e) => {
+  const el = e.target, i = Number(el.dataset.c), campo = el.dataset.campo;
+  if (!Number.isInteger(i) || !campo) return;
+  const f = form[i];
+  if (campo === 'fixos' || campo === 'foco') { const id = Number(el.value); f[campo] = el.checked ? [...new Set([...f[campo], id])] : f[campo].filter(x => x !== id); }
+  else if (campo === 'tirar') f.tirar = el.checked;
+  else f[campo] = el.value;
+  redesenharFerr(i);
+});
+document.addEventListener('toggle', (e) => {
+  const el = e.target; if (el.tagName !== 'DETAILS') return;
+  const i = Number(el.dataset.c); if (Number.isInteger(i) && el.dataset.campo) form[i][el.dataset.campo] = el.open;
+}, true);
+setInterval(() => { otim.forEach((o, i) => { if (o?.rodando && i === conta && form[i].aba === 'otim') redesenharFerr(i); }); }, 1000);
+
+addEventListener('message', (e) => {
+  if (e.source !== window.parent) return;
+  const d = e.data || {};
+  if (Array.isArray(d.ordem) && d.ordem.length === 4) ordem = d.ordem;
+  if (d.analise && Number.isInteger(d.analise.conta)) {
+    const r = d.analise.r || {};
+    analise[d.analise.conta] = r.ok ? { r: r.res } : { r: analise[d.analise.conta]?.r, erro: r.erro || 'falhou' };
+    redesenharFerr(d.analise.conta); return;
+  }
+  if (d.otim && Number.isInteger(d.otim.conta)) { otim[d.otim.conta] = Object.assign({}, otim[d.otim.conta], d.otim.o); redesenharFerr(d.otim.conta); return; }
+  if (Array.isArray(d.contas)) {
+    ultimo = d; $('ler').disabled = false;
+    d.contas.forEach((c, i) => { if (c?.herois) herois[i] = c.herois; if (c?.idealInfo) idealInfo[i] = c.idealInfo; if (c?.otim) otim[i] = c.otim; if (c?.analise && !analise[i]?.carregando) analise[i] = { r: c.analise }; });
+  }
+  // Não redesenha a ferramenta inteira enquanto o usuário mexe num select.
+  if (document.activeElement?.tagName === 'SELECT') { abasContas(); return; }
+  desenhar();
+});
+pedir({ fazer: 'pronto' });
+</script>
+</body>
+</html>

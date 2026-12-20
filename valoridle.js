@@ -158,7 +158,7 @@
   function desenharAbas() {
     abas.style.display = foco ? '' : 'none';
     if (!foco) return;
-    const html = contas.map(p => {
+    const html = naOrdem(contas).map(p => {
       const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
       const cor = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
       return `<button data-conta="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
@@ -379,7 +379,48 @@
     },
   };
 
+  // ---- Otimizador (painel à esquerda; as 4 contas ficam à direita) ----
+  // Só lê o save de cada conta, pelo processo principal, que confere a sessão de cada uma.
+  const otimPainel = document.getElementById('otimPainel');
+  const otimQuadro = otimPainel.querySelector('iframe');
+  const otimBtn = document.getElementById('otimBtn');
+  const nomesContas = () => [0, 1, 2, 3].map(i => contas[i]?.el.querySelector('input.name').value || 'Conta ' + (i + 1));
+  const idsContas = () => [0, 1, 2, 3].map(i => {
+    const p = contas[i];
+    try { return p?.wv && p.pronta ? p.wv.getWebContentsId() : null; } catch { return null; }
+  });
+  const ordemContas = () => contas.length ? naOrdem(contas).map(p => p.i) : [0, 1, 2, 3];
+  const mandarOtim = (dados) => otimQuadro.contentWindow?.postMessage(dados, '*');
+  async function lerSaves() {
+    if (!window.valorOtim) return;
+    const telas = [0, 1, 2, 3].map(i => contas[i]?.dados || null);
+    mandarOtim({ contas: await window.valorOtim.lerSaves(idsContas(), telas), nomes: nomesContas(), ordem: ordemContas() });
+  }
+  function mostrarOtim(abrir) {
+    otimPainel.hidden = !abrir;
+    otimBtn.classList.toggle('active', abrir);
+    store.set(k('otimizador'), abrir);
+    if (abrir) lerSaves();
+  }
+  otimBtn.onclick = () => mostrarOtim(otimPainel.hidden);
+  window.addEventListener('message', e => {
+    if (e.source !== otimQuadro.contentWindow) return;
+    const { fazer } = e.data || {};
+    if (fazer === 'fechar') mostrarOtim(false);
+    if (fazer === 'lerSaves' || (fazer === 'pronto' && !otimPainel.hidden)) lerSaves();
+    const conta = e.data?.conta;
+    if (!window.valorOtim || !Number.isInteger(conta)) return;
+    if (fazer === 'otimizar') window.valorOtim.otimizar(conta, e.data.opc).then(r => { if (!r.ok) mandarOtim({ otim: { conta, o: { rodando: false, erro: r.erro } } }); });
+    if (fazer === 'cancelar') window.valorOtim.cancelar(conta);
+    if (fazer === 'analisar') window.valorOtim.analisar(conta, e.data.modo).then(r => mandarOtim({ analise: { conta, r } }));
+  });
+  window.valorOtim?.aoOtim((conta, o) => mandarOtim({ otim: { conta, o } }));
+  // Com o painel aberto, relê a cada minuto (o jogo grava o save sozinho de tempos em tempos).
+  setInterval(() => { if (!otimPainel.hidden) lerSaves(); }, 60000);
   if (store.get(k('usado'), false)) abrirContas();
+  // Trocou contas de lugar na grade: o painel segue a mesma ordem (de cima para baixo).
+  area.addEventListener('ordem', () => mandarOtim({ ordem: ordemContas() }));
+  if (store.get(k('otimizador'), false)) mostrarOtim(true);
   setJogo(store.get('jogo', 'pokeafk'));
   marcarJogos();
 })();
