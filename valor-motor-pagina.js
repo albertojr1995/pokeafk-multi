@@ -13,6 +13,25 @@
     rebuildMaps();
   }
 
+  // ---------------- Pets ----------------
+  // O jogo acha o pet de cada herói (campo `pt`) pelo `petMap`, que mora num arquivo de interface que o motor não
+  // carrega. Aqui ele lê os pets da cópia do save (S.pets); quem aplica os bônus é o próprio jogo (petApply).
+  const petDoSave = (id) => (typeof id === 'string' && S && S.pets && Object.prototype.hasOwnProperty.call(S.pets, id) ? S.pets[id] : null);
+  window.petMap = { get: (id) => petDoSave(id) };
+  // A "foto" do time para a campanha, como o servidor do jogo monta (campTeamPack): cada herói leva o seu pet
+  // (um pet por herói) e os modificadores de recompensa que a campanha guarda (CAMP_MD_KEEP: EXP, ouro e os de pet).
+  function fotos(time) {
+    const pack = rkPackTeam(time);
+    const usados = new Set();
+    formationOrder(time).slice(0, 5).forEach((h, k) => {
+      const p = petDoSave(h.pt);
+      if (!p || !pack[k] || usados.has(h.pt) || petBad(p)) return;
+      usados.add(h.pt);
+      pack[k].pt = petTrustOf(p);
+    });
+    return rkSnapTeam(pack, typeof CAMP_MD_KEEP === 'object' && CAMP_MD_KEEP ? CAMP_MD_KEEP : undefined).snaps;
+  }
+
   // Bônus de recompensa da conta que o jogo aplica depois da luta (boosts e VIP, do save).
   // Eventos e bênçãos vêm do servidor e não estão no save: entram como "sem evento".
   function bonusDaConta(agora) {
@@ -56,8 +75,7 @@
       const lutas = sementes.map(sd => {
         usarSave();
         const baus0 = Object.assign({}, S.chests);
-        const fotos = rkSnapTeam(rkPackTeam(partyHeroes())).snaps;
-        const r = campSim(fotos, sd, fase);
+        const r = campSim(fotos(partyHeroes()), sd, fase);
         const baus = {};
         for (const k in S.chests) if (S.chests[k] > (baus0[k] || 0)) baus[k] = S.chests[k] - (baus0[k] || 0);
         return { semente: sd, venceu: !!r.win, segundos: r.t, comFim: r.d, abates: r.k, mortes: r.deaths, ouro: r.g, xp: r.x, km: r.km, baus };
@@ -133,7 +151,82 @@
     }
     // Níveis a mais para todo o time (estimativa de quanto falta para passar de fase).
     if (Number.isInteger(cfg.mais) && cfg.mais > 0) for (const h of partyHeroes()) h.lv += cfg.mais;
+    // Pets: os de compra (Time ideal) entram só nesta cópia; depois, quem usa cada pet.
+    if (cfg.extra && cfg.extra.pets) {
+      S.pets = S.pets || {};
+      for (const p of cfg.extra.pets) S.pets[p.id] = { sp: p.sp, r: p.r, ln: p.ln.slice() };
+    }
+    if (cfg.pt) atribuirPets(cfg.pt);
+    else if (cfg.ptAuto) atribuirPets(petsPorModo(partyHeroes(), cfg.ptAuto));
     return partyHeroes();
+  }
+
+  // ---- Pets: quem usa cada um ----
+  // Um pet por herói e um herói por pet (como o ptFix do jogo). pt: { heroiId: petId | null }.
+  function atribuirPets(pt) {
+    for (const [hid, id] of Object.entries(pt || {})) {
+      const h = heroMap.get(+hid);
+      if (!h) continue;
+      if (id && petDoSave(id)) {
+        for (const o of S.heroes) if (o && o !== h && o.pt === id) delete o.pt;
+        h.pt = id;
+      } else delete h.pt;
+    }
+  }
+  const petsValidos = () => Object.keys(S.pets || {}).filter(id => !ou(() => petBad(S.pets[id]), 'inválido'));
+  const ptDoTime = () => Object.fromEntries(partyHeroes().map(h => [h.id, petDoSave(h.pt) ? h.pt : null]));
+  // Ganho de poder (relativo) de cada pet em cada herói do time, sem pet como base. O poder do jogo conta as linhas
+  // do próprio herói (dano, vida, redução de dano, cura, escudo, crítico, dano em chefes); as de equipe (EXP, ouro,
+  // movimento) não mudam o poder e são tratadas à parte.
+  function ganhosPets(time, ids) {
+    const antes = time.map(h => h.pt);
+    for (const h of time) delete h.pt;
+    const base = time.map(h => poder(h));
+    const g = time.map((h, k) => { const m = {}; for (const id of ids) { h.pt = id; m[id] = poder(h) / Math.max(1, base[k]) - 1; } delete h.pt; return m; });
+    time.forEach((h, k) => { if (antes[k]) h.pt = antes[k]; });
+    return g;
+  }
+  // Distribuição gulosa: o par herói-pet de maior ganho primeiro. `forcar` põe antes um pet num herói.
+  function gulosaPets(time, ids, g, forcar) {
+    const pt = {}, usados = new Set();
+    if (forcar) { pt[forcar.h] = forcar.id; usados.add(forcar.id); }
+    const pares = [];
+    time.forEach((h, k) => { if (pt[h.id] === undefined) for (const id of ids) pares.push([g[k][id], h.id, id]); });
+    pares.sort((a, b) => b[0] - a[0]);
+    for (const [ga, hid, id] of pares) { if (pt[hid] !== undefined || usados.has(id) || !(ga > 0)) continue; pt[hid] = id; usados.add(id); }
+    for (const h of time) if (pt[h.id] === undefined) pt[h.id] = null;
+    return pt;
+  }
+  // O pet com a maior linha de equipe `linha` (xp, gold, ms) vai no herói que menos perde com ele; o resto, guloso.
+  function petsComLinha(time, ids, g, linha) {
+    const val = (id) => { const p = S.pets[id]; return p.ln.includes(linha) ? petVal(linha, p.r) : 0; };
+    const melhor = ids.filter(id => val(id) > 0).sort((a, b) => val(b) - val(a))[0];
+    if (!melhor) return null;
+    let k0 = 0, perda = Infinity;
+    time.forEach((h, k) => { const p = Math.max(0, ...ids.map(id => g[k][id])) - g[k][melhor]; if (p < perda) { perda = p; k0 = k; } });
+    return gulosaPets(time, ids, g, { h: time[k0].id, id: melhor });
+  }
+  // Modo automático: 'poder' (guloso) ou com a linha de equipe da prioridade ('xp' → EXP, 'ouro' → ouro).
+  function petsPorModo(time, modo) {
+    const ids = petsValidos();
+    if (!ids.length) return Object.fromEntries(time.map(h => [h.id, null]));
+    const g = ganhosPets(time, ids);
+    const linha = { xp: 'xp', ouro: 'gold' }[modo];
+    return (linha && petsComLinha(time, ids, g, linha)) || gulosaPets(time, ids, g);
+  }
+  const fmtPct = (v) => String(Math.round(v * 1000) / 10).replace('.', ',');
+  const linhaPet = (k, r) => `${ou(() => PET_LINE_TXT[k], k) || k} +${fmtPct(petVal(k, r))}%`;
+  function petInfo(id) {
+    const p = petDoSave(id);
+    if (!p) return null;
+    return { id, nome: ou(() => PET_NAMES[p.sp], 'Pet') || 'Pet', r: p.r, raridade: RAR[p.r]?.name ?? String(p.r), cor: RAR[p.r]?.color || '',
+      ln: p.ln.slice(), linhas: p.ln.map(k => linhaPet(k, p.r)), equipe: p.ln.filter(k => PET.TEAM[k]), hipo: /^x/.test(id) };
+  }
+  // Pet de compra: a espécie não muda os bônus (petMake sorteia a espécie e as linhas à parte).
+  function petInfoDe(id) {
+    const i = petInfo(id);
+    if (i && i.hipo) i.nome = 'Pet (qualquer espécie)';
+    return i;
   }
 
   const poder = (h) => heroCalc(h).power;
@@ -157,7 +250,7 @@
       S.prog.firsts = Object.assign({}, S.prog.firsts, { ['c' + fase]: 1, ['w' + fase]: 1 });
       for (const k of Object.keys(S.cd || {})) S.cd[k] = 0;
       const baus0 = Object.assign({}, S.chests);
-      const r = campSim(rkSnapTeam(rkPackTeam(time)).snaps, sd, fase);
+      const r = campSim(fotos(time), sd, fase);
       const baus = {};
       for (const k in S.chests) if (S.chests[k] > (baus0[k] || 0)) baus[k] = 1;
       lutas.push({ venceu: !!r.win, d: r.d, t: r.t, x: r.x, g: r.g, k: r.k, mortes: r.deaths, baus });
@@ -287,13 +380,14 @@
         return {
           id: h.id, a: h.a, nome: ag.name, funcao: ag.role, funcaoNome: ROLES[ag.role]?.name || ag.role,
           r: h.r, raridade: RAR[h.r]?.name ?? String(h.r), cor: RAR[h.r]?.color || '', lv: h.lv, ab: h.ab.slice(),
-          habilidades: ag.abil.map(x => x.n), poderBase: poder(copia), poder: poder(h),
+          habilidades: ag.abil.map(x => x.n), poderBase: poder(copia), poder: poder(h), pt: petDoSave(h.pt) ? h.pt : null,
         };
       });
       const itens = S.items.filter(Boolean).map(it => ({ id: it.id, s: it.s, r: it.r, nm: it.nm, nome: nomeItem(it), raridade: RAR[it.r]?.name ?? String(it.r), cor: RAR[it.r]?.color || '', eq: it.eq || 0, pn: it.pn || 0, conj: ou(() => setKeyOf(it), '') || '', conjNome: ou(() => SETS[setKeyOf(it)]?.n, '') || '' }));
       return {
         herois, itens, espacos: SLOTS.slice(), atributo: ATRIBUTO.slice(), nomesEspaco: Object.fromEntries(SLOTS.map(sl => [sl, ou(() => SLOT_NAME[sl], sl) || sl])),
-        atual: { party: S.party.slice(), eq: eqDoTime(), ab: Object.fromEntries(partyHeroes().map(h => [h.id, h.ab.slice()])) },
+        atual: { party: S.party.slice(), eq: eqDoTime(), ab: Object.fromEntries(partyHeroes().map(h => [h.id, h.ab.slice()])), pt: ptDoTime() },
+        pets: petsValidos().map(id => Object.assign(petInfo(id), { heroi: (S.heroes.find(h => h && h.pt === id) || {}).id || 0 })),
         faseMax: S.prog.max, faseAtual: S.prog.cur,
       };
     },
@@ -386,7 +480,7 @@
       }
       // Conjuntos completos (6 peças) não saem daqui: este método põe uma peça por vez e só nos 4 espaços de
       // atributo, e a 5ª peça não ativa nada. Eles são testados em luta no refino (conjuntos()).
-      return { party: S.party.slice(), eq: eqDoTime(), ab: cfg.ab || {}, nivel: cfg.nivel };
+      return { party: S.party.slice(), eq: eqDoTime(), ab: cfg.ab || {}, nivel: cfg.nivel, pt: ptDoTime() };
     },
 
     // Candidatos para testar em batalha num espaço de um herói (pelo ganho de força, só para escolher quem testar).
@@ -409,6 +503,54 @@
     conjuntos(cfg, hid) {
       aplicar(cfg);
       return opcoesConjunto(hid);
+    },
+
+    // Distribuições de pets para testar em luta: a de agora, a gulosa pelo poder e uma com o melhor pet de cada
+    // linha de equipe (EXP, ouro, movimento) no herói que menos perde com ele. Cada uma traz o time inteiro.
+    opcoesPets(cfg) {
+      const time = aplicar(cfg);
+      const ids = petsValidos();
+      if (!ids.length) return [];
+      const g = ganhosPets(time, ids);
+      const ops = [{ nome: 'atual', pt: ptDoTime() }, { nome: 'poder', pt: gulosaPets(time, ids, g) }];
+      for (const linha of Object.keys(PET.TEAM)) { const pt = petsComLinha(time, ids, g, linha); if (pt) ops.push({ nome: linha, pt }); }
+      const vistos = new Set();
+      return ops.filter(o => { const k = JSON.stringify(o.pt); if (vistos.has(k)) return false; vistos.add(k); return true; });
+    },
+
+    // Os k pets que mais aumentam o poder de um herói (fora o que ele já usa), para trocas uma a uma em luta.
+    topPets(cfg, hid, k = 3) {
+      const time = aplicar(cfg);
+      const i = time.findIndex(h => h.id === hid);
+      if (i < 0) return [];
+      const ids = petsValidos().filter(id => id !== time[i].pt);
+      const g = ganhosPets([time[i]], ids)[0];
+      return ids.sort((a, b) => g[b] - g[a]).slice(0, k);
+    },
+
+    // Pet "de compra" para um herói, na raridade r: as linhas do próprio herói que mais aumentam o poder dele
+    // (as de equipe não mudam o poder). Traz também trocas de uma linha por outra, pelo poder, para a luta decidir.
+    petIdeal(cfg, hid, r, id) {
+      aplicar(cfg);
+      const h = heroMap.get(hid);
+      if (!h) throw new Error('herói não encontrado: ' + hid);
+      r = clamp(r | 0, 0, PET.SC.length - 1);
+      const n = PET.NL[r], proprias = PET_LINES.filter(k => !PET.TEAM[k]);
+      S.pets = S.pets || {};
+      const medir = (ln) => { S.pets[id] = { sp: PET.SPECIES[0], r, ln }; h.pt = id; return poder(h); };
+      const ln = [];
+      for (let k = 0; k < n; k++) {
+        let melhor = null;
+        for (const x of proprias) { if (ln.includes(x)) continue; const p = medir([...ln, x]); if (!melhor || p > melhor.p) melhor = { x, p }; }
+        if (melhor) ln.push(melhor.x);
+      }
+      const alt = [];
+      for (let i = 0; i < ln.length; i++) for (const x of proprias) {
+        if (ln.includes(x)) continue;
+        const l2 = ln.slice(); l2[i] = x;
+        alt.push({ ln: l2, p: medir(l2) });
+      }
+      return { pet: { id, sp: PET.SPECIES[0], r, ln }, alternativas: alt.sort((a, b) => b.p - a.p).map(a => a.ln) };
     },
   });
 
@@ -638,6 +780,7 @@
           id: h.id, nome: ag.name, funcao: ROLES[ag.role]?.name, raridade: RAR[h.r]?.name, cor: RAR[h.r]?.color || '', hipo: !!h.hipo, lv: h.lv,
           qualidade: potTier(heroPot(h)).n, pot: heroPot(h), poder: heroCalc(h).power,
           habilidades: h.ab.map(i => ag.abil[i]?.n),
+          pet: petInfoDe(h.pt),
           conjuntos: ou(() => heroSets(h).filter(x => x.tier).map(x => `${SETS[x.k]?.n || x.k} (${x.tier} peças)`), []),
           faixas: ou(() => heroSets(h).filter(x => x.tier).map(x => ({ nome: SETS[x.k]?.n || x.k, n: x.tier })), []),
           itens: SLOTS.map(sl => { const it = h.eq[sl] && itemMap.get(h.eq[sl]); return it ? { espaco: SLOT_NAME[sl], nome: nomeItem(it), raridade: RAR[it.r]?.name, cor: RAR[it.r]?.color || '', conjunto: SETS[setKeyOf(it)]?.n || '', linhas: ou(() => itemLines(it), []), hipo: !!it.hipo, id: it.id } : { espaco: SLOT_NAME[sl], vazio: true }; }),

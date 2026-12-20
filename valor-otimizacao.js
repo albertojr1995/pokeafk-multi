@@ -7,11 +7,20 @@ const motor = require('./valor-motor');
 const PRIORIDADES = ['xp', 'ouro', 'baus'];
 const TOLERANCIA = 0.9;          // a primeira prioridade aceita até 90% do melhor valor dela
 const MAX_FOCO = 5;
-const ORCAMENTO = { trocas: 120, refino: 140, conjuntos: 60, conjuntosFinal: 30 };
+const ORCAMENTO = { trocas: 120, refino: 140, conjuntos: 60, conjuntosFinal: 30, pets: 24, petsFinal: 6 };
 const CONJUNTOS_POR_HEROI = 12;
 const SEMENTES = { farm: [1, 2, 3], prog: [1, 2, 3], confirmar: [11, 12, 13, 14, 15, 16] };
 
 class Cancelado extends Error { constructor() { super('cancelado'); } }
+
+// Pet `id` no herói `hid`; se outro herói do time usava esse pet, os dois trocam.
+function trocarPet(pt, hid, id) {
+  const n = { ...(pt || {}) };
+  const dono = Object.keys(n).find(k => n[k] === id && +k !== hid);
+  if (dono) n[dono] = (pt || {})[hid] ?? null;
+  n[hid] = id;
+  return n;
+}
 
 // Prioridades de farm: a primeira manda com tolerância; dentro dela, a segunda e depois a terceira.
 function melhorDe(lista, obj, prio) {
@@ -66,14 +75,17 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   }
   const tirar = obj === 'farm' && !!opc.tirar && !foco.length && prio.slice(0, 2).includes('baus');
 
-  const atual = { party: dados.atual.party, eq: dados.atual.eq, ab: dados.atual.ab, nivel };
+  const atual = { party: dados.atual.party, eq: dados.atual.eq, ab: dados.atual.ab, pt: dados.atual.pt, nivel };
+  // Pets dos times montados na busca: o motor reparte os pets da conta pelo poder; no farm de EXP ou de ouro, o pet
+  // com a maior linha de equipe dessa prioridade vai antes (ela não muda o poder). A luta refina depois.
+  const modoPet = obj === 'prog' ? 'poder' : ({ xp: 'xp', ouro: 'ouro' }[prio[0]] || 'poder');
   const cache = new Map();
   let feitas = 0;
   let etapa = '';
-  const total = () => 15 * 2 + 12 + (soItens ? 0 : ORCAMENTO.trocas + 5 * 15) + ORCAMENTO.refino + ORCAMENTO.conjuntos + ORCAMENTO.conjuntosFinal + (tirar ? 12 : 0) + 6 + 15 + 3;
+  const total = () => 15 * 2 + 12 + (soItens ? 0 : ORCAMENTO.trocas + 5 * 15) + ORCAMENTO.refino + ORCAMENTO.conjuntos + ORCAMENTO.conjuntosFinal + ORCAMENTO.pets + ORCAMENTO.petsFinal + (tirar ? 12 : 0) + 6 + 15 + 3;
   const avisar = (msg) => progresso({ etapa, msg, feito: feitas, total: total() });
   async function aval(cfg, fase, sementes) {
-    const chave = JSON.stringify([cfg.party, cfg.eq, cfg.ab, cfg.nivel, cfg.mais || 0, fase, sementes]);
+    const chave = JSON.stringify([cfg.party, cfg.eq, cfg.ab, cfg.pt || cfg.ptAuto || null, cfg.nivel, cfg.mais || 0, fase, sementes]);
     if (cache.has(chave)) return cache.get(chave);
     const r = await C('avaliar', cfg, { fase, sementes });
     feitas++;
@@ -94,7 +106,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   for (const h of dados.herois.filter(h => h.r >= rarMin).slice().sort((a, b) => b.poderBase - a.poderBase)) if (!porAgente.has(h.a)) porAgente.set(h.a, h);
   for (const id of foco) porAgente.set(heroi.get(id).a, heroi.get(id));
   const candidatos = [...porAgente.values()].sort((a, b) => b.poderBase - a.poderBase);
-  const montar = async (ids) => C('distribuirItens', { party: ids, ab: atual.ab, nivel });
+  const montar = async (ids) => C('distribuirItens', { party: ids, ab: atual.ab, nivel, ptAuto: modoPet });
   const encher = (base, pool) => {
     const ids = [...base], ags = new Set(ids.map(id => heroi.get(id).a));
     for (const h of pool) { if (ids.length >= 5) break; if (!ags.has(h.a)) { ids.push(h.id); ags.add(h.a); } }
@@ -163,7 +175,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   // ---- 4. Refino em batalha: habilidades, capacetes, acessórios, conjuntos e pares habilidade + acessório ----
   etapa = 'Refinando itens e habilidades';
   avisar();
-  const gasto = { refino: 0, conjuntos: 0, conjuntosFinal: 0 };
+  const gasto = { refino: 0, conjuntos: 0, conjuntosFinal: 0, pets: 0, petsFinal: 0 };
   const tentarCfg = async (cfg, tipo = 'refino') => {
     if (gasto[tipo] >= ORCAMENTO[tipo]) return false;
     gasto[tipo]++;
@@ -194,6 +206,15 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
     for (const op of (await C('conjuntos', melhor.cfg, hid)).slice(0, CONJUNTOS_POR_HEROI)) await tentarCfg({ ...melhor.cfg, eq: op.eq }, 'conjuntos');
     // Habilidade e acessório mudam juntos (um acessório pode valer só com uma habilidade daquele tipo).
     for (const ab of notasPar.slice(0, 3)) for (const id of acessorios.slice(0, 2)) await tentarCfg(com(melhor.cfg, hid, { ab, eq: { idolo: id } }));
+  }
+
+  // ---- 4b. Pets: as distribuições do motor (a de hoje, pelo poder e com cada linha de equipe) e depois a troca
+  // de um pet por vez nos heróis do time (os 3 que mais aumentam o poder de cada um). Quem decide é a luta. ----
+  etapa = 'Escolhendo os pets';
+  avisar();
+  for (const op of await C('opcoesPets', melhor.cfg)) await tentarCfg({ ...melhor.cfg, pt: op.pt }, 'pets');
+  for (const hid of melhor.cfg.party.filter(Boolean)) {
+    for (const id of await C('topPets', melhor.cfg, hid, 3)) await tentarCfg({ ...melhor.cfg, pt: trocarPet(melhor.cfg.pt, hid, id) }, 'pets');
   }
 
   // ---- 5. Tirar itens ou heróis para o chefe ficar "à altura" (só se pedido; custa XP) ----
@@ -247,6 +268,14 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
         if (melhorDe([ref, x], obj, prio) === x) { ref = x; melhor = await testar(cfg); }
       }
     }
+    // Pets de novo no time final (quem entrou em 5b recebeu os pets pelo poder), com as mesmas sementes.
+    for (const op of await C('opcoesPets', ref.cfg)) {
+      if (gasto.petsFinal >= ORCAMENTO.petsFinal) break;
+      gasto.petsFinal++;
+      const cfg = { ...ref.cfg, pt: op.pt };
+      const x = { cfg, r: await aval(cfg, fase, SEMENTES.confirmar) };
+      if (melhorDe([ref, x], obj, prio) === x) { ref = x; melhor = await testar(cfg); }
+    }
   }
 
   // ---- 6. Farm: a melhor fase para a configuração escolhida; confirma com mais sementes ----
@@ -257,7 +286,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   const ranking = pool.slice().sort((a, b) => (melhorDe([a, b], obj, prio) === a ? -1 : 1));
   const unicos = [], vistosC = new Set();
   for (const x of [melhor, ...ranking]) {
-    const k = JSON.stringify([x.cfg.party, x.cfg.eq, x.cfg.ab]);
+    const k = JSON.stringify([x.cfg.party, x.cfg.eq, x.cfg.ab, x.cfg.pt || null]);
     if (vistosC.has(k)) continue;
     vistosC.add(k); unicos.push(x);
     if (unicos.length >= 5) break;
@@ -349,6 +378,8 @@ function listaDeTrocas(dados, atual, nova) {
   const nomeH = (id) => { const h = H(id); return h.raridade ? `${h.nome} (${h.raridade}, nv ${h.lv})` : h.nome; };
   const nomeI = (id) => { const i = I(id); return i.raridade ? `${i.nome} (${i.raridade})` : i.nome; };
   const espacoNome = (e) => dados.nomesEspaco?.[e] || e;
+  const pet = new Map((dados.pets || []).map(p => [p.id, p]));
+  const P = (id) => { const p = pet.get(id); return p ? { id, nome: p.nome, raridade: p.raridade, cor: p.cor || '', linhas: p.linhas || [] } : { id, nome: `pet ${id}` }; };
   const lista = [];
   const antes = atual.party.filter(Boolean), depois = nova.party.filter(Boolean);
   const saem = antes.filter(id => !depois.includes(id)), entram = depois.filter(id => !antes.includes(id));
@@ -361,6 +392,16 @@ function listaDeTrocas(dados, atual, nova) {
     if (ab0.slice().sort().join() !== ab1.slice().sort().join()) {
       const novas = ab1.map(i => h.habilidades[i]), velhas = ab0.map(i => h.habilidades[i]);
       lista.push({ tipo: 'habilidade', heroi: H(hid), nova: novas, antes: velhas, texto: `${nomeH(hid)}: habilidades ${novas.join(' + ')} (antes ${velhas.join(' + ')})` });
+    }
+    // Pet: o de hoje (no save) e o recomendado.
+    if (nova.pt && Object.prototype.hasOwnProperty.call(nova.pt, hid)) {
+      const antesP = h.pt || null, novoP = nova.pt[hid] || null;
+      if (antesP !== novoP) {
+        const dono = novoP ? (pet.get(novoP)?.heroi || 0) : 0;
+        const deOnde = dono && dono !== hid ? H(dono) : null;
+        lista.push({ tipo: 'pet', heroi: H(hid), espaco: 'pet', espacoNome: 'Pet', antigo: antesP ? P(antesP) : null, novo: novoP ? P(novoP) : null, deOnde,
+          texto: novoP ? `${nomeH(hid)}: pet ${P(novoP).nome} (${P(novoP).raridade})${deOnde ? ` (está com ${nomeH(dono)})` : ''}` : `${nomeH(hid)}: tirar o pet` });
+      }
     }
     for (const espaco of dados.espacos) {
       // O que o herói tem hoje nesse espaço (no save), esteja ele no time ou não.
@@ -378,4 +419,4 @@ function listaDeTrocas(dados, atual, nova) {
   return lista;
 }
 
-module.exports = { otimizar, Cancelado, PRIORIDADES, melhorDe };
+module.exports = { otimizar, Cancelado, PRIORIDADES, melhorDe, trocarPet, listaDeTrocas };

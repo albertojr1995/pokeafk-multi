@@ -2,10 +2,10 @@
 // para saber o que comprar. Heróis fixos são os da conta; os outros viram heróis "de compra" na raridade máxima e
 // na qualidade escolhidas, montados com as tabelas do jogo (valor-motor-pagina.js). Quem luta é sempre o motor do jogo.
 const motor = require('./valor-motor');
-const { Cancelado, melhorDe } = require('./valor-otimizacao');
+const { Cancelado, melhorDe, trocarPet, listaDeTrocas } = require('./valor-otimizacao');
 
 const SEMENTES = { busca: [1, 2, 3], confirmar: [11, 12, 13, 14, 15, 16] };
-const ORCAMENTO = { trocas: 160, refino: 260, conjuntos: 60 };
+const ORCAMENTO = { trocas: 160, refino: 260, conjuntos: 60, pets: 24, manter: 30 };
 const CONJUNTOS_POR_HEROI = 12;
 // Qualidade do herói (potencial do jogo) → quanto do intervalo sorteado os itens ideais usam.
 const QUALIDADE_ITEM = { 60: 0.6, 75: 0.75, 90: 0.9, 98: 1 };
@@ -19,22 +19,29 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
 
   await C('carregarSave', save);
   const info = await C('idealInfo');
-  const dados = await C('dadosBusca', 'potencial');
+  const dados = await C('dadosBusca', opc.soTime ? 'atual' : 'potencial');
   const heroi = new Map(dados.herois.map(h => [h.id, h]));
   const rarMax = Math.min(Math.max(0, Number.isInteger(opc.rarMax) ? opc.rarMax : 5), info.raridades.length - 1);
   const pot = info.qualidades.some(q => q.pot === opc.pot) ? opc.pot : 75;
   const q = QUALIDADE_ITEM[pot] ?? 0.75;
   const ideais = opc.itens !== 'meus';
+  // Pets: os da conta (repartidos pelo motor e refinados em luta) ou "de compra" na raridade escolhida.
+  const petsIdeais = opc.pets === 'ideais';
+  const rarPet = rarMax;
+  // Só o time de hoje: os 5 heróis de hoje, nos níveis de hoje; mudam só itens, conjuntos, habilidades e pets.
+  const soTime = !!opc.soTime;
+  const nivelB = soTime ? 'atual' : 'potencial';
   const fase = Number.isInteger(opc.fase) && opc.fase >= 0 && opc.fase <= dados.faseMax + 1 ? opc.fase : dados.faseMax;
-  const fixos = [...new Set((opc.fixos || []).filter(id => heroi.has(id)))].slice(0, 4);
+  const fixos = soTime ? dados.atual.party.filter(id => heroi.has(id)) : [...new Set((opc.fixos || []).filter(id => heroi.has(id)))].slice(0, 4);
+  if (soTime && !fixos.length) throw new Error('o time de hoje está vazio');
   { const ag = new Set(); for (const id of fixos) { const a = heroi.get(id).a; if (ag.has(a)) throw new Error('heróis fixos: no máximo um de cada personagem'); ag.add(a); } }
   const agFixos = new Set(fixos.map(id => heroi.get(id).a));
-  const atual = { party: dados.atual.party, eq: dados.atual.eq, ab: dados.atual.ab, nivel: 'potencial' };
+  const atual = { party: dados.atual.party, eq: dados.atual.eq, ab: dados.atual.ab, pt: dados.atual.pt, nivel: nivelB };
   const nomeP = new Map(info.personagens.map(p => [p.a, p]));
   const nome = (id) => { const h = hipo.get(id) || heroi.get(id); return h ? (nomeP.get(h.a)?.nome || h.nome) : String(id); };
 
   let feitas = 0, etapa = '';
-  const total = () => 20 + ORCAMENTO.trocas + ORCAMENTO.refino + (ideais ? 0 : ORCAMENTO.conjuntos) + 12;
+  const total = () => 20 + (soTime ? 0 : ORCAMENTO.trocas) + ORCAMENTO.refino + (ideais ? ORCAMENTO.manter : ORCAMENTO.conjuntos) + ORCAMENTO.pets + 12;
   const avisar = () => progresso({ etapa, feito: feitas, total: total() });
 
   // ---- Candidatos: para cada personagem obtível, o herói "de compra" e, se tiver, o da conta (raridade >= máxima) ----
@@ -42,7 +49,7 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   avisar();
   const hipo = new Map();   // id → herói hipotético
   const cand = [];
-  for (const p of info.personagens) {
+  for (const p of (soTime ? [] : info.personagens)) {
     if (agFixos.has(p.a)) continue;
     const h = await C('heroiHipo', p.a, rarMax, pot);
     hipo.set(h.id, h);
@@ -73,28 +80,63 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
     return pontoPartida.get(id);
   }
 
+  // Itens que o herói da conta usa hoje, por espaço (no save).
+  const doHeroi = new Map();
+  for (const it of dados.itens) if (it.eq) { if (!doHeroi.has(it.eq)) doHeroi.set(it.eq, {}); doHeroi.get(it.eq)[it.s] = it.id; }
+  // Pet de compra de cada herói: as linhas pelo poder (motor), com trocas de uma linha para a luta decidir.
+  const petIdeal = new Map();
+  async function petIdealDe(id) {
+    if (!petIdeal.has(id)) petIdeal.set(id, await C('petIdeal', { party: [id], extra: extraBase, nivel: nivelB }, id, rarPet, 'x' + id));
+    return petIdeal.get(id);
+  }
+  async function petsCfg(ids, mud, extra) {
+    if (petsIdeais) {
+      const pt = {};
+      for (const id of ids) {
+        const pi = await petIdealDe(id);
+        const ln = (mud.petLn && mud.petLn[id]) || petLnAtual.get(id) || pi.pet.ln;
+        extra.pets.push({ ...pi.pet, ln });
+        pt[id] = pi.pet.id;
+      }
+      return { pt };
+    }
+    const pt = mud.pt || ptAtual.get(chaveTime(ids));
+    return pt ? { pt } : { ptAuto: 'poder' };
+  }
+
   async function montarCfg(party, mud = {}) {
     const ids = party.filter(Boolean);
     const herois = ids.filter(id => hipo.has(id)).map(id => hipo.get(id));
     const ab = {};
     for (const id of ids) ab[id] = (mud.ab && mud.ab[id]) || (abAtual.get(id)) || (hipo.get(id)?.ab) || heroi.get(id)?.ab;
+    const extra = { herois, itens: [], pets: [] };
+    const pets = await petsCfg(ids, mud, extra);
     if (!ideais) {
       // Equipamento escolhido em luta para este time (conjuntos do refino); senão, a distribuição pelo poder.
       const eqFixo = (mud.eq) || eqAtual.get(chaveTime(ids));
-      if (eqFixo) return { party: ids, extra: { herois, itens: [] }, eq: eqFixo, ab, nivel: 'potencial' };
-      const cfg = await C('distribuirItens', { party: ids, extra: { herois, itens: [] }, ab, nivel: 'potencial' });
-      return Object.assign(cfg, { extra: { herois, itens: [] } });
+      if (eqFixo) return { party: ids, extra, eq: eqFixo, ab, nivel: nivelB, ...pets };
+      const cfg = await C('distribuirItens', { party: ids, extra, ab, nivel: nivelB, ...pets });
+      delete cfg.ptAuto;
+      return Object.assign(cfg, { extra, ...(pets.ptAuto ? { pt: cfg.pt } : pets) });
     }
-    const itens = [], eq = {};
+    const eq = {};
     for (const id of ids) {
       await partida(id);
       const esc = (mud.kit && mud.kit[id]) || kitAtual.get(id);
       const kit = await kitDe(id, esc);
-      itens.push(...kit.itens);
-      eq[id] = Object.fromEntries(kit.itens.map(it => [it.s, it.id]));
+      // Espaços em que fica o item que o herói já usa (rende o mesmo que o de compra).
+      const man = (mud.manter && mud.manter[id]) || manterAtual.get(id) || {};
+      eq[id] = {};
+      for (const it of kit.itens) {
+        if (man[it.s]) eq[id][it.s] = man[it.s];
+        else { extra.itens.push(it); eq[id][it.s] = it.id; }
+      }
     }
-    return { party: ids, extra: { herois, itens }, eq, ab, nivel: 'potencial' };
+    return { party: ids, extra, eq, ab, nivel: nivelB, ...pets };
   }
+  const manterAtual = new Map();   // id → { espaço: item da conta }
+  const petLnAtual = new Map();    // id → linhas do pet de compra
+  const ptAtual = new Map();       // time → pets da conta aceitos no refino
   const abAtual = new Map();
   // Só no modo "os meus itens": time (ids em ordem) → equipamento do time inteiro aceito no refino.
   const eqAtual = new Map();
@@ -103,7 +145,9 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   const cache = new Map();
   let faseRef = fase;
   let melhor = null;   // fase em que as comparações acontecem (no modo "mais forte", o chefe seguinte ao teto)
-  const chaveDe = (party, mud, sementes, f) => JSON.stringify([f, party, ideais ? party.map(id => (mud?.kit?.[id]) || kitAtual.get(id) || null) : null, party.map(id => (mud?.ab?.[id]) || abAtual.get(id) || null), ideais ? null : (mud?.eq || eqAtual.get(chaveTime(party)) || null), sementes]);
+  const chaveDe = (party, mud, sementes, f) => JSON.stringify([f, party, ideais ? party.map(id => (mud?.kit?.[id]) || kitAtual.get(id) || null) : null, party.map(id => (mud?.ab?.[id]) || abAtual.get(id) || null), ideais ? null : (mud?.eq || eqAtual.get(chaveTime(party)) || null),
+    ideais ? party.map(id => (mud?.manter?.[id]) || manterAtual.get(id) || null) : null,
+    petsIdeais ? party.map(id => (mud?.petLn?.[id]) || petLnAtual.get(id) || null) : (mud?.pt || ptAtual.get(chaveTime(party)) || null), sementes]);
   // Muitos times de uma vez (sem mudanças de kit ou habilidade), em lotes de 30 por chamada ao motor.
   async function avalLote(parties, sementes, f, aoAndar) {
     const res = new Array(parties.length), faltam = [];
@@ -117,9 +161,10 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
         else {
           const ab = {};
           for (const id of ids) ab[id] = abAtual.get(id) || hipo.get(id)?.ab || heroi.get(id)?.ab;
-          const extra = { herois: ids.filter(id => hipo.has(id)).map(id => hipo.get(id)), itens: [] };
+          const extra = { herois: ids.filter(id => hipo.has(id)).map(id => hipo.get(id)), itens: [], pets: [] };
+          const pets = await petsCfg(ids, {}, extra);
           const eqFixo = eqAtual.get(chaveTime(ids));
-          cfgs.push(eqFixo ? { party: ids, extra, eq: eqFixo, ab, nivel: 'potencial' } : { party: ids, extra, ab, nivel: 'potencial', distribuir: true });
+          cfgs.push(eqFixo ? { party: ids, extra, eq: eqFixo, ab, nivel: nivelB, ...pets } : { party: ids, extra, ab, nivel: nivelB, distribuir: true, ...pets });
         }
       }
       const rs = await C('avaliarLote', cfgs, { fase: f, sementes });
@@ -145,7 +190,7 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   async function refinar() {
     etapa = 'Refinando itens e habilidades';
     avisar();
-    const gasto = { refino: 0, conjuntos: 0 };
+    const gasto = { refino: 0, conjuntos: 0, pets: 0, manter: 0 };
     const tentarMud = async (mud, tipo = 'refino') => {
       if (gasto[tipo] >= ORCAMENTO[tipo]) return false;
       gasto[tipo]++;
@@ -155,6 +200,8 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
         if (mud.eq) eqAtual.set(chaveTime(melhor.party), mud.eq);
         for (const [id, esc] of Object.entries(mud.kit || {})) kitAtual.set(+id, esc);
         for (const [id, ab] of Object.entries(mud.ab || {})) abAtual.set(+id, ab);
+        for (const [id, ln] of Object.entries(mud.petLn || {})) petLnAtual.set(+id, ln);
+        if (mud.pt) ptAtual.set(chaveTime(melhor.party), mud.pt);
         return true;
       }
       return false;
@@ -182,6 +229,43 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
       for (let i = 0; i < nHab; i++) for (let j = i + 1; j < nHab; j++) {
         if ((ab0[0] === i && ab0[1] === j) || (ab0[0] === j && ab0[1] === i)) continue;
         await tentarMud({ ab: { [id]: [i, j] } });
+      }
+      // Pet de compra: trocar uma linha por outra (as 4 melhores pelo poder).
+      if (petsIdeais) for (const ln of (await petIdealDe(id)).alternativas.slice(0, 4)) await tentarMud({ petLn: { [id]: ln } }, 'pets');
+    }
+    // Pets da conta: as distribuições do motor e a troca de um pet por vez (3 por herói).
+    if (!petsIdeais) {
+      etapa = 'Escolhendo os pets';
+      avisar();
+      const cfgDe = async () => melhor.cfg || await montarCfg(melhor.party);
+      for (const op of await C('opcoesPets', await cfgDe())) await tentarMud({ pt: op.pt }, 'pets');
+      for (const id of melhor.party) {
+        const base = (await C('opcoesPets', await cfgDe()))[0]?.pt || {};
+        for (const p of await C('topPets', await cfgDe(), id, 3)) await tentarMud({ pt: trocarPet(base, id, p) }, 'pets');
+      }
+    }
+    // Itens de compra: onde o item que o herói da conta já usa rende o mesmo (até 2% a menos que antes deste passo),
+    // fica o dele, e não precisa comprar.
+    if (ideais) {
+      etapa = 'Conferindo o que você já tem';
+      avisar();
+      const ref0 = melhor;
+      const quase = (x) => {
+        const a = ref0.r, b = x.r;
+        if (b.vitorias !== a.vitorias) return b.vitorias > a.vitorias;
+        if (b.vitorias === b.lutas) return b.duracao <= a.duracao * 1.02;
+        return b.abates >= a.abates * 0.98 && (b.abates > a.abates || b.aguenta >= a.aguenta * 0.98);
+      };
+      for (const id of melhor.party) {
+        const seus = doHeroi.get(id);
+        if (!seus || hipo.has(id)) continue;
+        for (const [sl, itemId] of Object.entries(seus)) {
+          if (gasto.manter >= ORCAMENTO.manter) break;
+          gasto.manter++;
+          const mud = { manter: { [id]: { ...(manterAtual.get(id) || {}), [sl]: itemId } } };
+          const x = await aval(melhor.party, mud);
+          if (quase(x)) { melhor = x; manterAtual.set(id, mud.manter[id]); }
+        }
       }
     }
   }
@@ -285,9 +369,22 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   return {
     tipo: 'ideal', fase, rotulo: rot, rarMax: rarNome, qualidade: qualNome, itens: ideais ? 'ideais' : 'meus',
     fixos: fixos.map(nome), time: descricao, hoje: { r: hoje.r, time: descHoje }, recomendado: { r: escolhido.r },
-    comprar: descricao.filter(h => h.hipo).map(h => `${h.nome} ${h.raridade} (${h.funcao}), qualidade ${h.qualidade} ou melhor`),
+    comprar: comprarDe(descricao), soTime, pets: petsIdeais ? 'ideais' : 'meus',
+    trocas: soTime && !ideais && !petsIdeais ? listaDeTrocas(dados, atual, cfgFinal) : null,
     falta, alternativas, avaliacoes: feitas,
   };
+
+  // Lista de compras: heróis, itens e pets que a conta não tem.
+  function comprarDe(desc) {
+    const l = [];
+    for (const h of desc) {
+      if (h.hipo) l.push(`${h.nome} ${h.raridade} (${h.funcao}), qualidade ${h.qualidade} ou melhor`);
+      const its = h.itens.filter(it => it.hipo);
+      if (its.length) l.push(`${h.nome}: ${its.map(it => `${it.nome} ${it.raridade}`).join(', ')}`);
+      if (h.pet?.hipo) l.push(`${h.nome}: pet ${h.pet.raridade} com ${h.pet.linhas.join(', ')}`);
+    }
+    return l;
+  }
 
   // ================= Modo "o mais forte possível" =================
   // Mede a força pelo último chefe vencido (fase 10 de cada mundo, em todas as dificuldades: CAL.N fases do jogo).
@@ -393,7 +490,8 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
       teto: { rotulo: rotI(tEsc.i), prox: tEsc.prox, proxRotulo: rotI(tEsc.i + 1) },
       hoje: { r: tHoje.prox || {}, teto: rotI(tHoje.i), proxRotulo: rotI(tHoje.i + 1), time: descHoje },
       recomendado: { r: tEsc.prox || {} }, time: descricao,
-      comprar: descricao.filter(h => h.hipo).map(h => `${h.nome} ${h.raridade} (${h.funcao}), qualidade ${h.qualidade} ou melhor`),
+      comprar: comprarDe(descricao), soTime, pets: petsIdeais ? 'ideais' : 'meus',
+      trocas: soTime && !ideais && !petsIdeais ? listaDeTrocas(dados, atual, cfgFinal) : null,
       alternativas: top.slice(1, 6).map(x => ({ troca: vagasFora(x.party).map(nome).join(', '), sai: esc.party.filter(id => !x.party.includes(id)).map(nome).join(', '), teto: rotI(x.t.i), r: x.t.prox || {} })),
       avaliacoes: feitas,
     };

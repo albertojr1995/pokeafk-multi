@@ -100,7 +100,7 @@ const pct = (a, b) => { if (!a) return ''; const d = (b / a - 1) * 100; if (Math
 const linha = (a, b) => `<div class="linha"><span>${a}</span><span>${b}</span></div>`;
 const CORES = ['#8b8bff', '#34c8e8', '#3fd69a', '#ffc53d'];
 
-const form = [0, 1, 2, 3].map(() => ({ aba: 'analise', anModo: 'map', obj: 'farm', prio: 'xp,ouro,baus', nivel: 'potencial', foco: [], tirar: false, fixos: [], rarMax: '5', pot: '75', itens: 'ideais', modo: 'forte' }));
+const form = [0, 1, 2, 3].map(() => ({ aba: 'analise', anModo: 'map', obj: 'farm', prio: 'xp,ouro,baus', nivel: 'potencial', foco: [], tirar: false, fixos: [], rarMax: '5', pot: '75', itens: 'ideais', pets: 'meus', soTime: '', modo: 'forte' }));
 const otim = [null, null, null, null], analise = [null, null, null, null], herois = [null, null, null, null], idealInfo = [null, null, null, null];
 let ultimo = null, ordem = [0, 1, 2, 3], conta = null;
 const nomeDe = (i) => ultimo?.nomes?.[i] || 'Conta ' + (i + 1);
@@ -134,7 +134,7 @@ function resumoConta(c) {
 function telaAnalise(i) {
   const f = form[i], a = analise[i], r = a?.r;
   let h = `<div class="seg">${[['map', 'Para o mapa'], ['boss', 'Para chefes']].map(([v, t]) => `<button data-c="${i}" data-set="anModo" data-v="${v}" class="${f.anModo === v ? 'sel' : ''}" ${a?.carregando ? 'disabled' : ''}>${t}</button>`).join('')}</div>` +
-    `<div class="fraco peq">Testa trocas de itens e habilidades com o que a conta já tem.</div>` +
+    `<div class="fraco peq">Testa trocas de itens, habilidades e pets com o que a conta já tem.</div>` +
     `<button class="vai" data-c="${i}" data-acao="analisar" ${a?.carregando ? 'disabled' : ''}>${a?.carregando ? `Analisando… (até ${f.anModo === 'boss' ? '2 min' : '1 min'})` : 'Analisar'}</button>`;
   if (a?.erro) h += `<div class="erro" style="margin-top:8px">${esc(a.erro)}</div>`;
   if (!r || a?.carregando) return h;
@@ -149,12 +149,14 @@ function telaAnalise(i) {
         `<div class="fraco peq">${esc(t.deOnde)}${t.de ? ` · sai ${esc(t.de.nome)}` : ''}</div>`);
     }
   }
+  for (const p of r.pets || []) passos.push(`<span class="heroi">${esc(p.heroi)}</span> · Pet: <b${p.novo?.cor ? ` style="color:${esc(p.novo.cor)}"` : ''}>${esc(p.novo ? p.novo.nome : 'sem pet')}</b> <span class="fraco">${esc(p.novo ? [p.novo.raridade, ...(p.novo.linhas || [])].join(' · ') : '')}</span>` +
+    `<div class="fraco peq">${esc(p.deOnde)}${p.antigo ? ` · sai ${esc(p.antigo.nome)} ${esc(p.antigo.raridade)}` : ''}</div>`);
   const ganhoTxt = r.modo === 'boss'
     ? (v.depois.vitorias > v.antes.vitorias ? `vence ${v.depois.vitorias} de ${v.depois.lutas} lutas (hoje ${v.antes.vitorias})` : `derrota ${um(v.depois.abates)} inimigos (hoje ${um(v.antes.abates)})`)
     : `EXP/h${pct(v.antes.xp, v.depois.xp) || ' igual'}`;
   h += `<div style="margin-top:12px"><div class="manchete">${passos.length ? `${passos.length} ${passos.length === 1 ? 'mudança' : 'mudanças'} · ${ganhoTxt}` : 'Já está bem montado'}</div>` +
     `<div class="fraco peq" style="margin:-6px 0 6px">${esc(fase(v.fase))}, medido em 30 lutas</div>` +
-    (passos.length ? `<ol class="passos">${passos.map(p => `<li>${p}</li>`).join('')}</ol>` : `<div class="fraco">Nenhuma troca com os itens da conta rende pelo menos 3% a mais.</div>`);
+    (passos.length ? `<ol class="passos">${passos.map(p => `<li>${p}</li>`).join('')}</ol>` : `<div class="fraco">Nenhuma troca com os itens e pets da conta rende pelo menos 3% a mais.</div>`);
   // Recolhido: o que foi testado e não entrou, e o que procurar.
   const nao = r.herois.flatMap(x => x.trocas.filter(t => t.verif && !t.verif.ok).map(t => ({ x, t })));
   if (nao.length) h += `<details><summary>Testadas e descartadas (${nao.length})</summary><div class="dentro">${nao.map(({ x, t }) => `<div class="peq" style="padding:2px 0"><b>${esc(x.nome)}</b> · ${esc(t.espaco)}: ${esc(t.para?.nome || 'tirar')} <span class="fraco">— ${esc(t.verif.texto.replace(/ em 30 lutas$/, ''))}</span></div>`).join('')}</div></details>`;
@@ -174,20 +176,24 @@ function telaOtim(i) {
   const OBJ = [['farm', 'Melhor farm'], ['prog', 'Passar de fase'], ['ideal', 'Time ideal']];
   let h = `<div class="seg">${OBJ.map(([v, t]) => `<button data-c="${i}" data-set="obj" data-v="${v}" class="${f.obj === v ? 'sel' : ''}" ${rodando ? 'disabled' : ''}>${t}</button>`).join('')}</div>`;
   if (f.obj !== 'ideal') h += `<div class="seg">${[['', 'Pode trocar heróis'], ['1', 'Só o time de hoje']].map(([v, t]) => `<button data-c="${i}" data-set="soItens" data-v="${v}" class="${(f.soItens || '') === v ? 'sel' : ''}" ${rodando ? 'disabled' : ''}>${t}</button>`).join('')}</div>`;
-  if (f.obj === 'farm') h += `<div class="fraco peq">${f.soItens ? 'Os melhores itens, conjuntos e habilidades para o time de hoje, e a melhor fase para farmar.' : 'Melhor time, itens e fase para farmar, com os heróis da conta.'}</div>` +
+  if (f.obj === 'farm') h += `<div class="fraco peq">${f.soItens ? 'Os melhores itens, conjuntos, habilidades e pets para o time de hoje, e a melhor fase para farmar.' : 'Melhor time, itens e fase para farmar, com os heróis da conta.'}</div>` +
     `<div class="campo">Prioridade ${sel('prio', i, PRIOS, f.prio, rodando)}</div>`;
-  if (f.obj === 'prog') h += `<div class="fraco peq">${f.soItens ? 'Os itens, conjuntos e habilidades para o time de hoje passar da sua fase máxima.' : 'O time que passa da sua fase máxima, com os heróis da conta.'}</div>`;
+  if (f.obj === 'prog') h += `<div class="fraco peq">${f.soItens ? 'Os itens, conjuntos, habilidades e pets para o time de hoje passar da sua fase máxima.' : 'O time que passa da sua fase máxima, com os heróis da conta.'}</div>`;
   if (f.obj === 'ideal') {
     const inf = idealInfo[i];
     const rar = inf ? Object.fromEntries(inf.raridades.map(x => [String(x.r), x.nome])) : { 5: 'Mítico' };
     const qual = inf ? Object.fromEntries(inf.qualidades.slice().reverse().map(x => [String(x.pot), x.nome])) : { 75: 'Excelente' };
-    h += `<div class="fraco peq">O time mais forte que dá para montar, incluindo heróis que você não tem (para saber o que comprar).</div>` +
-      `<div class="campo">Até a raridade ${sel('rarMax', i, rar, f.rarMax, rodando)}</div>` +
-      `<div class="campo">Itens ${sel('itens', i, { ideais: 'Os ideais', meus: 'Os meus' }, f.itens, rodando)}</div>` +
-      (lista.length ? `<details ${f.fixosAberto ? 'open' : ''} data-c="${i}" data-campo="fixosAberto"><summary>Manter heróis da conta no time (${f.fixos.length}/4)</summary>${marcar(i, 'fixos', lista, 4, rodando)}</details>` : '') +
+    const so = !!f.soTime;
+    const DE = { meus: 'Os meus', ideais: 'Comprar' };
+    h += `<div class="seg">${[['', 'Pode trocar heróis'], ['1', 'Só o time de hoje']].map(([v, t]) => `<button data-c="${i}" data-set="soTime" data-v="${v}" class="${(f.soTime || '') === v ? 'sel' : ''}" ${rodando ? 'disabled' : ''}>${t}</button>`).join('')}</div>` +
+      `<div class="fraco peq">${so ? 'O melhor que o seu time de hoje pode ficar, nos níveis de hoje: itens, conjuntos, habilidades e pets, com o que você tem ou comprando.' : 'O time mais forte que dá para montar, incluindo heróis que você não tem (para saber o que comprar).'}</div>` +
+      `<div class="campo">${so ? 'Raridade de compra' : 'Até a raridade'} ${sel('rarMax', i, rar, f.rarMax, rodando)}</div>` +
+      `<div class="campo">Itens ${sel('itens', i, DE, f.itens, rodando)}</div>` +
+      `<div class="campo">Pets ${sel('pets', i, DE, f.pets, rodando)}</div>` +
+      (!so && lista.length ? `<details ${f.fixosAberto ? 'open' : ''} data-c="${i}" data-campo="fixosAberto"><summary>Manter heróis da conta no time (${f.fixos.length}/4)</summary>${marcar(i, 'fixos', lista, 4, rodando)}</details>` : '') +
       `<details ${f.maisAberto ? 'open' : ''} data-c="${i}" data-campo="maisAberto"><summary>Mais opções</summary><div class="dentro">` +
       `<div class="campo">Buscar ${sel('modo', i, { forte: 'O mais forte possível', passar: 'O mínimo para passar' }, f.modo, rodando)}</div>` +
-      `<div class="campo">Qualidade ${sel('pot', i, qual, f.pot, rodando)}</div></div></details>`;
+      (so ? '' : `<div class="campo">Qualidade ${sel('pot', i, qual, f.pot, rodando)}</div>`) + `</div></details>`;
   } else if (!f.soItens) {
     const tirarPode = f.obj === 'farm' && !f.foco.length && f.prio.startsWith('baus');
     h += `<details ${f.maisAberto ? 'open' : ''} data-c="${i}" data-campo="maisAberto"><summary>Mais opções</summary><div class="dentro">` +
@@ -236,7 +242,8 @@ const subItem = (it) => [it.raridade, it.conjunto].filter(Boolean).map(esc).join
 function buildCompleta(x, marcarSeu) {
   return `<div class="build">` + x.itens.map(it => `<span>${esc(it.espaco)}</span>` + (it.vazio ? '<span class="fraco">vazio</span>'
     : `<span title="${esc((it.linhas || []).join(' · '))}">${nomeItem(it)} <span class="fraco peq">${subItem(it)}${marcarSeu && !it.hipo ? ' · seu' : ''}</span></span>`)).join('') +
-    `<span>Habilidades</span><span>${esc((x.habilidades || []).join(' + '))}</span></div>`;
+    `<span>Habilidades</span><span>${esc((x.habilidades || []).join(' + '))}</span>` +
+    `<span>Pet</span>${x.pet ? `<span>${nomeItem(x.pet)} <span class="fraco peq">${esc([x.pet.raridade, ...(x.pet.linhas || [])].join(' · '))}${marcarSeu && !x.pet.hipo ? ' · seu' : ''}</span></span>` : '<span class="fraco">sem pet</span>'}</div>`;
 }
 function trocasPorHeroi(r) {
   const t = r.trocas || [], timeFinal = r.time || [];
@@ -252,7 +259,7 @@ function trocasPorHeroi(r) {
   for (const x of t) if (x.heroi) { if (!porHeroi.has(x.heroi.id)) porHeroi.set(x.heroi.id, []); porHeroi.get(x.heroi.id).push(x); }
   const ordemH = timeFinal.length ? timeFinal.map(x => x.id) : [...porHeroi.keys()];
   const comMudanca = ordemH.filter(id => porHeroi.has(id));
-  if (comMudanca.length) h += `<div class="bloco">Itens e habilidades</div>`;
+  if (comMudanca.length) h += `<div class="bloco">Itens, habilidades e pets</div>`;
   for (const id of comMudanca) {
     const ls = porHeroi.get(id), he = ls[0].heroi, final = timeFinal.find(x => x.id === id);
     h += `<div class="card"><div class="cab"><b${corDe(he)}>${esc(he.nome)}</b><span class="fraco peq">${esc(he.raridade || '')}${he.lv ? ` · nv ${he.lv}` : ''}</span>${tagsConj(final)}</div>`;
@@ -262,11 +269,11 @@ function trocasPorHeroi(r) {
         continue;
       }
       const sub = [];
-      if (x.novo) sub.push(subItem(x.novo));
+      if (x.novo) sub.push(x.tipo === 'pet' ? esc([x.novo.raridade, ...(x.novo.linhas || [])].join(' · ')) : subItem(x.novo));
       if (x.novo) sub.push(x.deOnde ? `tirar de <span${corDe(x.deOnde)}>${esc(x.deOnde.nome)}</span>` : 'do inventário');
       const sai = x.antigo ? `<div class="sub">sai: <span class="velho">${esc(x.antigo.nome)}</span>${x.antigo.raridade ? ` ${esc(x.antigo.raridade)}` : ''}</div>` : '';
       h += `<div class="troca"><span class="esp">${esc(x.espacoNome || x.espaco)}</span><span>` +
-        (x.novo ? `${nomeItem(x.novo)}<div class="sub">${sub.filter(Boolean).join(' · ')}</div>` : '<span class="item">deixar vazio</span>') + sai + '</span></div>';
+        (x.novo ? `${nomeItem(x.novo)}<div class="sub">${sub.filter(Boolean).join(' · ')}</div>` : `<span class="item">${x.tipo === 'pet' ? 'sem pet' : 'deixar vazio'}</span>`) + sai + '</span></div>';
     }
     if (final) h += `<details><summary>Ver a build completa</summary>${buildCompleta(final)}</details>`;
     h += '</div>';
@@ -287,14 +294,20 @@ function resultadoIdeal(i, r) {
     const a = r.hoje.r, b = r.recomendado.r;
     h = `<div class="manchete">${b.vitorias * 2 > b.lutas ? 'Passa' : 'Ainda não passa'} ${esc(fase(r.rotulo))}</div><div class="fraco peq" style="margin:-6px 0 8px">vitórias ${a.vitorias}/${a.lutas} hoje → ${b.vitorias}/${b.lutas}</div>`;
   }
-  h += `<ol class="passos">${r.time.map(x => `<li><span class="heroi">${esc(x.nome)}</span> <span class="fraco">${esc(x.funcao)}</span>${x.hipo ? `<span class="tag compra">comprar ${esc(x.raridade)}</span>` : '<span class="tag ok">já tem</span>'}` +
-    tagsConj(x) +
-    `<details ${form[i]['ab' + x.id] ? 'open' : ''} data-c="${i}" data-campo="ab${x.id}" style="margin-top:2px"><summary>Habilidades e itens</summary>${buildCompleta(x, true)}</details></li>`).join('')}</ol>`;
+  // Só o time de hoje, com os itens e pets da conta: a lista de trocas, como em Melhor farm.
+  if (r.trocas) h += r.trocas.length ? trocasPorHeroi(r) : '<div class="fraco">Nenhuma troca de item, habilidade ou pet rende mais que hoje.</div>';
+  else h += `<ol class="passos">${r.time.map(x => {
+    const nCompra = x.itens.filter(it => it.hipo).length + (x.pet?.hipo ? 1 : 0);
+    return `<li><span class="heroi">${esc(x.nome)}</span> <span class="fraco">${esc(x.funcao)}</span>${x.hipo ? `<span class="tag compra">comprar ${esc(x.raridade)}</span>` : '<span class="tag ok">já tem</span>'}` +
+      (!x.hipo && nCompra ? `<span class="tag compra">${nCompra} ${nCompra === 1 ? 'compra' : 'compras'}</span>` : '') + tagsConj(x) +
+      `<details ${form[i]['ab' + x.id] ? 'open' : ''} data-c="${i}" data-campo="ab${x.id}" style="margin-top:2px"><summary>Habilidades, itens e pet</summary>${buildCompleta(x, true)}</details></li>`;
+  }).join('')}</ol>`;
+  if (r.comprar?.length) h += `<details><summary>Lista de compras (${r.comprar.length})</summary><div class="dentro peq">${r.comprar.map(c => `<div style="padding:2px 0">${esc(c)}</div>`).join('')}</div></details>`;
   if (r.falta?.niveis) h += `<div class="aviso peq" style="margin-top:6px">Ainda perde: vence com +${r.falta.niveis} níveis em todo o time.</div>`;
   if (r.alternativas?.length) h += `<details><summary>Outras combinações fortes</summary><div class="dentro peq">${r.alternativas.slice(0, 5).map(x => r.modo === 'forte'
     ? linha(`${esc(x.troca)} no lugar de ${esc(x.sai)}`, `até ${esc(fase(x.teto).replace(/-10$/, ''))}`)
     : linha(`${esc(x.nome)} no lugar de ${esc(x.noLugarDe)}`, `${x.r.vitorias}/${x.r.lutas} vit.`)).join('')}</div></details>`;
-  h += `<div class="fraco peq" style="margin-top:8px">Heróis de compra na qualidade ${esc(r.qualidade)}; todos no nível do seu herói mais alto.${r.cortados?.length ? ` Ficaram de fora para caber no tempo: ${esc(r.cortados.join(', '))}.` : ''}</div>`;
+  h += `<div class="fraco peq" style="margin-top:8px">${r.soTime ? `O seu time de hoje, nos níveis de hoje${r.itens === 'ideais' || r.pets === 'ideais' ? `; compras na raridade ${esc(r.rarMax)}` : ''}.` : `Heróis de compra na qualidade ${esc(r.qualidade)}; todos no nível do seu herói mais alto.`}${r.cortados?.length ? ` Ficaram de fora para caber no tempo: ${esc(r.cortados.join(', '))}.` : ''}</div>`;
   return h;
 }
 
@@ -326,7 +339,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.acao === 'cancelar') { b.disabled = true; pedir({ fazer: 'cancelar', conta: i }); return; }
   otim[i] = { rodando: true, inicio: Date.now(), progresso: null };
   redesenharFerr(i);
-  if (f.obj === 'ideal') { pedir({ fazer: 'otimizar', conta: i, opc: { tipo: 'ideal', modo: f.modo, fixos: f.fixos, rarMax: Number(f.rarMax), pot: Number(f.pot), itens: f.itens } }); return; }
+  if (f.obj === 'ideal') { pedir({ fazer: 'otimizar', conta: i, opc: { tipo: 'ideal', modo: f.modo, fixos: f.soTime ? [] : f.fixos, rarMax: Number(f.rarMax), pot: Number(f.pot), itens: f.itens, pets: f.pets, soTime: !!f.soTime } }); return; }
   const so = !!f.soItens;
   const tirarPode = !so && f.obj === 'farm' && !f.foco.length && f.prio.startsWith('baus');
   pedir({ fazer: 'otimizar', conta: i, opc: { obj: f.obj, prio: f.prio.split(','), nivel: so ? 'atual' : f.nivel, foco: f.obj === 'farm' && !so ? f.foco : [], tirar: tirarPode && f.tirar, soItens: so } });

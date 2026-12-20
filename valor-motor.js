@@ -103,7 +103,7 @@ async function descobrir(urlsDaConta = []) {
   if (faltam.length) throw new Error('motor incompleto, não vou simular: ' + faltam.join('; '));
   const chave = arquivos.map(a => path.basename(new URL(a.url).pathname)).join('|');
   if (!nucleo.length) nucleo = daConta;
-  descoberta = { em: Date.now(), chave, arquivos, avisos, nucleo };
+  descoberta = { em: Date.now(), chave, arquivos, avisos, nucleo, todos: manifesto.length ? manifesto : daConta };
   return descoberta;
 }
 
@@ -181,6 +181,13 @@ async function montar(conta, desc) {
       ultimo = { ...r, rodadas: rodada, vazios: [...vazios] };
       if (!novos.length) {
         vaziosAprendidos.set(desc.chave, [...vazios]);
+        // Constantes de tabela que a campanha usa e que moram em arquivos que o motor não carrega: o valor vem do
+        // arquivo atual do jogo (nada fixo aqui). Sem achar, o motor segue sem ela, como antes.
+        for (const nome of CONSTANTES) {
+          const v = await objetoNoJogo(nome, desc);
+          if (v) await js(`if (typeof ${nome} === 'undefined') window[${JSON.stringify(nome)}] = ${JSON.stringify(v.valor)}; true`);
+          ultimo.constantes = Object.assign(ultimo.constantes || {}, { [nome]: v ? v.arquivo : null });
+        }
         await js(`window.__atual = 'otimizador'; true`);
         await win.webContents.executeJavaScript(paginaPropria() + '\n;true');
         return { win, ...ultimo };
@@ -213,7 +220,7 @@ async function carregar(conta, urlsDaConta) {
     m = motores[conta] = {
       chave: desc.chave, win: r.win,
       info: {
-        missing: r.missing, loadErr: r.loadErr, rodadas: r.rodadas, vazios: r.vazios, avisos: desc.avisos,
+        missing: r.missing, loadErr: r.loadErr, rodadas: r.rodadas, vazios: r.vazios, avisos: desc.avisos, constantes: r.constantes || {},
         arquivos: desc.arquivos.map(a => ({ nome: a.nome, arquivo: path.basename(new URL(a.url).pathname), origem: a.origem })),
       },
     };
@@ -239,6 +246,24 @@ async function valorNoJogo(nome, desc) {
     const v = m[1];
     const valor = v.startsWith('"') ? JSON.parse(v) : v === 'true' ? true : v === 'false' ? false : Number(v);
     return { valor, arquivo: path.basename(new URL(url).pathname) };
+  }
+  return null;
+}
+// Objeto de tabela simples ({chave: número, ...}) declarado num arquivo do jogo.
+// CAMP_MD_KEEP: modificadores que a foto do time da campanha guarda (EXP, ouro e os de pet), do 09m0_stcore.
+const CONSTANTES = ['CAMP_MD_KEEP'];
+async function objetoNoJogo(nome, desc) {
+  const re = new RegExp(`(?:const|let|var)\\s+${escapar(nome)}\\s*=\\s*(\\{[\\w$\\s:.,-]*\\})`);
+  for (const url of [...new Set([...(desc.nucleo || []), ...(desc.todos || [])])]) {
+    if (!/\/a\/[^/]*core\.[0-9a-f]+\.js$/.test(new URL(url).pathname) && !(desc.nucleo || []).includes(url)) continue;
+    let t;
+    try { ({ texto: t } = await arquivo(url)); } catch { continue; }
+    const m = re.exec(t);
+    if (!m) continue;
+    try {
+      const valor = JSON.parse(m[1].replace(/([{,]\s*)([\w$]+)\s*:/g, '$1"$2":'));
+      if (valor && typeof valor === 'object' && Object.values(valor).every(v => typeof v === 'number')) return { valor, arquivo: path.basename(new URL(url).pathname) };
+    } catch {}
   }
   return null;
 }

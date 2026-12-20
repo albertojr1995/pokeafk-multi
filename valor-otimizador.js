@@ -163,6 +163,29 @@ async function analisarSave(i, modo, save, urls) {
     ids.forEach(id => usados.add(id)); sls.forEach(x => espacos.add(x)); if (a.ab) espacos.add(a.h + ':ab');
     cfg = t;
   }
+  // Pets: as distribuições do motor (pelo poder e com cada linha de equipe), sobre as trocas aprovadas acima,
+  // nas mesmas 30 lutas. Fica a que render pelo menos 3% a mais que a melhor até agora.
+  r.pets = [];
+  {
+    let melhorPet = null;
+    for (const op of (await M('opcoesPets', cfg)).slice(1)) {
+      const xt = await M('avaliar', { ...cfg, pt: op.pt }, { fase, sementes: SEM_CONF });
+      if (melhorQue(melhorPet ? melhorPet.x : atualX, xt, FOLGA)) melhorPet = { pt: op.pt, x: xt };
+    }
+    if (melhorPet) {
+      const pet = new Map(d.pets.map(p => [p.id, p])), heroiDe = new Map(d.herois.map(h => [h.id, h]));
+      const P = (id) => { const p = pet.get(id); return p && { nome: p.nome, raridade: p.raridade, cor: p.cor, linhas: p.linhas }; };
+      for (const [hid, id] of Object.entries(melhorPet.pt)) {
+        const antes = d.atual.pt[hid] || null;
+        if ((id || null) === antes) continue;
+        const dono = id ? pet.get(id)?.heroi : 0;
+        r.pets.push({ heroi: heroiDe.get(+hid)?.nome || hid, novo: id ? P(id) : null, antigo: antes ? P(antes) : null,
+          deOnde: !id ? '' : dono && dono !== +hid ? `está com ${heroiDe.get(dono)?.nome || 'outro herói'}` : 'livre' });
+      }
+      r.petsVerif = medida(atualX, melhorPet.x) + ' em 30 lutas';
+      cfg = { ...cfg, pt: melhorPet.pt };
+    }
+  }
   const rot = (await M('rotulos', [fase]))[0]?.rotulo || String(fase);
   const fim0 = baseConf;
   const fim1 = await M('avaliar', cfg, { fase, sementes: SEM_CONF });
@@ -188,6 +211,8 @@ function opcoes(o = {}) {
       rarMax: Number.isInteger(o.rarMax) ? o.rarMax : 5,
       pot: Number.isInteger(o.pot) ? o.pot : 75,
       itens: o.itens === 'meus' ? 'meus' : 'ideais',
+      pets: o.pets === 'ideais' ? 'ideais' : 'meus',
+      soTime: !!o.soTime,
     };
   }
   return {
