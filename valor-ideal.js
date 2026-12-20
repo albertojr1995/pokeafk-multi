@@ -5,7 +5,8 @@ const motor = require('./valor-motor');
 const { Cancelado, melhorDe } = require('./valor-otimizacao');
 
 const SEMENTES = { busca: [1, 2, 3], confirmar: [11, 12, 13, 14, 15, 16] };
-const ORCAMENTO = { trocas: 160, refino: 260 };
+const ORCAMENTO = { trocas: 160, refino: 260, conjuntos: 60 };
+const CONJUNTOS_POR_HEROI = 12;
 // Qualidade do herói (potencial do jogo) → quanto do intervalo sorteado os itens ideais usam.
 const QUALIDADE_ITEM = { 60: 0.6, 75: 0.75, 90: 0.9, 98: 1 };
 
@@ -33,7 +34,7 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   const nome = (id) => { const h = hipo.get(id) || heroi.get(id); return h ? (nomeP.get(h.a)?.nome || h.nome) : String(id); };
 
   let feitas = 0, etapa = '';
-  const total = () => 20 + ORCAMENTO.trocas + ORCAMENTO.refino + 12;
+  const total = () => 20 + ORCAMENTO.trocas + ORCAMENTO.refino + (ideais ? 0 : ORCAMENTO.conjuntos) + 12;
   const avisar = () => progresso({ etapa, feito: feitas, total: total() });
 
   // ---- Candidatos: para cada personagem obtível, o herói "de compra" e, se tiver, o da conta (raridade >= máxima) ----
@@ -78,6 +79,9 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
     const ab = {};
     for (const id of ids) ab[id] = (mud.ab && mud.ab[id]) || (abAtual.get(id)) || (hipo.get(id)?.ab) || heroi.get(id)?.ab;
     if (!ideais) {
+      // Equipamento escolhido em luta para este time (conjuntos do refino); senão, a distribuição pelo poder.
+      const eqFixo = (mud.eq) || eqAtual.get(chaveTime(ids));
+      if (eqFixo) return { party: ids, extra: { herois, itens: [] }, eq: eqFixo, ab, nivel: 'potencial' };
       const cfg = await C('distribuirItens', { party: ids, extra: { herois, itens: [] }, ab, nivel: 'potencial' });
       return Object.assign(cfg, { extra: { herois, itens: [] } });
     }
@@ -92,11 +96,14 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
     return { party: ids, extra: { herois, itens }, eq, ab, nivel: 'potencial' };
   }
   const abAtual = new Map();
+  // Só no modo "os meus itens": time (ids em ordem) → equipamento do time inteiro aceito no refino.
+  const eqAtual = new Map();
+  const chaveTime = (party) => party.filter(Boolean).slice().sort((a, b) => a - b).join(',');
 
   const cache = new Map();
   let faseRef = fase;
   let melhor = null;   // fase em que as comparações acontecem (no modo "mais forte", o chefe seguinte ao teto)
-  const chaveDe = (party, mud, sementes, f) => JSON.stringify([f, party, ideais ? party.map(id => (mud?.kit?.[id]) || kitAtual.get(id) || null) : null, party.map(id => (mud?.ab?.[id]) || abAtual.get(id) || null), sementes]);
+  const chaveDe = (party, mud, sementes, f) => JSON.stringify([f, party, ideais ? party.map(id => (mud?.kit?.[id]) || kitAtual.get(id) || null) : null, party.map(id => (mud?.ab?.[id]) || abAtual.get(id) || null), ideais ? null : (mud?.eq || eqAtual.get(chaveTime(party)) || null), sementes]);
   // Muitos times de uma vez (sem mudanças de kit ou habilidade), em lotes de 30 por chamada ao motor.
   async function avalLote(parties, sementes, f, aoAndar) {
     const res = new Array(parties.length), faltam = [];
@@ -110,7 +117,9 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
         else {
           const ab = {};
           for (const id of ids) ab[id] = abAtual.get(id) || hipo.get(id)?.ab || heroi.get(id)?.ab;
-          cfgs.push({ party: ids, extra: { herois: ids.filter(id => hipo.has(id)).map(id => hipo.get(id)), itens: [] }, ab, nivel: 'potencial', distribuir: true });
+          const extra = { herois: ids.filter(id => hipo.has(id)).map(id => hipo.get(id)), itens: [] };
+          const eqFixo = eqAtual.get(chaveTime(ids));
+          cfgs.push(eqFixo ? { party: ids, extra, eq: eqFixo, ab, nivel: 'potencial' } : { party: ids, extra, ab, nivel: 'potencial', distribuir: true });
         }
       }
       const rs = await C('avaliarLote', cfgs, { fase: f, sementes });
@@ -136,13 +145,14 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
   async function refinar() {
     etapa = 'Refinando itens e habilidades';
     avisar();
-    let refino = 0;
-    const tentarMud = async (mud) => {
-      if (refino >= ORCAMENTO.refino) return false;
-      refino++;
+    const gasto = { refino: 0, conjuntos: 0 };
+    const tentarMud = async (mud, tipo = 'refino') => {
+      if (gasto[tipo] >= ORCAMENTO[tipo]) return false;
+      gasto[tipo]++;
       const x = await aval(melhor.party, mud);
       if (melhor2(melhor, x)) {
         melhor = x;
+        if (mud.eq) eqAtual.set(chaveTime(melhor.party), mud.eq);
         for (const [id, esc] of Object.entries(mud.kit || {})) kitAtual.set(+id, esc);
         for (const [id, ab] of Object.entries(mud.ab || {})) abAtual.set(+id, ab);
         return true;
@@ -161,6 +171,12 @@ async function timeIdeal(conta, save, opc = {}, aviso = {}) {
           if (cur.includes(k)) continue;
           await tentarMud({ kit: { [id]: { ...kitAtual.get(id), idl: [k, ...cur].slice(0, Math.max(1, cur.length)) } } });
         }
+      }
+      if (!ideais) {
+        // Conjuntos com os itens da conta: a faixa mais alta de cada conjunto primeiro (6 peças, se tiver todas).
+        const cfgAgora = melhor.cfg || await montarCfg(melhor.party);
+        // Cada opção já é o equipamento do time inteiro: todas são comparadas com a melhor até agora.
+        for (const op of (await C('conjuntos', cfgAgora, id)).slice(0, CONJUNTOS_POR_HEROI)) await tentarMud({ eq: op.eq }, 'conjuntos');
       }
       const ab0 = abAtual.get(id) || nomeH.ab;
       for (let i = 0; i < nHab; i++) for (let j = i + 1; j < nHab; j++) {

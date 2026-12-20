@@ -7,7 +7,8 @@ const motor = require('./valor-motor');
 const PRIORIDADES = ['xp', 'ouro', 'baus'];
 const TOLERANCIA = 0.9;          // a primeira prioridade aceita até 90% do melhor valor dela
 const MAX_FOCO = 5;
-const ORCAMENTO = { trocas: 120, refino: 140 };
+const ORCAMENTO = { trocas: 120, refino: 140, conjuntos: 60, conjuntosFinal: 30 };
+const CONJUNTOS_POR_HEROI = 12;
 const SEMENTES = { farm: [1, 2, 3], prog: [1, 2, 3], confirmar: [11, 12, 13, 14, 15, 16] };
 
 class Cancelado extends Error { constructor() { super('cancelado'); } }
@@ -67,7 +68,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   const cache = new Map();
   let feitas = 0;
   let etapa = '';
-  const total = () => 15 * 2 + 12 + ORCAMENTO.trocas + ORCAMENTO.refino + (tirar ? 12 : 0) + 5 * 15 + 6 + 15 + 3;
+  const total = () => 15 * 2 + 12 + ORCAMENTO.trocas + ORCAMENTO.refino + ORCAMENTO.conjuntos + ORCAMENTO.conjuntosFinal + (tirar ? 12 : 0) + 5 * 15 + 6 + 15 + 3;
   const avisar = (msg) => progresso({ etapa, msg, feito: feitas, total: total() });
   async function aval(cfg, fase, sementes) {
     const chave = JSON.stringify([cfg.party, cfg.eq, cfg.ab, cfg.nivel, cfg.mais || 0, fase, sementes]);
@@ -158,10 +159,10 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   // ---- 4. Refino em batalha: habilidades, capacetes, acessórios, conjuntos e pares habilidade + acessório ----
   etapa = 'Refinando itens e habilidades';
   avisar();
-  let refino = 0;
-  const tentarCfg = async (cfg) => {
-    if (refino >= ORCAMENTO.refino) return false;
-    refino++;
+  const gasto = { refino: 0, conjuntos: 0, conjuntosFinal: 0 };
+  const tentarCfg = async (cfg, tipo = 'refino') => {
+    if (gasto[tipo] >= ORCAMENTO[tipo]) return false;
+    gasto[tipo]++;
     const x = await testar(cfg);
     if (melhorDe([melhor, x], obj, prio) === x && x !== melhor) { melhor = x; return true; }
     return false;
@@ -183,7 +184,10 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
     for (const espaco of ['habilidade', 'idolo']) {
       for (const id of await C('topItens', melhor.cfg, hid, espaco, 3)) await tentarCfg(com(melhor.cfg, hid, { eq: { [espaco]: id } }));
     }
-    for (const op of (await C('conjuntos', melhor.cfg, hid)).slice(0, 6)) await tentarCfg(com(melhor.cfg, hid, { eq: op.eq }));
+    // Conjuntos: a faixa mais alta de cada conjunto que dá para montar (6 peças, se tiver todas) vem primeiro, depois
+    // as faixas menores; cada opção já traz o equipamento do time inteiro (peças tiradas de outro herói do time são
+    // repostas). Orçamento próprio, para não ficar sem teste depois das habilidades.
+    for (const op of (await C('conjuntos', melhor.cfg, hid)).slice(0, CONJUNTOS_POR_HEROI)) await tentarCfg({ ...melhor.cfg, eq: op.eq }, 'conjuntos');
     // Habilidade e acessório mudam juntos (um acessório pode valer só com uma habilidade daquele tipo).
     for (const ab of notasPar.slice(0, 3)) for (const id of acessorios.slice(0, 2)) await tentarCfg(com(melhor.cfg, hid, { ab, eq: { idolo: id } }));
   }
@@ -220,6 +224,25 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
       if (melhorDe([troca || melhor, melhorDele], obj, prio) === melhorDele && melhorDele !== melhor) troca = melhorDele;
     }
     if (troca) melhor = troca;
+  }
+
+  // ---- 5c. Conjuntos de novo, no time que ficou: as trocas de herói e de itens depois do refino mudam qual
+  // conjunto vale a pena em cada um (quem entrou agora não passou pelo refino) ----
+  etapa = 'Conferindo os conjuntos';
+  avisar();
+  // Aqui a comparação usa as sementes da confirmação: com 3 lutas, a diferença entre dois conjuntos (5 a 10%)
+  // some no sorteio de cada luta.
+  {
+    let ref = { cfg: melhor.cfg, r: await aval(melhor.cfg, fase, SEMENTES.confirmar) };
+    for (const hid of melhor.cfg.party.filter(Boolean)) {
+      for (const op of (await C('conjuntos', ref.cfg, hid)).slice(0, 6)) {
+        if (gasto.conjuntosFinal >= ORCAMENTO.conjuntosFinal) break;
+        gasto.conjuntosFinal++;
+        const cfg = { ...ref.cfg, eq: op.eq };
+        const x = { cfg, r: await aval(cfg, fase, SEMENTES.confirmar) };
+        if (melhorDe([ref, x], obj, prio) === x) { ref = x; melhor = await testar(cfg); }
+      }
+    }
   }
 
   // ---- 6. Farm: a melhor fase para a configuração escolhida; confirma com mais sementes ----

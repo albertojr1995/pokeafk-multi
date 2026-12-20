@@ -196,6 +196,84 @@
     return eq;
   }
 
+  // Guarda e restaura quem usa cada item (mais barato que recarregar o save a cada opção).
+  function guardarEq() {
+    return { itens: S.items.filter(Boolean).map(it => [it, it.eq, it.pn]), herois: S.heroes.filter(Boolean).map(h => [h, Object.assign({}, h.eq)]) };
+  }
+  function restaurarEq(g) {
+    for (const [it, eq, pn] of g.itens) { it.eq = eq; it.pn = pn; }
+    for (const [h, eq] of g.herois) h.eq = Object.assign({}, eq);   // cópia: o guardado pode ser restaurado de novo
+  }
+
+  // Conjuntos que dá para montar num herói, a partir do estado atual: as melhores peças de cada conjunto por
+  // espaço, em 2, 4 e 6 peças (o jogo usa só a faixa mais alta, com a força pela raridade média das peças).
+  // Entram também peças que estão em outro herói do time: ele perde a peça e o espaço dele é preenchido de novo
+  // com o melhor item livre. Cada opção traz o equipamento do time inteiro e o poder do time com ela.
+  // Ordem: a faixa mais alta de cada conjunto primeiro (pelo poder), depois as outras (pelo poder). O estado volta
+  // ao que era.
+  function opcoesConjunto(hid) {
+    const h = heroMap.get(hid);
+    if (!h) return [];
+    const doTime = new Set(partyHeroes().map(x => x.id));
+    const nota = (it) => [it.r, it.eq === h.id ? 2 : (!it.eq || !doTime.has(it.eq) ? 1 : 0)];
+    const melhorQue = (a, b) => { const na = nota(a), nb = nota(b); return na[0] !== nb[0] ? na[0] > nb[0] : na[1] > nb[1]; };
+    // Em cada espaço, a peça de cada conjunto que mais dá poder ao herói sozinha (na dúvida, a que já é dele ou a
+    // livre, para não tirar de outro herói do time). A raridade entra pelo poder e pela força do bônus.
+    const porConj = {};
+    const g0 = guardarEq();
+    for (const it of S.items) {
+      if (!it || !SLOTS.includes(it.s)) continue;
+      const k = setKeyOf(it);
+      if (!k || !SETS[k]?.t) continue;
+      equipar(h, it.s, it.id);
+      const cand = { it, p: poder(h), r: it.r, pref: nota(it)[1] };
+      restaurarEq(g0);
+      const c = porConj[k] = porConj[k] || {};
+      const ant = c[it.s];
+      if (!ant || cand.p > ant.p * 1.001 || (cand.p >= ant.p * 0.999 && cand.pref > ant.pref)) c[it.s] = cand;
+    }
+    for (const c of Object.values(porConj)) for (const s of Object.keys(c)) c[s] = c[s].it;
+    const montarOpcao = (pecas) => {
+      const g = guardarEq();
+      const roubados = new Set();
+      for (const it of pecas) {
+        const dono = it.eq && it.eq !== h.id ? heroMap.get(it.eq) : null;
+        equipar(h, it.s, it.id);
+        if (dono && doTime.has(dono.id)) roubados.add(dono);
+      }
+      // Quem perdeu uma peça fica com o melhor item livre naquele espaço (pelo poder dele).
+      for (const d of roubados) for (const espaco of SLOTS) {
+        if (d.eq[espaco]) continue;
+        let melhor = null;
+        for (const it of livres(espaco)) {
+          equipar(d, espaco, it.id);
+          const p = poder(d);
+          if (!melhor || p > melhor.p) melhor = { id: it.id, p };
+          equipar(d, espaco, null);
+        }
+        if (melhor) equipar(d, espaco, melhor.id);
+      }
+      const r = { eq: eqDoTime(), poder: partyPower(), mexeEmOutros: roubados.size > 0 };
+      restaurarEq(g);
+      return r;
+    };
+    const topo = [], resto = [];
+    for (const [k, pecas] of Object.entries(porConj)) {
+      const lista = Object.values(pecas).sort((a, b) => (melhorQue(a, b) ? -1 : 1));
+      const tiers = SET_TIERS.filter(t => SETS[k].t[t] && lista.length >= t).sort((a, b) => b - a);
+      tiers.forEach((n, i) => {
+        // Com menos peças que o conjunto inteiro, ficam de preferência as de atributo: capacete e acessório têm
+        // modificadores e efeitos próprios, que um item de fora do conjunto pode trazer.
+        const escolha = n >= lista.length ? lista : lista.slice()
+          .sort((a, b) => (ATRIBUTO.includes(b.s) - ATRIBUTO.includes(a.s)) || (melhorQue(a, b) ? -1 : 1)).slice(0, n);
+        const op = Object.assign({ k, nome: SETS[k].n || k, n }, montarOpcao(escolha));
+        (i === 0 ? topo : resto).push(op);
+      });
+    }
+    const porPoder = (a, b) => b.poder - a.poder;
+    return [...topo.sort(porPoder), ...resto.sort(porPoder)];
+  }
+
   Object.assign(funcoes, {
     dadosBusca(nivel) {
       usarSave();
@@ -304,6 +382,8 @@
         }
         if (melhor) equipar(h, espaco, melhor.id);
       }
+      // Conjuntos completos (6 peças) não saem daqui: este método põe uma peça por vez e só nos 4 espaços de
+      // atributo, e a 5ª peça não ativa nada. Eles são testados em luta no refino (conjuntos()).
       return { party: S.party.slice(), eq: eqDoTime(), ab: cfg.ab || {}, nivel: cfg.nivel };
     },
 
@@ -323,29 +403,10 @@
       return lista.sort((a, b) => b.p - a.p).slice(0, k).map(x => x.id);
     },
 
-    // Conjuntos que dá para montar num herói com itens livres: as melhores peças por espaço, em 2, 4 e 6 peças.
+    // Conjuntos que dá para montar num herói (ver opcoesConjunto).
     conjuntos(cfg, hid) {
       aplicar(cfg);
-      const h = heroMap.get(hid);
-      if (!h) return [];
-      const porConj = {};
-      for (const espaco of SLOTS) for (const it of [...livres(espaco), ...(h.eq[espaco] ? [itemMap.get(h.eq[espaco])] : [])]) {
-        const k = setKeyOf(it);
-        if (!k) continue;
-        const c = porConj[k] = porConj[k] || {};
-        if (!c[espaco] || it.r > c[espaco].r) c[espaco] = it;
-      }
-      const opcoes = [];
-      for (const [k, pecas] of Object.entries(porConj)) {
-        const lista = Object.values(pecas).sort((a, b) => b.r - a.r);
-        for (const n of SET_TIERS.filter(t => SETS[k]?.t?.[t]).sort((a, b) => a - b)) {
-          if (lista.length < n) continue;
-          const eq = {};
-          for (const it of lista.slice(0, n)) eq[it.s] = it.id;
-          opcoes.push({ k, n, eq });
-        }
-      }
-      return opcoes;
+      return opcoesConjunto(hid);
     },
   });
 
