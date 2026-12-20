@@ -11,6 +11,11 @@ app.setPath('userData', process.env.POKEAFK_DADOS || path.join(app.getPath('appD
 // Mac: a chave das senhas salvas (Chaves do macOS) leva o nome do app; mantém o antigo para não perder os logins.
 if (isMac) app.setName('PokeAFK Multi');
 
+// Windows: a identificação do app na barra de tarefas é o appId do package.json, a mesma do atalho fixado.
+// Sem isso, quando o instalador reabre o app depois de uma atualização (sem passar por atalho), a janela
+// aparece num ícone separado em vez de no ícone fixado.
+if (process.platform === 'win32') app.setAppUserModelId('local.pokeafk.multi');
+
 // Diagnóstico do Monitor (só escuta o que o jogo recebe): "Diagnostico do monitor.bat".
 if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
 

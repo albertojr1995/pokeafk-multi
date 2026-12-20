@@ -44,7 +44,9 @@ function prioridades(opc) {
 
 async function otimizar(conta, save, opc = {}, aviso = {}) {
   const obj = opc.obj === 'prog' ? 'prog' : 'farm';
-  const nivel = opc.nivel === 'potencial' ? 'potencial' : 'atual';
+  // Só o time de hoje: os mesmos heróis, com os níveis de hoje; a busca mexe só em itens, conjuntos e habilidades.
+  const soItens = !!opc.soItens;
+  const nivel = soItens ? 'atual' : opc.nivel === 'potencial' ? 'potencial' : 'atual';
   const prio = prioridades(opc);
   const progresso = aviso.progresso || (() => {});
   const cancelado = aviso.cancelado || (() => false);
@@ -56,7 +58,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   await C('carregarSave', save);
   const dados = await C('dadosBusca', nivel);
   const heroi = new Map(dados.herois.map(h => [h.id, h]));
-  const foco = obj === 'farm' ? [...new Set((opc.foco || []).filter(id => heroi.has(id)))] : [];
+  const foco = obj === 'farm' && !soItens ? [...new Set((opc.foco || []).filter(id => heroi.has(id)))] : [];
   {
     const ag = new Set();
     for (const id of foco) { const a = heroi.get(id).a; if (ag.has(a)) throw new Error('heróis em foco: no máximo um de cada personagem'); ag.add(a); }
@@ -68,7 +70,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   const cache = new Map();
   let feitas = 0;
   let etapa = '';
-  const total = () => 15 * 2 + 12 + ORCAMENTO.trocas + ORCAMENTO.refino + ORCAMENTO.conjuntos + ORCAMENTO.conjuntosFinal + (tirar ? 12 : 0) + 5 * 15 + 6 + 15 + 3;
+  const total = () => 15 * 2 + 12 + (soItens ? 0 : ORCAMENTO.trocas + 5 * 15) + ORCAMENTO.refino + ORCAMENTO.conjuntos + ORCAMENTO.conjuntosFinal + (tirar ? 12 : 0) + 6 + 15 + 3;
   const avisar = (msg) => progresso({ etapa, msg, feito: feitas, total: total() });
   async function aval(cfg, fase, sementes) {
     const chave = JSON.stringify([cfg.party, cfg.eq, cfg.ab, cfg.nivel, cfg.mais || 0, fase, sementes]);
@@ -118,8 +120,10 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   const especial = (h) => h.funcao === 'buffer' || h.funcao === 'debuffer';
   const comuns = candidatos.filter(h => !especial(h));
   const times = [atual.party.filter(Boolean)];
-  for (const s of candidatos.filter(especial)) times.push(encher([...foco, s.id], comuns));
-  times.push(encher(foco, comuns));
+  if (!soItens) {
+    for (const s of candidatos.filter(especial)) times.push(encher([...foco, s.id], comuns));
+    times.push(encher(foco, comuns));
+  }
   const pool = [];
   const testar = async (cfg) => { const r = await aval(cfg, fase, semBusca); const x = { cfg, fase, r }; pool.push(x); return x; };
   await testar(atual);
@@ -142,7 +146,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   let melhor = melhorDe(pool, obj, prio);
   let trocas = 0;
   let melhorou = true;
-  while (melhorou && trocas < ORCAMENTO.trocas) {
+  while (!soItens && melhorou && trocas < ORCAMENTO.trocas) {
     melhorou = false;
     const party = melhor.cfg.party.filter(Boolean);
     for (const sai of party.filter(id => !foco.includes(id))) {
@@ -197,7 +201,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
     etapa = 'Tirando itens para o chefe';
     avisar();
     const party = melhor.cfg.party.filter(Boolean);
-    for (const sai of party) await testar({ ...melhor.cfg, party: party.filter(id => id !== sai) }).then(x => { if (melhorDe([melhor, x], obj, prio) === x) melhor = x; });
+    if (!soItens) for (const sai of party) await testar({ ...melhor.cfg, party: party.filter(id => id !== sai) }).then(x => { if (melhorDe([melhor, x], obj, prio) === x) melhor = x; });
     for (const hid of party) for (const espaco of dados.atributo) {
       const x = await testar(com(melhor.cfg, hid, { eq: { [espaco]: null } }));
       if (melhorDe([melhor, x], obj, prio) === x) melhor = x;
@@ -209,7 +213,7 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   etapa = 'Comparando os outros heróis';
   avisar();
   const alternativas = [];
-  {
+  if (!soItens) {
     const party = melhor.cfg.party.filter(Boolean);
     let troca = null;
     for (const entra of fora(party)) {
@@ -323,43 +327,52 @@ async function otimizar(conta, save, opc = {}, aviso = {}) {
   });
 
   return {
-    obj, prio, nivel, foco, tirar, subir, mantido, rarMin: rarMin + 1, alternativas: alt, base: obj === 'farm' ? baseAlt : null,
+    obj, prio, nivel, foco, tirar, soItens, subir, mantido, rarMin: rarMin + 1, alternativas: alt, base: obj === 'farm' ? baseAlt : null,
     fase: final.fase, rotulo: rotulo.get(final.fase) || String(final.fase),
     recomendado: { cfg: final.cfg, r: confirmado },
     atual: { cfg: atual, fase: referencia.fase, rotulo: rotulo.get(referencia.fase) || String(referencia.fase), r: referencia.r },
     falta,
     trocas: listaDeTrocas(dados, atual, final.cfg),
+    time: await C('descreverTime', final.cfg),
     avaliacoes: feitas,
   };
 }
 
-// O que mudar à mão no jogo, na ordem: time, depois itens e habilidades de cada herói do time recomendado.
+// O que mudar à mão no jogo, na ordem: time, depois habilidades e itens de cada herói do time recomendado.
+// Cada passo vem em partes (herói, espaço, item novo, item que sai, de onde vem) para o painel montar a tela;
+// `texto` fica como resumo em uma linha.
 function listaDeTrocas(dados, atual, nova) {
   const heroi = new Map(dados.herois.map(h => [h.id, h]));
   const item = new Map(dados.itens.map(i => [i.id, i]));
-  const nomeH = (id) => { const h = heroi.get(id); return h ? `${h.nome} (${h.raridade}, nv ${h.lv})` : `herói ${id}`; };
-  const nomeI = (id) => { const i = item.get(id); return i ? `${i.nm} (${i.raridade})` : `item ${id}`; };
-  const ESPACO = { arma: 'arma', mouse: 'peitoral', mousepad: 'calça', teclado: 'bota', habilidade: 'capacete', idolo: 'acessório' };
+  const H = (id) => { const h = heroi.get(id); return h ? { id, nome: h.nome, raridade: h.raridade, cor: h.cor || '', lv: h.lv } : { id, nome: `herói ${id}` }; };
+  const I = (id) => { const i = item.get(id); return i ? { id, nome: i.nome || i.nm, raridade: i.raridade, cor: i.cor || '', conjunto: i.conjNome || '' } : { id, nome: `item ${id}` }; };
+  const nomeH = (id) => { const h = H(id); return h.raridade ? `${h.nome} (${h.raridade}, nv ${h.lv})` : h.nome; };
+  const nomeI = (id) => { const i = I(id); return i.raridade ? `${i.nome} (${i.raridade})` : i.nome; };
+  const espacoNome = (e) => dados.nomesEspaco?.[e] || e;
   const lista = [];
   const antes = atual.party.filter(Boolean), depois = nova.party.filter(Boolean);
   const saem = antes.filter(id => !depois.includes(id)), entram = depois.filter(id => !antes.includes(id));
-  entram.forEach((id, k) => lista.push({ tipo: 'time', texto: saem[k] ? `Pôr ${nomeH(id)} no time no lugar de ${nomeH(saem[k])}` : `Pôr ${nomeH(id)} no time` }));
-  saem.slice(entram.length).forEach(id => lista.push({ tipo: 'time', texto: `Tirar ${nomeH(id)} do time` }));
+  entram.forEach((id, k) => lista.push({ tipo: 'time', entra: H(id), sai: saem[k] ? H(saem[k]) : null,
+    texto: saem[k] ? `Pôr ${nomeH(id)} no time no lugar de ${nomeH(saem[k])}` : `Pôr ${nomeH(id)} no time` }));
+  saem.slice(entram.length).forEach(id => lista.push({ tipo: 'time', entra: null, sai: H(id), texto: `Tirar ${nomeH(id)} do time` }));
   for (const hid of depois) {
     const h = heroi.get(hid);
     const ab0 = atual.ab[hid] || h.ab, ab1 = nova.ab?.[hid] || ab0;
     if (ab0.slice().sort().join() !== ab1.slice().sort().join()) {
-      lista.push({ tipo: 'habilidade', heroi: nomeH(hid), texto: `${nomeH(hid)}: habilidades ${ab1.map(i => h.habilidades[i]).join(' + ')} (antes ${ab0.map(i => h.habilidades[i]).join(' + ')})` });
+      const novas = ab1.map(i => h.habilidades[i]), velhas = ab0.map(i => h.habilidades[i]);
+      lista.push({ tipo: 'habilidade', heroi: H(hid), nova: novas, antes: velhas, texto: `${nomeH(hid)}: habilidades ${novas.join(' + ')} (antes ${velhas.join(' + ')})` });
     }
     for (const espaco of dados.espacos) {
       // O que o herói tem hoje nesse espaço (no save), esteja ele no time ou não.
       const antesId = dados.itens.find(i => i.eq === hid && i.s === espaco)?.id || null;
       const novoId = (nova.eq[hid] || {})[espaco] ?? null;
       if ((antesId || null) === (novoId || null)) continue;
-      if (!novoId) { lista.push({ tipo: 'item', heroi: nomeH(hid), texto: `${nomeH(hid)}: tirar ${nomeI(antesId)} (${ESPACO[espaco] || espaco})` }); continue; }
+      const base = { tipo: 'item', heroi: H(hid), espaco, espacoNome: espacoNome(espaco), antigo: antesId ? I(antesId) : null };
+      if (!novoId) { lista.push({ ...base, novo: null, deOnde: null, texto: `${nomeH(hid)}: tirar ${nomeI(antesId)} (${espacoNome(espaco)})` }); continue; }
       const origem = item.get(novoId)?.eq;
-      const deOnde = origem && origem !== hid ? ` (está com ${nomeH(origem)})` : ' (do inventário)';
-      lista.push({ tipo: 'item', heroi: nomeH(hid), texto: `${nomeH(hid)}: equipar ${nomeI(novoId)} em ${ESPACO[espaco] || espaco}${deOnde}` });
+      const deOnde = origem && origem !== hid ? H(origem) : null;
+      lista.push({ ...base, novo: I(novoId), deOnde,
+        texto: `${nomeH(hid)}: equipar ${nomeI(novoId)} em ${espacoNome(espaco)}${deOnde ? ` (está com ${nomeH(origem)})` : ' (do inventário)'}` });
     }
   }
   return lista;

@@ -137,6 +137,8 @@
   }
 
   const poder = (h) => heroCalc(h).power;
+  // Nome que o jogo mostra (inm): o `nm` do save é o nome interno ("Espada Longa" aparece como "Espada Alada").
+  const nomeItem = (it) => { if (!it) return ''; try { return inm(it.nm) || it.nm || ''; } catch { return it.nm || ''; } };
   // Nível máximo da raridade do herói (do próprio jogo).
   const teto = (h) => (RAR[h.r] && Number.isFinite(RAR[h.r].cap) ? RAR[h.r].cap : Infinity);
 
@@ -284,13 +286,13 @@
         const ag = AGENTS[h.a];
         return {
           id: h.id, a: h.a, nome: ag.name, funcao: ag.role, funcaoNome: ROLES[ag.role]?.name || ag.role,
-          r: h.r, raridade: RAR[h.r]?.name ?? String(h.r), lv: h.lv, ab: h.ab.slice(),
+          r: h.r, raridade: RAR[h.r]?.name ?? String(h.r), cor: RAR[h.r]?.color || '', lv: h.lv, ab: h.ab.slice(),
           habilidades: ag.abil.map(x => x.n), poderBase: poder(copia), poder: poder(h),
         };
       });
-      const itens = S.items.filter(Boolean).map(it => ({ id: it.id, s: it.s, r: it.r, nm: it.nm, raridade: RAR[it.r]?.name ?? String(it.r), eq: it.eq || 0, pn: it.pn || 0, conj: tentar(() => setKeyOf(it)) || '' }));
+      const itens = S.items.filter(Boolean).map(it => ({ id: it.id, s: it.s, r: it.r, nm: it.nm, nome: nomeItem(it), raridade: RAR[it.r]?.name ?? String(it.r), cor: RAR[it.r]?.color || '', eq: it.eq || 0, pn: it.pn || 0, conj: ou(() => setKeyOf(it), '') || '', conjNome: ou(() => SETS[setKeyOf(it)]?.n, '') || '' }));
       return {
-        herois, itens, espacos: SLOTS.slice(), atributo: ATRIBUTO.slice(),
+        herois, itens, espacos: SLOTS.slice(), atributo: ATRIBUTO.slice(), nomesEspaco: Object.fromEntries(SLOTS.map(sl => [sl, ou(() => SLOT_NAME[sl], sl) || sl])),
         atual: { party: S.party.slice(), eq: eqDoTime(), ab: Object.fromEntries(partyHeroes().map(h => [h.id, h.ab.slice()])) },
         faseMax: S.prog.max, faseAtual: S.prog.cur,
       };
@@ -419,7 +421,7 @@
     usarSave();
     const time = partyHeroes();
     const nomeSlot = (sl) => SLOT_NAME[sl] || sl;
-    const descr = (it) => it ? { nome: it.nm, raridade: RAR[it.r]?.name, conjunto: SETS[setKeyOf(it)]?.n || '', linhas: ou(() => itemLines(it), []) } : null;
+    const descr = (it) => it ? { nome: nomeItem(it), raridade: RAR[it.r]?.name, conjunto: SETS[setKeyOf(it)]?.n || '', linhas: ou(() => itemLines(it), []) } : null;
     const nomeMod = (k) => ABIL_MODS[k]?.name || k;
     const nomeIdolo = (k) => { const d = IDOLS[k]?.d || k; return d.replace(/\s*\+?\{v\}\s*(de\s)?/, ' ').replace(/\s+/g, ' ').trim(); };
     // Itens já no time ficam presos ao herói que os usa; cada herói, na ordem, pega os seus (como o jogo faz).
@@ -633,11 +635,12 @@
       return time.map(h => {
         const ag = AGENTS[h.a];
         return {
-          id: h.id, nome: ag.name, funcao: ROLES[ag.role]?.name, raridade: RAR[h.r]?.name, hipo: !!h.hipo, lv: h.lv,
+          id: h.id, nome: ag.name, funcao: ROLES[ag.role]?.name, raridade: RAR[h.r]?.name, cor: RAR[h.r]?.color || '', hipo: !!h.hipo, lv: h.lv,
           qualidade: potTier(heroPot(h)).n, pot: heroPot(h), poder: heroCalc(h).power,
           habilidades: h.ab.map(i => ag.abil[i]?.n),
           conjuntos: ou(() => heroSets(h).filter(x => x.tier).map(x => `${SETS[x.k]?.n || x.k} (${x.tier} peças)`), []),
-          itens: SLOTS.map(sl => { const it = h.eq[sl] && itemMap.get(h.eq[sl]); return it ? { espaco: SLOT_NAME[sl], nome: it.nm, raridade: RAR[it.r]?.name, conjunto: SETS[setKeyOf(it)]?.n || '', linhas: ou(() => itemLines(it), []), hipo: !!it.hipo, id: it.id } : { espaco: SLOT_NAME[sl], vazio: true }; }),
+          faixas: ou(() => heroSets(h).filter(x => x.tier).map(x => ({ nome: SETS[x.k]?.n || x.k, n: x.tier })), []),
+          itens: SLOTS.map(sl => { const it = h.eq[sl] && itemMap.get(h.eq[sl]); return it ? { espaco: SLOT_NAME[sl], nome: nomeItem(it), raridade: RAR[it.r]?.name, cor: RAR[it.r]?.color || '', conjunto: SETS[setKeyOf(it)]?.n || '', linhas: ou(() => itemLines(it), []), hipo: !!it.hipo, id: it.id } : { espaco: SLOT_NAME[sl], vazio: true }; }),
         };
       });
     },

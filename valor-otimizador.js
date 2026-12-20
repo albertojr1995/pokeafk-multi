@@ -196,6 +196,7 @@ function opcoes(o = {}) {
     nivel: o.nivel === 'atual' ? 'atual' : 'potencial',
     foco: Array.isArray(o.foco) ? o.foco.filter(Number.isInteger).slice(0, 5) : [],
     tirar: !!o.tirar,
+    soItens: !!o.soItens,
   };
 }
 
