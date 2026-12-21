@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Ferramentas PokeAFK · IDLEhub</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: #30303d transparent; }
+  body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 10px; font-variant-numeric: tabular-nums; }
+  button, select, input { background: #1f1f29; color: #eceef3; border: 1px solid #30303d; border-radius: 7px; padding: 4px 9px; font: inherit; }
+  button { cursor: pointer; color: #9a9cab; }
+  button.on { color: #B5D65A; border-color: #B5D65A66; }
+  input[type=number] { width: 70px; }
+  .barra { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 9px; }
+  .fim { margin-left: auto; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; }
+  .fraco { color: #8b8d9c; } .verde { color: #4fd68a; } .ouro { color: #ffcb47; } .vermelho { color: #ff7b7b; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: 3px 6px; border-top: 1px solid #2c2c38; white-space: nowrap; }
+  th { color: #8b8d9c; font-size: 11px; font-weight: 400; }
+  th[data-ordem] { cursor: pointer; } th.on { color: #B5D65A; }
+  th:first-child, td:first-child { text-align: left; }
+  .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .inimigos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="barra">
+  <button data-aba="box" class="on">Box</button>
+  <button data-aba="comparar">Comparar</button>
+  <button data-aba="ginasios">Ginásios e Liga</button>
+  <span class="fraco fim" id="aviso"></span>
+  <button id="atualizar">Atualizar</button>
+</div>
+
+<section id="box">
+  <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"></div>
+  <div class="caixa" id="bLista"></div>
+</section>
+
+<section id="comparar" hidden>
+  <div class="lados" id="escolhas"></div>
+  <div class="barra"><span>Comparar os dois no nível</span><input type="number" id="cNivel" min="1" max="1000" placeholder="de cada um"><button id="copiar" class="fim">Copiar imagem</button></div>
+  <div class="caixa" id="resultado"></div>
+</section>
+
+<section id="ginasios" hidden>
+  <div class="barra"><select id="gConta"></select><select id="gRegiao"></select><select id="gLider"></select></div>
+  <div id="gResultado"></div>
+  <p class="fraco">Estimativa pela conta de dano do jogo: atributos e golpes de cada lado. Não inclui itens, poções, trocas no meio da luta nem os bônus de laboratório.</p>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TIPOS = { normal: 'Normal', fire: 'Fogo', water: 'Água', grass: 'Planta', electric: 'Elétrico', ice: 'Gelo', fighting: 'Lutador', poison: 'Venenoso', ground: 'Terra', flying: 'Voador', psychic: 'Psíquico', bug: 'Inseto', rock: 'Pedra', ghost: 'Fantasma', dragon: 'Dragão', dark: 'Sombrio', steel: 'Aço', fairy: 'Fada' };
+const tipos = (l) => (l || []).map(t => TIPOS[t] || t).join(' / ');
+const ATRIBUTOS = ['HP', 'Ataque', 'Defesa', 'At. Esp.', 'Def. Esp.', 'Velocidade'];
+const num = (v) => Math.round(v).toLocaleString('pt-BR');
+const nomeP = (p) => `${p.shiny ? '★ ' : ''}${esc(p.nome)}`;
+const opcoes = (lista, atual) => lista.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(atual) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+
+let contas = [], especies = [], regioes = null, ordem = 'poder';
+const lados = [{ fonte: 'box', uid: null }, { fonte: 'box', uid: null }].map(l => ({ ...l, dex: 1, lv: 100, iv: 31, shiny: false, p: null }));
+
+function falhou(r) { $('aviso').textContent = r.ok ? '' : 'Não deu: ' + r.erro; return !r.ok; }
+
+async function carregar() {
+  $('aviso').textContent = 'Lendo as contas…';
+  const r = await window.fer.box();
+  if (falhou(r)) return;
+  contas = r.dados;
+  if (!contas.length) $('aviso').textContent = 'Nenhuma conta chegou ao jogo ainda: entre nas contas e clique em Atualizar.';
+  if (!especies.length) { const e = await window.fer.especies(); if (e.ok) especies = e.dados; }
+  const lista = contas.map(c => [c.conta, `C${c.conta + 1} · ${c.nome}`]);
+  $('bConta').innerHTML = opcoes(lista, $('bConta').value);
+  $('gConta').innerHTML = opcoes(lista, $('gConta').value);
+  desenharBox();
+  desenharEscolhas();
+}
+
+// ---- Box ----
+function desenharBox() {
+  const c = contas.find(c => String(c.conta) === $('bConta').value);
+  if (!c) { $('bLista').innerHTML = '<span class="fraco">Sem dados.</span>'; return; }
+  const busca = $('bBusca').value.trim().toLowerCase();
+  const lista = c.pokes.filter(p => p.nome.toLowerCase().includes(busca)).sort((a, b) => b[ordem] - a[ordem]);
+  const th = (campo, t) => `<th data-ordem="${campo}" class="${ordem === campo ? 'on' : ''}">${t}</th>`;
+  $('bLista').innerHTML = `<table><tr><th>Pokémon (${lista.length})</th><th>Tipo</th>${th('lv', 'Nível')}${th('ivSoma', 'IVs')}${th('poder', 'Atributos somados')}<th></th></tr>${lista.map(p => `<tr>
+    <td>${nomeP(p)}${p.equipe ? ' <span class="verde">equipe</span>' : ''}</td><td class="fraco">${esc(tipos(p.tipos))}</td><td>${p.lv}</td><td>${p.ivSoma}/186</td><td>${num(p.poder)}</td>
+    <td><button data-comparar="0" data-uid="${esc(p.uid)}">A</button> <button data-comparar="1" data-uid="${esc(p.uid)}">B</button></td></tr>`).join('')}</table>`;
+}
+$('bConta').onchange = desenharBox;
+$('bBusca').oninput = desenharBox;
+$('bLista').onclick = (e) => {
+  const th = e.target.closest('[data-ordem]');
+  if (th) { ordem = th.dataset.ordem; return desenharBox(); }
+  const b = e.target.closest('[data-comparar]');
+  if (!b) return;
+  Object.assign(lados[b.dataset.comparar], { fonte: 'box', uid: b.dataset.uid });
+  b.classList.add('on');
+  desenharEscolhas();
+};
+
+// ---- Comparador ----
+const todos = () => contas.flatMap(c => c.pokes.map(p => ({ ...p, conta: c.conta })));
+function desenharEscolhas() {
+  const lista = todos().sort((a, b) => b.poder - a.poder);
+  lados.forEach(l => { if (!lista.some(p => p.uid === l.uid)) l.uid = null; });
+  if (lista.length) { lados[0].uid ??= lista[0].uid; lados[1].uid ??= (lista[1] || lista[0]).uid; }
+  $('escolhas').innerHTML = lados.map((l, i) => `<div class="caixa" data-lado="${i}">
+    <div class="barra"><b>${'AB'[i]}</b><button data-fonte="box" class="${l.fonte === 'box' ? 'on' : ''}">Dos meus</button><button data-fonte="montar" class="${l.fonte === 'montar' ? 'on' : ''}">Montar um (Mercado)</button></div>
+    ${l.fonte === 'box'
+      ? `<select data-campo="uid">${opcoes(lista.map(p => [p.uid, `${p.shiny ? '★ ' : ''}${p.nome} Nv. ${p.lv} · C${p.conta + 1}`]), l.uid)}</select>`
+      : `<div class="barra"><select data-campo="dex">${opcoes(especies, l.dex)}</select> Nv. <input type="number" data-campo="lv" min="1" max="1000" value="${l.lv}">
+         IV de cada <input type="number" data-campo="iv" min="0" max="31" value="${l.iv}"> <label><input type="checkbox" data-campo="shiny" ${l.shiny ? 'checked' : ''}> shiny</label></div>`}
+  </div>`).join('');
+  calcular();
+}
+$('escolhas').onclick = (e) => {
+  const b = e.target.closest('[data-fonte]');
+  if (!b) return;
+  lados[b.closest('[data-lado]').dataset.lado].fonte = b.dataset.fonte;
+  desenharEscolhas();
+};
+$('escolhas').onchange = (e) => {
+  const campo = e.target.dataset.campo, l = lados[e.target.closest('[data-lado]').dataset.lado];
+  l[campo] = campo === 'shiny' ? e.target.checked : campo === 'uid' ? e.target.value : Number(e.target.value);
+  calcular();
+};
+$('cNivel').onchange = calcular;
+
+let pedido = 0;
+async function calcular() {
+  const meu = ++pedido;
+  const nivel = Math.min(1000, Math.max(0, Number($('cNivel').value) || 0));
+  const ps = [];
+  for (const l of lados) {
+    let base = l.fonte === 'box' ? todos().find(p => p.uid === l.uid) : { dex: l.dex, lv: l.lv, ivs: Array(6).fill(Math.min(31, Math.max(0, l.iv))), shiny: l.shiny };
+    if (!base) return;
+    if (l.fonte === 'montar' || (nivel && nivel !== base.lv)) {
+      // Os atributos saem da conta do jogo; a natureza é a do original, quando é um dos seus.
+      const r = await window.fer.montar({ uid: 'x', dex: base.dex, lv: nivel || base.lv, ivs: base.ivs, shiny: base.shiny, nature: base.nature });
+      if (falhou(r) || !r.dados) return;
+      base = { ...r.dados };
+    }
+    ps.push(base);
+  }
+  if (meu !== pedido) return;
+  const [a, b] = ps;
+  const dif = (x, y) => {
+    const d = y - x, p = x ? Math.round(d / x * 100) : 0;
+    return `<span class="${d > 0 ? 'verde' : d < 0 ? 'vermelho' : 'fraco'}">${d > 0 ? '+' : ''}${num(d)} (${p > 0 ? '+' : ''}${p}%)</span>`;
+  };
+  const linha = (t, x, y) => `<tr><td>${t}</td><td>${num(x)}</td><td>${num(y)}</td><td>${dif(x, y)}</td></tr>`;
+  $('resultado').innerHTML = `<table><tr><th></th><th>A: ${nomeP(a)} Nv. ${a.lv}</th><th>B: ${nomeP(b)} Nv. ${b.lv}</th><th>B em relação a A</th></tr>
+    <tr><td>Tipo</td><td>${esc(tipos(a.tipos))}</td><td>${esc(tipos(b.tipos))}</td><td></td></tr>
+    ${ATRIBUTOS.map((t, i) => linha(t, a.stats[i], b.stats[i])).join('')}
+    ${linha('<b>Total</b>', a.poder, b.poder)}${linha('IVs', a.ivSoma, b.ivSoma)}</table>`;
+}
+$('copiar').onclick = async () => {
+  const r = $('resultado').getBoundingClientRect();
+  if (await window.fer.copiar({ x: r.x, y: r.y, width: r.width, height: r.height })) {
+    $('copiar').textContent = 'Copiada!';
+    setTimeout(() => { $('copiar').textContent = 'Copiar imagem'; }, 2000);
+  }
+};
+
+// ---- Ginásios ----
+async function abrirGinasios() {
+  if (!regioes) {
+    $('gResultado').innerHTML = '<div class="caixa fraco">Buscando os líderes no jogo…</div>';
+    const r = await window.fer.ginasios();
+    if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
+    regioes = r.dados;
+    $('gRegiao').innerHTML = opcoes(regioes.map(x => [x.id, x.nome]), 'hoenn');
+    listarLideres();
+  } else lutar();
+}
+function listarLideres() {
+  const reg = regioes.find(x => x.id === $('gRegiao').value);
+  $('gLider').innerHTML = opcoes(reg.lideres.map(l => [l.id, `${l.tipo === 'Liga' ? 'Liga' : 'Ginásio ' + (l.insignia ?? '')} · ${l.nome}`]));
+  lutar();
+}
+const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
+async function lutar() {
+  if (!regioes || $('gConta').value === '') { $('gResultado').innerHTML = '<div class="caixa fraco">Nenhuma conta com dados ainda.</div>'; return; }
+  const id = $('gLider').value;
+  $('gResultado').innerHTML = '<div class="caixa fraco">Calculando…</div>';
+  const r = await window.fer.lutar(id, Number($('gConta').value));
+  if (id !== $('gLider').value) return;
+  if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
+  const { time, inimigos } = r.dados;
+  $('gResultado').innerHTML = `<div class="caixa"><b>Time sugerido</b> ${time.length ? time.map((p, i) => `<span> ${i + 1}. ${nomeP(p)} ${p.lv}</span>`).join(' · ') : '<span class="vermelho">ninguém da sua Box causa dano suficiente</span>'}</div>
+    <div class="inimigos">${inimigos.map(e => `<div class="caixa"><b>${nomeP(e)}</b> <span class="fraco">Nv. ${e.lv} · ${esc(tipos(e.tipos))}</span>
+      ${e.contra.map(p => `<div>${nomeP(p)} ${p.lv} <span class="${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}</div>`).join('')}</div>`;
+}
+$('gConta').onchange = lutar;
+$('gRegiao').onchange = listarLideres;
+$('gLider').onchange = lutar;
+
+document.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-aba]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== b.dataset.aba; });
+  if (b.dataset.aba === 'ginasios') abrirGinasios();
+});
+$('atualizar').onclick = () => carregar().then(() => { if (!$('ginasios').hidden) abrirGinasios(); });
+carregar();
+</script>
+</body>
+</html>

@@ -56,9 +56,18 @@ contextBridge.exposeInMainWorld('monitorLateral', {
 contextBridge.exposeInMainWorld('huntsLateral', {
   abrir: () => ipcRenderer.send('hunts:abrir'),
   aoMudar: (cb) => ipcRenderer.on('hunts:estado', (_e, d) => cb(d)),
+  pokemon: (i, uid) => ipcRenderer.send('hunts:pokemon', i, uid),
   modo: (modo) => ipcRenderer.send('hunts:modo', modo),
   fechar: () => ipcRenderer.send('hunts:fechar'),
   atualizar: () => ipcRenderer.send('hunts:atualizar'),
+});
+
+contextBridge.exposeInMainWorld('ferramentas', { abrir: () => ipcRenderer.send('ferramentas:abrir') });
+
+contextBridge.exposeInMainWorld('conforto', {
+  esconder: () => ipcRenderer.send('janela:esconder'),
+  lives: () => ipcRenderer.send('lives:abrir'),
+  aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });
 
 // Otimizador do VALOR IDLE: lê o save de cada conta (só leitura).

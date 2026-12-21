@@ -12,7 +12,6 @@
   let jogo = 'pokeafk';
   let simples = false;
   let foco = null;                // conta em tela cheia (null = grade 2×2)
-  const abas = document.getElementById('tabsValor');
   const resumo = document.getElementById('resumoValor');
   const MAX_LOGIN = 3, ESPERA_LOGIN = 45000;   // para de tentar após 3 erros (evita bloquear a conta)
 
@@ -151,25 +150,8 @@
       b.title = q === p ? 'Voltar para a grade' : 'Focar nesta conta';
       aplicarEnergia(q);
     });
-    desenharAbas();
+    marcarAtalhos();
   }
-
-  // Abas no topo para trocar de conta sem sair da tela cheia.
-  function desenharAbas() {
-    abas.style.display = foco ? '' : 'none';
-    if (!foco) return;
-    const html = naOrdem(contas).map(p => {
-      const nome = p.el.querySelector('input.name').value || 'Conta ' + (p.i + 1);
-      const cor = p.online ? 'ok' : p.el.classList.contains('warn') ? 'warn' : '';
-      return `<button data-conta="${p.i}" class="${p === foco ? 'on' : ''}"><span class="dot ${cor}"></span><span class="tn">${texto(nome)}</span></button>`;
-    }).join('') + `<button data-grade title="Voltar para a grade 2×2">${IC.min}Grade 2×2</button>`;
-    if (abas.innerHTML !== html) abas.innerHTML = html;
-  }
-  abas.addEventListener('click', e => {
-    if (e.target.closest('[data-grade]')) return telaCheia(null);
-    const b = e.target.closest('[data-conta]');
-    if (b) telaCheia(contas[Number(b.dataset.conta)]);
-  });
 
   function aplicarEnergia(p) {
     if (!p.wv || !p.pronta) return;
@@ -205,7 +187,7 @@
       </div>`;
     const name = el.querySelector('input.name');
     name.value = store.get(k('nome' + i), 'Conta ' + (i + 1));
-    name.onchange = () => { store.set(k('nome' + i), name.value); desenharAbas(); };
+    name.onchange = () => { store.set(k('nome' + i), name.value); marcarAtalhos(); };
     name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
 
     const p = {
@@ -348,18 +330,25 @@
     ajustarZoom();
   }
 
-  document.querySelectorAll('[data-jogo]').forEach(b => b.onclick = () => setJogo(b.dataset.jogo));
-  
+  // O nome do jogo na barra lateral mostra as 4 contas juntas.
+  document.querySelectorAll('[data-jogo]').forEach(b => b.onclick = () => {
+    setJogo(b.dataset.jogo);
+    if (jogo === ID_VALOR) telaCheia(null);
+    else if (layout === 'solo') setLayout(store.get(key('lastLayout'), '2x2'));
+  });
+
   window.valorIdle = {
     ativo: () => jogo === ID_VALOR,
     ligarJogo,
+    setJogo,
+    telaCheia: (i) => telaCheia(i === null ? null : contas[i]),
+    foco: () => foco,
     emSimples: () => simples,
     alternarSimples() {
       simples = !simples;
       document.body.classList.toggle('valor-simples', simples);
       contas.forEach(aplicarEnergia);
       desenharResumo();
-      
     },
     contas: () => contas,
     cabecalho() {
@@ -370,7 +359,7 @@
       muteAllBtn.innerHTML = algumSom ? IC.vol : IC.mute;
       muteAllBtn.title = algumSom ? 'Mutar todas' : 'Ativar som de todas';
       muteAllBtn.classList.toggle('active', !algumSom);
-      desenharAbas();
+      marcarAtalhos();
     },
     recarregar: () => contas.forEach(p => p.wv?.reload()),
     mutar() {

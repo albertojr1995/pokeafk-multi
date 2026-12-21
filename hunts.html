@@ -28,7 +28,18 @@
   .selo { border-radius: 5px; padding: 0 6px; font-size: 10px; background: #2a2a36; color: #b9bbc9; text-transform: uppercase; letter-spacing: .04em; }
   .selo.azul { background: #a9b4ff22; color: #a9b4ff; } .selo.ouro { background: #ffcb4722; color: #ffcb47; } .selo.verde { background: #4fd68a22; color: #4fd68a; }
   .nota { font-size: 11px; padding: 0 2px; }
-  body:not(.lateral) .abas { display: none; }
+  .equipe { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+  .largo { display: none; }
+  body:not(.lateral) .largo { display: block; }
+  @media (max-width: 639px) { body:not(.lateral) .largo { display: none; } }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: right; padding: 3px 6px; border-top: 1px solid #2c2c38; white-space: nowrap; }
+  th { color: #8b8d9c; font-size: 11px; font-weight: 400; }
+  th[data-ordem] { cursor: pointer; }
+  th.on { color: #B5D65A; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  tr.aqui td { background: #4fd68a14; }
+  .vermelho { color: #ff7b7b; }
 </style>
 </head>
 <body>
@@ -50,12 +61,14 @@ if (NO_APP) {
   const pedir = (pedido) => window.parent.postMessage(pedido, '*');
   window.hunts = {
     aoMudar: (cb) => addEventListener('message', (e) => { if (e.source === window.parent) cb(e.data); }),
+    pokemon: (i, uid) => pedir({ fazer: 'pokemon', i, uid }),
     modo: (modo) => pedir({ fazer: 'modo', modo }),
     fechar: () => pedir({ fazer: 'fechar' }),
     atualizar: () => pedir({ fazer: 'atualizar' }),
   };
 }
-$('modo').textContent = NO_APP ? 'Destacar' : 'Prender na lateral';
+$('modo').textContent = NO_APP ? 'Tabela completa' : 'Prender na lateral';
+$('modo').title = NO_APP ? 'Abre numa janela larga, com todas as colunas' : '';
 $('modo').onclick = () => window.hunts.modo(NO_APP ? 'janela' : 'lateral');
 $('fechar').onclick = () => window.hunts.fechar();
 $('atualizar').onclick = () => window.hunts.atualizar();
@@ -97,15 +110,48 @@ function opcoes(c) {
   return [...grupos.values()].map(g => opcao(g.rotulos, g.h, c.atual)).join('');
 }
 
+const inteiro = (v) => Math.round(v).toLocaleString('pt-BR');
+const porcento = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`;
+
+function equipe(c, i) {
+  return `<div class="equipe">${c.equipe.map(p => `<button data-conta="${i}" data-uid="${esc(p.uid)}" class="${p.visto ? 'on' : ''}" title="${p.principal ? 'Principal' : 'Calcular para este Pokémon'}">${p.principal ? '● ' : ''}${esc(p.nome)} ${p.lv}</button>`).join('')}</div>`;
+}
+
+function comparacao(x) {
+  if (!x) return '';
+  const erro = (e) => (e === null ? '' : ` (${porcento(e)})`);
+  return `<div class="linha nota fraco">Real em ${esc(x.nome)} (${inteiro(x.minutos)} min): ${inteiro(x.real.abatesHora)} abates/h e ${n(x.real.xpHora)} XP/h</div>
+    <div class="linha nota fraco">Previsto sem ajuste: ${inteiro(x.previsto.abatesHora)} abates/h${erro(x.erroAbates)} e ${n(x.previsto.xpHora)} XP/h${erro(x.erroXp)}</div>`;
+}
+
+let ordem = localStorage.getItem('hunts.ordem') || 'xpHora';
+function tabela(c) {
+  if (!c.tabela?.length) return '';
+  const th = (campo, texto) => `<th data-ordem="${campo}" class="${ordem === campo ? 'on' : ''}">${texto}</th>`;
+  const linhas = [...c.tabela].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
+    <td>${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}</td>
+    <td class="fraco">${h.niveis ? h.niveis.join('–') : '—'}</td>
+    <td class="azul">${n(h.xpHora)}</td>
+    <td>${inteiro(h.abatesHora)}</td>
+    <td class="fraco">${h.ttk.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+    <td class="${h.lootHora < 0 ? 'vermelho' : 'ouro'}">${reais(h.lootHora)}</td>
+    <td class="${h.arriscada ? 'vermelho' : 'fraco'}">${inteiro(h.dano * 100)}%</td></tr>`).join('');
+  return `<div class="largo"><table><tr><th>Caçada</th><th>Níveis</th>${th('xpHora', 'XP/h')}${th('abatesHora', 'Abates/h')}<th>s/abate</th>${th('lootHora', '₽/h')}<th title="Vida perdida por abate">Dano</th></tr>${linhas}</table></div>`;
+}
+
 function cartao(c, i) {
   const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>${c.pokemon ? `<span class="fraco fim">${esc(c.pokemon)} Nv. ${c.lv}</span>` : ''}`;
+  const time = c.equipe ? equipe(c, i) : '';
   const corpo = c.situacao === 'pronto'
-    ? `${c.atual ? `<div class="linha fraco">Agora: ${esc(c.atual.nome)} · ${n(c.atual.xpHora)} XP/h · ${reais(c.atual.lootHora)}/h</div>` : ''}
+    ? `${c.bonusXp ? `<div class="linha fraco nota">Bônus de XP do jogo: ×${c.bonusXp.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</div>` : ''}
+       ${c.atual ? `<div class="linha fraco">Agora: ${esc(c.atual.nome)} · ${n(c.atual.xpHora)} XP/h · ${reais(c.atual.lootHora)}/h</div>` : ''}
        ${c.semXp ? '<div class="linha ouro nota">Este Pokémon não está ganhando XP (nível máximo): a XP abaixo só vale para outro Pokémon ou depois de subir o limite.</div>' : ''}
+       ${comparacao(c.comparacao)}
        ${opcoes(c)}
-       <div class="linha fraco nota">${c.medido ? 'Ajustado pelo ritmo real desta conta.' : 'Sem ajuste: falta ritmo medido (10 min numa caçada da lista).'}</div>`
+       <div class="linha fraco nota">${c.medido ? 'Ajustado pelo ritmo real desta conta.' : c.lider ? 'Sem ajuste: falta ritmo medido (10 min numa caçada da lista).' : 'Sem ajuste: o ritmo medido é o do Pokémon principal.'}</div>
+       ${tabela(c)}`
     : `<div class="linha fraco">${c.situacao === 'erro' ? 'Não deu para calcular: ' + esc(c.erro) : SITUACOES[c.situacao]}</div>`;
-  return `<div class="caixa conta c${i}"><div class="linha">${titulo}</div>${corpo}</div>`;
+  return `<div class="caixa conta c${i}"><div class="linha">${titulo}</div>${time}${corpo}</div>`;
 }
 
 let ultimo = null;
@@ -114,13 +160,22 @@ function desenhar() {
   if (!ultimo) return;
   const { contas } = ultimo;
   $('abas').innerHTML = contas.map((c, i) => `<button data-i="${i}" class="${i === aba ? 'on' : ''}">C${i + 1}</button>`).join('');
-  $('contas').innerHTML = contas.map((c, i) => (!NO_APP || i === aba ? cartao(c, i) : '')).join('');
+  $('contas').innerHTML = contas.map((c, i) => (i === aba ? cartao(c, i) : '')).join('');
 }
 $('abas').onclick = (e) => {
   const i = e.target.dataset.i;
   if (i === undefined) return;
   aba = Number(i);
   localStorage.setItem('hunts.aba', i);
+  desenhar();
+};
+$('contas').onclick = (e) => {
+  const poke = e.target.closest('[data-uid]');
+  if (poke) return window.hunts.pokemon(Number(poke.dataset.conta), poke.dataset.uid);
+  const coluna = e.target.closest('[data-ordem]');
+  if (!coluna) return;
+  ordem = coluna.dataset.ordem;
+  localStorage.setItem('hunts.ordem', ordem);
   desenhar();
 };
 window.hunts.aoMudar((d) => { ultimo = d; desenhar(); });

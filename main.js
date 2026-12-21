@@ -23,6 +23,10 @@ if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });
 const monitor = require('./monitor')();
 // Painel "Melhores hunts": usa o que o Monitor escuta.
 require('./hunts')(monitor);
+// Box, comparador e ginásios, numa janela própria.
+require('./ferramentas')(monitor);
+// Atalhos, bandeja e lives.
+require('./conforto')();
 // Otimizador de time e builds do VALOR IDLE: só lê o save e recomenda.
 require('./valor-otimizador')();
 
@@ -231,6 +235,8 @@ ipcMain.handle('mem:info', async (_e, ids) => {
       return porPid.get(wc.getOSProcessId()) ?? null;
     } catch { return null; }
   });
+  // Processador usado pelo app desde a última medição (% do computador inteiro).
+  const cpu = metrics.reduce((t, m) => t + (m.cpu?.percentCPUUsage || 0), 0);
   const app_total = [...porPid.values()].reduce((a, b) => a + b, 0);
   // Memória livre e swap: no Mac pelo próprio macOS; no Windows pelo sistema (sem swap).
   const livrePct = isMac
@@ -239,6 +245,7 @@ ipcMain.handle('mem:info', async (_e, ids) => {
   const usado = isMac ? /used\s*=\s*([\d.]+)M/.exec(await sysctl('vm.swapusage')) : null;
   return {
     contas,                                                 // bytes por conta (ou null)
+    cpu: Math.round(cpu),
     app: app_total,                                         // bytes do app inteiro
     total: os.totalmem(),
     livrePct,                                               // % de memória livre no Mac

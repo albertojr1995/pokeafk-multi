@@ -20,8 +20,20 @@ function exportarFuncoes(fonte) {
   const escapar = (n) => n.replace(/\$/g, '\\$');
   const bonus = varBonus && new RegExp(`(?<![\\w$])${escapar(varBonus)}=([\\w$]+)\\(`).exec(corpo)?.[1];
   const carregar = new RegExp(`function ([\\w$]+)\\([\\w$]+\\)\\{return [^{}]{0,250}?(?<![\\w$])${escapar(montar)}\\(`).exec(fonte)?.[1];
-  return acessivel && calcular && bonus && carregar
-    ? `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}};` : null;
+  if (!(acessivel && calcular && bonus && carregar)) return null;
+  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}};` + exportarLuta(fonte, calcular);
+}
+
+// Para a Box, o comparador e os ginásios: as contas de atributos e de dano que o cálculo das caçadas usa.
+// Se o formato mudar, só essas telas ficam sem dados; o Hunts continua.
+function exportarLuta(fonte, calcular) {
+  const inicio = fonte.indexOf(`function ${calcular}(`);
+  if (inicio < 0) return '';
+  const corpo = fonte.slice(inicio, inicio + 1500);
+  const atributos = /stats:([\w$]+)\([\w$]+,[\w$]+\.lv,[\w$]+\.ivs,/.exec(corpo)?.[1];
+  const especie = /const ([\w$]+)=([\w$]+)\([\w$]+\.dex\);if\(!\1\)continue/.exec(corpo)?.[2];
+  const dano = /=([\w$]+)\([\w$]+,[\w$]+,[\w$]+\.moves,\{blows:!0\}\)/.exec(corpo)?.[1];
+  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}};` : '';
 }
 
 // Roda na página: calcula cada caçada liberada para o Pokémon, uma por vez.
@@ -37,10 +49,10 @@ const PAGINA = `
       try {
         if (!acessivel(h, me, window.__mapa)) continue;
         const r = calcular(poke, h, me.trainer.lv, extra);
-        lista.push({ id: h.id, nome: h.name, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        lista.push({ id: h.id, nome: h.name, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
     }
-    return lista;
+    return { lista, bonusXp: extra?.xp };
   };
 `;
 
@@ -98,11 +110,21 @@ async function abrir() {
   await win.webContents.executeJavaScript(PAGINA + '; true');
 }
 
-// Devolve a estimativa de cada caçada liberada para o Pokémon `uid` da conta `me`.
+// Devolve a estimativa de cada caçada liberada para o Pokémon `uid` da conta `me` e o bônus de XP dele.
 async function estimar(me, uid) {
   if (!pronta) pronta = abrir().catch((e) => { fechar(); throw e; });
   await pronta;
   return janela.webContents.executeJavaScript(`window.__estimar(${JSON.stringify(me)}, ${JSON.stringify(uid)}, ${Date.now()})`);
+}
+
+// Roda um trecho na janela do jogo (abre se preciso). Fecha sozinha depois de um tempo sem uso.
+let ociosa = null;
+async function rodar(codigo) {
+  clearTimeout(ociosa);
+  if (!pronta) pronta = abrir().catch((e) => { fechar(); throw e; });
+  await pronta;
+  try { return await janela.webContents.executeJavaScript(codigo); }
+  finally { clearTimeout(ociosa); ociosa = setTimeout(fechar, 2 * 60000); }
 }
 
 function fechar() {
@@ -124,6 +146,33 @@ function escolher(lista) {
   return { xp, dinheiro, ambos: maior(h => parte(h.xpHora, xp.xpHora) + parte(h.lootHora, dinheiro.lootHora)) };
 }
 
+// Linhas da tabela completa: as que este Pokémon aguenta, juntando as primeiras de cada ordenação.
+const DANO_TABELA = 0.5;
+const POR_ORDEM = 15;
+const NIVEIS_ACIMA = 8;   // o próprio jogo não indica caçada mais que isto acima do Pokémon
+
+function tabela(lista, lv) {
+  const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && h.dano <= DANO_TABELA);
+  const linhas = new Set();
+  for (const campo of ['xpHora', 'lootHora', 'abatesHora']) {
+    for (const h of [...boas].sort((a, b) => b[campo] - a[campo]).slice(0, POR_ORDEM)) linhas.add(h);
+  }
+  return [...linhas].map(h => ({ ...h, arriscada: h.dano > MAX_DANO, acima: h.recLv > lv + NIVEIS_ACIMA }));
+}
+
+// Compara o ritmo da caçada atual, segundo o Analisador, com a estimativa sem ajuste.
+function comparar(lista, sessao) {
+  const h = sessao && lista.find(x => x.id === sessao.where);
+  if (!h || !(sessao.ms >= 10 * 60000) || !(sessao.kills >= 50) || !(h.abatesHora > 0)) return null;
+  const horas = sessao.ms / 3600000;
+  const real = { abatesHora: sessao.kills / horas, xpHora: (sessao.monExp || 0) / horas };
+  const erro = (previsto, v) => (v > 0 ? previsto / v - 1 : null);
+  return {
+    nome: h.nome, minutos: sessao.ms / 60000, real, previsto: { abatesHora: h.abatesHora, xpHora: h.xpHora },
+    erroAbates: erro(h.abatesHora, real.abatesHora), erroXp: erro(h.xpHora, real.xpHora),
+  };
+}
+
 // Aproxima os números do ritmo real: compara a caçada atual, segundo o Analisador, com a estimativa dela.
 // Vale igual para todas as caçadas da conta, então não muda qual é a melhor.
 function ajuste(lista, sessao) {
@@ -139,4 +188,4 @@ function ajuste(lista, sessao) {
 
 const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: h.lootHora * f.abates, abatesHora: h.abatesHora * f.abates };
 
-module.exports = { estimar, ajuste, ajustar, escolher, fechar, exportarFuncoes };
+module.exports = { rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes };

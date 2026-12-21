@@ -8,9 +8,11 @@ const { usarDados, sessaoDoLider } = require('./calculos');
 
 const REFAZER_MS = 30 * 60 * 1000;   // mesmo sem mudança na conta, recalcula (o jogo pode ter mudado)
 const TENTAR_MS = 5 * 60 * 1000;     // depois de um erro
+const LARGURA_TABELA = 860;            // a janela destacada abre larga para a tabela completa
 const OCIOSA_MS = 60 * 1000;         // a janela de cálculo fecha sozinha para não gastar memória
 
 const guardado = [null, null, null, null];   // { chave, em, lista, erro } de cada conta
+const escolhido = [null, null, null, null];   // Pokémon escolhido no painel; null = o principal
 let monitor = null;
 let janela = null;        // painel destacado
 let principal = null;     // janela do app
@@ -30,7 +32,9 @@ function gravar(mudanca) {
   try { fs.writeFileSync(arquivo(), JSON.stringify(cfg)); } catch {}
 }
 
-const pokemonAtivo = (conta) => conta.me.party?.[0];
+// O principal (primeiro da equipe) ou o que o usuário escolheu no painel, enquanto estiver na equipe.
+const pokemonVisto = (conta, i) => conta.me.party?.find(p => p.uid === escolhido[i]) || conta.me.party?.[0];
+const nomeDe = (p) => p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`;
 
 // Muda quando muda algo que altera as caçadas liberadas ou os números.
 function chaveDe(me, p) {
@@ -43,7 +47,7 @@ async function calcular() {
   for (let i = 0; i < 4; i++) {
     const conta = monitor.conta(i);
     if (!conta?.me?.trainer) continue;
-    const p = pokemonAtivo(conta);
+    const p = pokemonVisto(conta, i);
     if (!p) continue;
     const chave = chaveDe(conta.me, p);
     const g = guardado[i];
@@ -51,7 +55,7 @@ async function calcular() {
     calculando = true;
     clearTimeout(ociosa);
     try {
-      guardado[i] = { chave, uid: p.uid, em: Date.now(), lista: await calculo.estimar(conta.me, p.uid) };
+      guardado[i] = { chave, uid: p.uid, em: Date.now(), ...await calculo.estimar(conta.me, p.uid) };
     } catch (e) {
       guardado[i] = { chave, uid: p.uid, em: Date.now(), erro: e.message };
     }
@@ -65,16 +69,22 @@ function conta(i) {
   const c = monitor.conta(i);
   if (!c) return { situacao: 'desligada' };
   const me = c.me;
-  const p = me?.trainer && pokemonAtivo(c);
+  const p = me?.trainer && pokemonVisto(c, i);
   if (!p) return { situacao: 'esperando' };
   const g = guardado[i];
-  const base = { nome: me.name, pokemon: p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`, lv: p.lv };
+  const principalUid = me.party[0].uid;
+  const base = {
+    nome: me.name, pokemon: nomeDe(p), lv: p.lv,
+    equipe: me.party.map(x => ({ uid: x.uid, nome: nomeDe(x), lv: x.lv, visto: x.uid === p.uid, principal: x.uid === principalUid })),
+  };
   if (!g || g.uid !== p.uid) return { ...base, situacao: 'calculando' };
   if (g.erro) return { ...base, situacao: 'erro', erro: g.erro };
-  const sessao = sessaoDoLider(c);   // o ritmo do Pokémon anterior não serve para o atual
+  // O ritmo medido é o do principal: não serve para ajustar nem comparar outro Pokémon.
+  const lider = p.uid === principalUid;
+  const sessao = lider ? sessaoDoLider(c) : null;
   const f = calculo.ajuste(g.lista, sessao);
   const melhores = calculo.escolher(g.lista);
-  const atual = c.sessao && g.lista.find(h => h.id === c.sessao.where);
+  const atual = lider && c.sessao && g.lista.find(h => h.id === c.sessao.where);
   // Abateu bastante e não ganhou XP: está no nível máximo dele.
   const semXp = sessao?.kills >= 50 && !sessao.monExp;
   const agora = atual ? calculo.ajustar(atual, f) : null;
@@ -82,6 +92,10 @@ function conta(i) {
     ...base,
     situacao: melhores ? 'pronto' : 'nenhuma',
     medido: f.medido,
+    lider,
+    bonusXp: g.bonusXp,
+    comparacao: calculo.comparar(g.lista, sessao),
+    tabela: calculo.tabela(g.lista, p.lv).map(h => calculo.ajustar(h, f)),
     semXp,
     atual: agora && semXp ? { ...agora, xpHora: 0 } : agora,
     xp: calculo.ajustar(melhores?.xp, f),
@@ -91,7 +105,7 @@ function conta(i) {
 }
 
 function enviar() {
-  const estado = { cfg: ler(), contas: [0, 1, 2, 3].map(conta) };
+  const estado = { cfg: ler(), contas: [0, 1, 2, 3].map(i => conta(i)) };
   for (const win of [janela, principal]) {
     if (win && !win.isDestroyed()) win.webContents.send('hunts:estado', estado);
   }
@@ -100,8 +114,9 @@ function enviar() {
 function abrirJanela() {
   if (janela) { janela.show(); janela.focus(); return; }
   janela = new BrowserWindow({
-    width: 400, height: 720, minWidth: 320, minHeight: 240,
+    height: 720, minWidth: 320, minHeight: 240,
     ...(cfg.pos || {}),
+    width: Math.max(cfg.pos?.width || 0, LARGURA_TABELA),
     title: 'Melhores hunts PokeAFK · IDLEhub',
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#14141b',
@@ -141,6 +156,13 @@ module.exports = function hunts(m) {
   ipcMain.on('hunts:abrir', () => (ler().aberto && cfg.modo === 'lateral' ? fechar() : abrir()));
   ipcMain.on('hunts:fechar', fechar);
   ipcMain.on('hunts:atualizar', () => { guardado.fill(null); enviar(); calcular(); });
+  ipcMain.on('hunts:pokemon', (_e, i, uid) => {
+    if (![0, 1, 2, 3].includes(i) || typeof uid !== 'string') return;
+    const lider = monitor.conta(i)?.me?.party?.[0]?.uid;
+    escolhido[i] = uid === lider ? null : uid;   // o principal segue as trocas feitas no jogo
+    enviar();
+    calcular();
+  });
   ipcMain.on('hunts:modo', (_e, modo) => {
     if (modo !== 'janela' && modo !== 'lateral') return;
     gravar({ modo, aberto: true });
