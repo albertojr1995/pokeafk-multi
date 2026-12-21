@@ -14,7 +14,7 @@ module.exports = `
     const m = montar(p);
     if (!m) return null;
     return {
-      uid: p.uid, dex: p.dex, lv: p.lv, shiny: !!p.shiny, ivs: p.ivs, nature: p.nature, ivSoma: (p.ivs || []).reduce((a, b) => a + b, 0),
+      uid: p.uid, dex: p.dex, lv: p.lv, shiny: !!p.shiny, ivs: p.ivs, nature: p.nature, starSign: p.starSign || 0, base: CHAVES.map(k => m.esp.base?.[k] ?? 0), ivSoma: (p.ivs || []).reduce((a, b) => a + b, 0),
       tipos: m.lutador.types, stats: CHAVES.map(k => m.stats[k] ?? 0), poder: CHAVES.reduce((a, k) => a + (m.stats[k] || 0), 0),
     };
   };
@@ -48,7 +48,7 @@ module.exports = `
     return (dados = { times, regioes });
   }
 
-  const lider = (g, tipo) => ({ id: g.trainer, nome: g.name, tipo, cidade: g.city || '', insignia: g.badge || null });
+  const lider = (g, tipo) => ({ retrato: g.portrait || '', ace: g.ace?.dex, tipoPokemon: g.type || '', id: g.trainer, nome: g.name, tipo, cidade: g.city || '', insignia: g.badge || null });
 
   window.__fer = {
     box: (pokes) => pokes.map(resumo).filter(Boolean),
@@ -56,7 +56,8 @@ module.exports = `
       const { times, regioes } = await carregar();
       return regioes.map(r => ({
         id: r.id, nome: r.name,
-        lideres: [...(r.gyms || []).map(g => lider(g, 'Ginásio')), ...(r.league || []).map(g => lider(g, 'Liga'))].filter(l => times[l.id]?.party),
+        lideres: [...(r.gyms || []).map(g => lider(g, 'Ginásio')), ...(r.league || []).map(g => lider(g, 'Liga'))].filter(l => times[l.id]?.party)
+          .map(l => ({ ...l, time: times[l.id].party.map(e => ({ dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: x().especie(e.dex)?.types || [] })) })),
       })).filter(r => r.lideres.length);
     },
     // Cada Pokémon seu contra cada um do líder, com a conta de dano do jogo.

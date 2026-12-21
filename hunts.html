@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://pokeafk.io; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Melhores hunts PokeAFK · IDLEhub</title>
 <style>
   * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
@@ -23,6 +23,11 @@
   .abas button { flex: 1; }
   .linha { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
   .fim { margin-left: auto; }
+  .spr { width: 52px; height: 52px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  .mini { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin: -5px 4px -5px -4px; }
+  .opcao { display: flex; gap: 8px; align-items: center; background: linear-gradient(90deg, #24243300, #242433); border: 1px solid #2c2c38; border-radius: 9px; padding: 5px 8px; }
+  .opcao > div { flex: 1; min-width: 0; }
+  .equipe button { display: flex; align-items: center; gap: 2px; padding: 1px 9px 1px 3px; }
   .opcao { border-top: 1px solid #2c2c38; margin-top: 6px; padding-top: 6px; }
   .opcao .nome { font-weight: 600; }
   .selo { border-radius: 5px; padding: 0 6px; font-size: 10px; background: #2a2a36; color: #b9bbc9; text-transform: uppercase; letter-spacing: .04em; }
@@ -80,6 +85,8 @@ const n = (v) => {
   }
   return s + Math.round(a);
 };
+let ARTE = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
+const sprite = (dex, shiny, classe = 'spr') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
 const reais = (v) => `${v < 0 ? '−' : ''}₽${n(Math.abs(v))}`;
 
 const SITUACOES = {
@@ -91,12 +98,12 @@ const SITUACOES = {
 
 function opcao(rotulos, h, atual) {
   if (!h) return '';
-  return `<div class="opcao">
+  return `<div class="opcao">${sprite(h.dex, false)}<div>
     <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>
       ${atual?.id === h.id ? '<span class="selo verde fim">você está aqui</span>' : ''}</div>
     <div class="linha"><span class="azul">${n(h.xpHora)} XP/h</span><span class="${h.lootHora < 0 ? 'fraco' : 'ouro'}">${reais(h.lootHora)}/h</span>
       <span class="fraco fim" title="Tempo médio por abate">${h.ttk.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s por abate</span></div>
-  </div>`;
+  </div></div>`;
 }
 
 // Junta os rótulos quando a mesma caçada vence em mais de uma categoria.
@@ -114,7 +121,7 @@ const inteiro = (v) => Math.round(v).toLocaleString('pt-BR');
 const porcento = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`;
 
 function equipe(c, i) {
-  return `<div class="equipe">${c.equipe.map(p => `<button data-conta="${i}" data-uid="${esc(p.uid)}" class="${p.visto ? 'on' : ''}" title="${p.principal ? 'Principal' : 'Calcular para este Pokémon'}">${p.principal ? '● ' : ''}${esc(p.nome)} ${p.lv}</button>`).join('')}</div>`;
+  return `<div class="equipe">${c.equipe.map(p => `<button data-conta="${i}" data-uid="${esc(p.uid)}" class="${p.visto ? 'on' : ''}" title="${p.principal ? 'Principal' : 'Calcular para este Pokémon'}">${sprite(p.dex, p.shiny, 'mini')}${p.principal ? '● ' : ''}${esc(p.nome)} ${p.lv}</button>`).join('')}</div>`;
 }
 
 function comparacao(x) {
@@ -129,7 +136,7 @@ function tabela(c) {
   if (!c.tabela?.length) return '';
   const th = (campo, texto) => `<th data-ordem="${campo}" class="${ordem === campo ? 'on' : ''}">${texto}</th>`;
   const linhas = [...c.tabela].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
-    <td>${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}</td>
+    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}</td>
     <td class="fraco">${h.niveis ? h.niveis.join('–') : '—'}</td>
     <td class="azul">${n(h.xpHora)}</td>
     <td>${inteiro(h.abatesHora)}</td>
@@ -159,6 +166,7 @@ let aba = Number(localStorage.getItem('hunts.aba')) || 0;
 function desenhar() {
   if (!ultimo) return;
   const { contas } = ultimo;
+  ARTE = ultimo.arte || ARTE;
   $('abas').innerHTML = contas.map((c, i) => `<button data-i="${i}" class="${i === aba ? 'on' : ''}">C${i + 1}</button>`).join('');
   $('contas').innerHTML = contas.map((c, i) => (i === aba ? cartao(c, i) : '')).join('');
 }

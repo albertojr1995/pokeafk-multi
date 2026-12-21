@@ -123,7 +123,7 @@ function abrirJanela() {
 const retratos = () => contas.map((c, i) => (vivas[i] ? retrato(c) : { desligada: true }));
 
 function enviar() {
-  const estado = { contas: retratos(), cfg: ler() };
+  const estado = { contas: retratos(), cfg: ler(), arte: require('./hunts-calculo').arte() };
   for (const win of [janela, principal]) {
     if (win && !win.isDestroyed()) win.webContents.send('monitor:estado', estado);
   }

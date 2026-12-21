@@ -1,8 +1,8 @@
-// Conforto: atalhos de teclado, segundo plano (bandeja) e a janela de lives. Nada disso mexe no jogo.
+// Conforto: atalhos de teclado e segundo plano (bandeja). Nada disso mexe no jogo.
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 
-let principal = null, bandeja = null, lives = null;
+let principal = null, bandeja = null;
 const icone = () => nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 });
 
 function mostrar() {
@@ -34,24 +34,8 @@ function atalho(evento, entrada) {
   principal?.webContents.send('atalho', tecla);
 }
 
-function abrirLives() {
-  if (lives) { lives.show(); lives.focus(); return; }
-  lives = new BrowserWindow({
-    width: 1200, height: 760, minWidth: 600, minHeight: 400,
-    title: 'Lives · IDLEhub',
-    icon: path.join(__dirname, 'build', 'icon.png'),
-    backgroundColor: '#14141b',
-    autoHideMenuBar: true,
-    webPreferences: { webviewTag: true, contextIsolation: true, nodeIntegration: false },
-  });
-  lives.setMenuBarVisibility(false);
-  lives.loadFile(path.join(__dirname, 'lives.html'));
-  lives.on('closed', () => { lives = null; });
-}
-
 module.exports = function conforto() {
   ipcMain.on('janela:esconder', esconder);
-  ipcMain.on('lives:abrir', abrirLives);
   app.on('web-contents-created', (_e, contents) => {
     if (contents.getType() === 'webview') contents.on('before-input-event', (ev, entrada) => {
       if (contents.hostWebContents === principal?.webContents) atalho(ev, entrada);
@@ -62,7 +46,7 @@ module.exports = function conforto() {
       if (!win.webContents.getURL().endsWith('/index.html')) return;
       principal = win;
       win.webContents.on('before-input-event', atalho);
-      win.on('closed', () => { principal = null; lives?.close(); bandeja?.destroy(); });
+      win.on('closed', () => { principal = null; bandeja?.destroy(); });
     });
   });
 };

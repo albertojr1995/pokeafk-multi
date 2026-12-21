@@ -74,8 +74,8 @@ function conta(i) {
   const g = guardado[i];
   const principalUid = me.party[0].uid;
   const base = {
-    nome: me.name, pokemon: nomeDe(p), lv: p.lv,
-    equipe: me.party.map(x => ({ uid: x.uid, nome: nomeDe(x), lv: x.lv, visto: x.uid === p.uid, principal: x.uid === principalUid })),
+    nome: me.name, pokemon: nomeDe(p), lv: p.lv, dex: p.dex,
+    equipe: me.party.map(x => ({ uid: x.uid, dex: x.dex, shiny: !!x.shiny, nome: nomeDe(x), lv: x.lv, visto: x.uid === p.uid, principal: x.uid === principalUid })),
   };
   if (!g || g.uid !== p.uid) return { ...base, situacao: 'calculando' };
   if (g.erro) return { ...base, situacao: 'erro', erro: g.erro };
@@ -105,7 +105,7 @@ function conta(i) {
 }
 
 function enviar() {
-  const estado = { cfg: ler(), contas: [0, 1, 2, 3].map(i => conta(i)) };
+  const estado = { cfg: ler(), arte: calculo.arte(), contas: [0, 1, 2, 3].map(i => conta(i)) };
   for (const win of [janela, principal]) {
     if (win && !win.isDestroyed()) win.webContents.send('hunts:estado', estado);
   }

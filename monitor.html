@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://pokeafk.io; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Monitor PokeAFK · IDLEhub</title>
 <style>
   * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
@@ -24,6 +24,9 @@
   .linha { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
   .linha:first-child { margin-top: 0; }
   .fim { margin-left: auto; }
+  .spr { width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated; flex: none; margin: -8px -4px -8px -6px; }
+  .mini { width: 26px; height: 26px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin: -5px 2px -5px -4px; }
+  .conta { background: linear-gradient(135deg, #222231, #1c1c25 60%); }
   .selo { border-radius: 5px; padding: 0 6px; font-size: 11px; background: #2a2a36; color: #b9bbc9; }
   .selo.verde { background: #4fd68a22; color: #4fd68a; } .selo.vermelho { background: #ff7a8522; color: #ff7a85; }
   .selo.ouro { background: #ffcb4722; color: #ffcb47; }
@@ -96,6 +99,8 @@ const falta = (em) => (em <= Date.now() ? 'pronto' : relogio(em - Date.now()));
 const pct = (p) => Math.floor(p * 100) + '%';
 const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
 
+let ARTE = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
+const sprite = (dex, shiny, classe = 'spr') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
 const ESTADOS = { cacando: ['verde', 'Caçando'], parada: ['', 'Parada'], caiu: ['vermelho', 'Caiu'] };
 
 function detalhes(c) {
@@ -104,7 +109,7 @@ function detalhes(c) {
   return `<div class="detalhe">
     <div>${bloco('SESSÃO DE CAÇA', linha('Abates', n(c.abates)) + linha('Abates/h', n(c.abatesHora)) + linha('Capturas', n(c.capturas)) + linha('Gasto', '₽' + n(c.gasto)))}
       ${c.ovos.length ? bloco('OVOS', c.ovos.map(o => linha(esc(o.nome), falta(o.prontoEm))).join('')) : ''}</div>
-    <div>${bloco('EQUIPE', c.equipe.map(p => linha(`${p.shiny ? '★ ' : ''}${esc(p.nome)}`, `Nv. ${p.lv} · ${pct(p.pct)}`)).join(''))}</div>
+    <div>${bloco('EQUIPE', c.equipe.map(p => linha(`${sprite(p.dex, p.shiny, 'mini')}${p.shiny ? '★ ' : ''}${esc(p.nome)}`, `Nv. ${p.lv} · ${pct(p.pct)}`)).join(''))}</div>
     <div>${bloco('LOOT MAIS VALIOSO', c.loot.map(x => linha(`${esc(x.item.replace(/-/g, ' '))} × ${n(x.n)}`, '₽' + n(x.valor))).join(''))}</div>
   </div>`;
 }
@@ -127,7 +132,7 @@ function cartao(c, i) {
   ].join('');
   return `<div class="caixa conta">
     <div class="linha">${titulo}<span class="selo ${classe}">${texto}</span><span class="fraco">${relogio(c.ms)}</span>${voto || ''}</div>
-    ${p ? `<div class="linha"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
+    ${p ? `<div class="linha">${sprite(p.dex, p.shiny)}<b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
     <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>` : ''}
     ${t ? `<div class="linha"><b>Treinador Nv. ${t.lv}</b><span class="azul">+${n(t.xp)} XP</span><span class="fraco">(${n(t.xpHora)}/h)</span><span class="fim fraco">${pct(t.pct)}</span></div>
     <div class="trilho extra"><i style="width:${pct(t.pct)}"></i></div>` : ''}
@@ -143,6 +148,7 @@ let ultimo = null;
 function desenhar() {
   if (!ultimo) return;
   const { contas, cfg } = ultimo;
+  ARTE = ultimo.arte || ARTE;
   document.body.classList.toggle('amplo', !!ultimo.amplo);
   document.body.classList.toggle('compacto', cfg.compacto && !ultimo.amplo);
   for (const k of ['avisos', 'fixado', 'compacto']) $(k).classList.toggle('on', cfg[k]);

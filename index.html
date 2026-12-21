@@ -416,7 +416,6 @@
   <button class="btn primary" id="otimBtn" title="Melhor time e builds de cada conta do VALOR IDLE (só recomenda; você aplica no jogo)">Otimizar</button>
   <button class="btn primary" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta">Hunts</button>
   <button class="btn primary" id="ferBtn" title="Box, comparador e ginásios do PokeAFK">Ferramentas</button>
-  <button class="btn primary" id="livesBtn" title="Assistir lives da Twitch numa janela">Lives</button>
   <button class="btn icon" id="muteAll"></button>
   <button class="btn icon" id="settingsBtn" title="Configurações"></button>
   <button class="btn icon" id="reloadAll" title="Recarregar todas"></button>
@@ -784,7 +783,6 @@ const muteAllBtn = document.getElementById('muteAll');
 document.getElementById('reloadAll').innerHTML = IC.reload;
 document.getElementById('bandejaBtn').innerHTML = svg('<path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M4 20h16"/>');
 document.getElementById('bandejaBtn').onclick = () => window.conforto?.esconder();
-document.getElementById('livesBtn').onclick = () => window.conforto?.lives();
 // Atalhos (Ctrl ou Cmd): 1 a 4 abre a conta do jogo na tela; G volta para as 4; R recarrega; M abre o Monitor.
 window.conforto?.aoAtalho((tecla) => {
   const valor = !!window.valorIdle?.ativo(), jogo = valor ? 'valoridle' : 'pokeafk';

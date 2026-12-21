@@ -120,7 +120,7 @@ function retrato(c, agora = Date.now()) {
   // O principal é o primeiro da equipe. A sessão de caça continua apontando o anterior depois de uma troca.
   const lider = me.party?.[0];
   const pokemon = (p, xp) => p && {
-    nome: p.nick || especie(p.dex), lv: p.lv, shiny: !!p.shiny,
+    nome: p.nick || especie(p.dex), dex: p.dex, lv: p.lv, shiny: !!p.shiny,
     pct: progresso(p), xp, xpHora: porHora(xp),
   };
 
@@ -170,7 +170,7 @@ function retrato(c, agora = Date.now()) {
     ovos,
     ovosParados: (me.eggs || []).filter(o => !o.inc).length,
     // Detalhes do modo simples
-    equipe: (me.party || []).map(p => ({ nome: p.nick || especie(p.dex), lv: p.lv, shiny: !!p.shiny, pct: progresso(p) })),
+    equipe: (me.party || []).map(p => ({ dex: p.dex, nome: p.nick || especie(p.dex), lv: p.lv, shiny: !!p.shiny, pct: progresso(p) })),
     abatesHora: porHora(s?.kills || 0),
     loot: Object.entries(s?.loot || {}).map(([k, n]) => ({ item: k, n, valor: n * (dados.precos[k]?.[0] || 0) }))
       .sort((a, b) => b.valor - a.valor).slice(0, 6),

@@ -49,7 +49,7 @@ const PAGINA = `
       try {
         if (!acessivel(h, me, window.__mapa)) continue;
         const r = calcular(poke, h, me.trainer.lv, extra);
-        lista.push({ id: h.id, nome: h.name, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        lista.push({ id: h.id, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
     }
     return { lista, bonusXp: extra?.xp };
@@ -58,6 +58,9 @@ const PAGINA = `
 
 let janela = null;
 let pronta = null;
+
+// Pasta dos sprites do próprio jogo. O número da versão muda; ao abrir o cálculo, vale o do código atual.
+let arte = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
 
 async function abrir() {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'calculo-de-cacadas' } });
@@ -99,6 +102,8 @@ async function abrir() {
       if (vistos.has(a)) continue;
       vistos.add(a);
       const fonte = await texto(a);
+      const pasta = /\\/v\\/[0-9a-f]+\\/assets\\/mon\\/front\\//.exec(fonte);
+      if (pasta) window.__arte = pasta[0];
       if (fonte.includes('return{ttk:')) { try { await import(a); } catch {} }
       for (const m of fonte.matchAll(/(?:from|import\\()"\\.\\/([^"]+\\.js)"/g)) fila.push('/assets/' + m[1]);
     }
@@ -108,6 +113,8 @@ async function abrir() {
   })()`);
   if (!achou) throw new Error(modulo ? 'o mapa de caçadas não carregou' : 'o cálculo do jogo mudou de formato');
   await win.webContents.executeJavaScript(PAGINA + '; true');
+  const pasta = await win.webContents.executeJavaScript('window.__arte || null');
+  if (pasta) arte = 'https://pokeafk.io' + pasta;
 }
 
 // Devolve a estimativa de cada caçada liberada para o Pokémon `uid` da conta `me` e o bônus de XP dele.
@@ -188,4 +195,4 @@ function ajuste(lista, sessao) {
 
 const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: h.lootHora * f.abates, abatesHora: h.abatesHora * f.abates };
 
-module.exports = { rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes };
+module.exports = { arte: () => arte, rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes };

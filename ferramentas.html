@@ -2,53 +2,142 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://pokeafk.io; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Ferramentas PokeAFK · IDLEhub</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: #30303d transparent; }
-  body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 10px; font-variant-numeric: tabular-nums; }
-  button, select, input { background: #1f1f29; color: #eceef3; border: 1px solid #30303d; border-radius: 7px; padding: 4px 9px; font: inherit; }
-  button { cursor: pointer; color: #9a9cab; }
-  button.on { color: #B5D65A; border-color: #B5D65A66; }
-  input[type=number] { width: 70px; }
-  .barra { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 9px; }
+  * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: #3a3a4a transparent; }
+  body { background: radial-gradient(900px 400px at 15% -10%, #2a2448 0%, transparent 70%), #121219; background-attachment: fixed; color: #eceef3; font: 12.5px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 14px; font-variant-numeric: tabular-nums; }
+  button, select, input { background: #1f1f2b; color: #eceef3; border: 1px solid #33334a; border-radius: 9px; padding: 5px 11px; font: inherit; }
+  button { cursor: pointer; color: #b4b6c6; }
+  button:hover { border-color: #5a5a80; }
+  button.on { background: linear-gradient(180deg, #c4e66a, #a5c84c); color: #1c2108; border-color: transparent; font-weight: 600; }
+  input[type=number] { width: 74px; }
+  .barra { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-bottom: 11px; }
   .fim { margin-left: auto; }
-  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; }
-  .fraco { color: #8b8d9c; } .verde { color: #4fd68a; } .ouro { color: #ffcb47; } .vermelho { color: #ff7b7b; }
+  .caixa { background: #1b1b26d9; border: 1px solid #2e2e42; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  .fraco { color: #8b8d9c; } .verde { color: #4fd68a; } .vermelho { color: #ff7b7b; }
+  .spr { width: 88px; height: 88px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 4px 5px #0009); }
+  .mini { width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; }
+  .tipo { display: inline-block; border-radius: 999px; padding: 0 9px; margin: 2px 3px 0 0; font-size: 10.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #0007; background: var(--t, #666); }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+  .carta { position: relative; text-align: center; border: 1px solid #2e2e42; border-radius: 14px; padding: 8px 10px 10px; background: linear-gradient(170deg, color-mix(in srgb, var(--t) 30%, #1b1b26), #1b1b26 58%); }
+  .carta.shiny { border-color: #ffcb47aa; box-shadow: 0 0 14px #ffcb4733; }
+  .carta h3 { font-size: 13px; }
+  .selo { position: absolute; top: 7px; border-radius: 7px; padding: 0 7px; font-size: 10.5px; background: #0006; }
+  .selo.esq { left: 7px; } .selo.dir { right: 7px; color: #1c2108; background: #B5D65A; font-weight: 700; }
+  .trilho { height: 6px; background: #0007; border-radius: 4px; overflow: hidden; margin: 3px 0; }
+  .trilho i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #8b8bff, #B5D65A); }
+  .carta .acoes { display: flex; gap: 4px; justify-content: center; margin-top: 7px; }
+  .acoes button { padding: 2px 7px; font-size: 11px; white-space: nowrap; }
+  .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .duelo { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; margin-bottom: 10px; }
+  .duelo .carta { margin: 0; }
+  .vs { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: linear-gradient(160deg, #7b6cff, #34c8e8); }
+  .atr { display: grid; grid-template-columns: 84px 1fr 150px 1fr 84px; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid #2e2e42; }
+  .atr b { font-size: 14px; } .atr b:last-child { text-align: right; }
+  .atr .meio { text-align: center; font-size: 11px; }
+  .atr .trilho { height: 8px; }
+  .atr .trilho.a { direction: rtl; } .atr .trilho.a i { background: #9b7bff; } .atr .trilho.b i { background: #34c8e8; }
+  .lideres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+  .lider { flex: none; width: 92px; padding: 6px 4px; text-align: center; }
+  .lider.on { background: #B5D65A22; color: #eceef3; border-color: #B5D65A; }
+  .lider img { height: 62px; max-width: 72px; object-fit: contain; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+  .lider small { display: block; font-weight: 400; opacity: .65; }
+  .time { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .time div { text-align: center; min-width: 96px; background: #0004; border-radius: 12px; padding: 4px 8px; }
+  .inimigos { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .inimigos .carta { text-align: left; }
+  .contra { display: flex; align-items: center; gap: 6px; border-top: 1px solid #ffffff14; padding-top: 3px; margin-top: 3px; }
+  .pilula { margin-left: auto; white-space: nowrap; border-radius: 999px; padding: 0 9px; font-size: 10.5px; font-weight: 700; }
+  .pilula.verde { background: #4fd68a26; } .pilula.ouro { background: #ffcb4726; color: #ffcb47; } .pilula.vermelho { background: #ff7b7b26; }
+
+  /* Painéis no padrão "dados à esquerda, resultado à direita" */
+  h2 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: #9a9cb4; margin-bottom: 10px; }
+  .duas { display: grid; grid-template-columns: 300px 1fr; gap: 12px; align-items: start; }
+  @media (max-width: 820px) { .duas { grid-template-columns: 1fr; } }
+  .campo { margin-top: 12px; }
+  .campo > span { display: flex; justify-content: space-between; color: #9a9cb4; margin-bottom: 5px; }
+  .campo select, .campo > input[type=text] { width: 100%; }
+  .pills { display: flex; gap: 5px; flex-wrap: wrap; }
+  .pills button { flex: 1; white-space: nowrap; }
+  input[type=range] { flex: 1; padding: 0; border: 0; background: none; accent-color: #9b7bff; min-width: 70px; }
+  .ficha { display: flex; gap: 12px; align-items: center; margin-top: 10px; padding: 10px; border-radius: 12px; border: 1px solid #2e2e42; background: linear-gradient(120deg, color-mix(in srgb, var(--t) 35%, #1b1b26), #1b1b26 70%); }
+  .ficha h3 { font-size: 17px; }
+  .resumo { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #0004; margin-bottom: 10px; }
+  .resumo .grande { font-size: 26px; font-weight: 800; color: #ffb02e; line-height: 1.1; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: right; padding: 3px 6px; border-top: 1px solid #2c2c38; white-space: nowrap; }
-  th { color: #8b8d9c; font-size: 11px; font-weight: 400; }
-  th[data-ordem] { cursor: pointer; } th.on { color: #B5D65A; }
+  th { font-size: 10.5px; text-transform: uppercase; color: #8b8d9c; text-align: right; padding: 6px 8px; }
+  td { padding: 8px; text-align: right; border-top: 1px solid #2e2e42; white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; }
-  .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .inimigos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  td.iv { width: 40%; } td.iv div { display: flex; gap: 8px; align-items: center; } td.iv input[type=number] { width: 56px; }
+  .ponto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+  .mais { color: #4fd68a; font-size: 10.5px; margin-left: 4px; } .menos { color: #ff7b7b; font-size: 10.5px; margin-left: 4px; }
+  .ouro { color: #ffcb47; }
+  /* Comparador */
+  .placar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .placar .lado { display: flex; gap: 10px; align-items: center; }
+  .placar .lado.b { flex-direction: row-reverse; text-align: right; }
+  .placar .poder { font-size: 28px; font-weight: 800; line-height: 1.1; }
+  .placar .a .poder { color: #b9a5ff; } .placar .b .poder { color: #5fe0f0; }
+  .veredito { text-align: center; } .veredito .vs { margin: 0 auto 5px; }
+  /* Ginásios */
+  .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .lider { display: block; width: auto; text-align: left; padding: 8px 10px; border-radius: 12px; background: #1b1b26; }
+  .lider.on { background: color-mix(in srgb, var(--t) 22%, #1b1b26); border-color: var(--t); color: #eceef3; }
+  .lider .topo { display: flex; justify-content: space-between; font-size: 10.5px; text-transform: uppercase; font-weight: 700; }
+  .lider .quem { display: flex; gap: 8px; align-items: center; margin-top: 4px; color: #eceef3; }
+  .lider .quem img { height: 44px; max-width: 48px; object-fit: contain; image-rendering: pixelated; }
+  .cabeca { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+  .cabeca img { height: 72px; image-rendering: pixelated; } .cabeca h3 { font-size: 22px; line-height: 1.2; }
+  .fraqueza { font-size: 10px; text-transform: uppercase; color: #8b8d9c; border-top: 1px dashed #ffffff20; margin-top: 6px; padding-top: 5px; text-align: center; }
+  .inimigos .carta { text-align: center; }
+  .inimigos .contra { text-align: left; }
+  .veredicto { display: flex; gap: 12px; align-items: center; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: color-mix(in srgb, var(--t) 20%, #1b1b26); border: 1px solid var(--t); }
+  .veredicto b { font-size: 17px; color: var(--t); white-space: nowrap; }
+  .onde { border-radius: 5px; padding: 0 5px; font-size: 10px; font-weight: 700; color: #111; background: var(--t); margin-left: 3px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div class="barra">
-  <button data-aba="box" class="on">Box</button>
-  <button data-aba="comparar">Comparar</button>
-  <button data-aba="ginasios">Ginásios e Liga</button>
+  <button data-aba="box" class="on">📦 Box</button>
+  <button data-aba="calc">🧮 Calculadora</button>
+  <button data-aba="comparar">⚔️ Comparador</button>
+  <button data-aba="ginasios">🏛️ Ginásios e Liga</button>
   <span class="fraco fim" id="aviso"></span>
   <button id="atualizar">Atualizar</button>
 </div>
 
 <section id="box">
-  <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"></div>
-  <div class="caixa" id="bLista"></div>
+  <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"><select id="bOrdem"><option value="poder">Mais fortes</option><option value="lv">Maior nível</option><option value="ivSoma">Melhores IVs</option></select><span class="fraco" id="bTotal"></span></div>
+  <div class="grade" id="bLista"></div>
+</section>
+
+<section id="calc" hidden>
+  <div class="duas">
+    <div class="caixa" id="calcDados"></div>
+    <div class="caixa" id="calcResultado"></div>
+  </div>
 </section>
 
 <section id="comparar" hidden>
+  <div class="caixa">
+    <div class="barra" style="margin:0"><span class="fraco">Ações rápidas</span>
+      <button data-acao="clonar">Clonar A → B</button><button data-acao="inverter">Inverter A ↔ B</button><button data-acao="nivel">Igualar nível</button></div>
+    <div class="barra" style="margin:8px 0 0"><span class="fraco">Testar melhoria no B (cópia do A)</span>
+      <button data-acao="shiny">✨ Shiny</button><button data-acao="estrela">⭐ +1 estrela</button><button data-acao="iv">🏆 IV 100%</button></div>
+  </div>
   <div class="lados" id="escolhas"></div>
-  <div class="barra"><span>Comparar os dois no nível</span><input type="number" id="cNivel" min="1" max="1000" placeholder="de cada um"><button id="copiar" class="fim">Copiar imagem</button></div>
-  <div class="caixa" id="resultado"></div>
+  <div class="barra"><button id="copiar" class="fim">Copiar imagem</button></div>
+  <div id="resultado"></div>
 </section>
 
 <section id="ginasios" hidden>
-  <div class="barra"><select id="gConta"></select><select id="gRegiao"></select><select id="gLider"></select></div>
+  <div class="barra"><span class="pills" id="gModo"><button data-modo="uma" class="on">Esta conta</button><button data-modo="todas">Todas as contas</button></span><select id="gConta"></select><span class="pills" id="gRegiao"></span><span class="pills fim" id="gTipo"></span></div>
+  <div class="cartoes" id="gLideres"></div>
+  <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo: atributos e golpes de cada lado. Não inclui itens, poções, trocas no meio da luta nem os bônus de laboratório.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo: atributos e golpes de cada lado. O veredito supõe a vida carregando de um inimigo para o outro e, a cada um, o seu melhor vivo. Não inclui itens, poções nem os bônus de laboratório. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo.</p>
 </section>
 
 <script>
@@ -56,13 +145,53 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TIPOS = { normal: 'Normal', fire: 'Fogo', water: 'Água', grass: 'Planta', electric: 'Elétrico', ice: 'Gelo', fighting: 'Lutador', poison: 'Venenoso', ground: 'Terra', flying: 'Voador', psychic: 'Psíquico', bug: 'Inseto', rock: 'Pedra', ghost: 'Fantasma', dragon: 'Dragão', dark: 'Sombrio', steel: 'Aço', fairy: 'Fada' };
 const tipos = (l) => (l || []).map(t => TIPOS[t] || t).join(' / ');
+let ARTE = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
+const sprite = (dex, shiny, classe = 'spr') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
+const COR = { normal: '#9a9a78', fire: '#e8702a', water: '#4f86e8', grass: '#57a843', electric: '#d9ad1c', ice: '#5fb9bd', fighting: '#b8362c', poison: '#93409a', ground: '#b9973f', flying: '#8a78d6', psychic: '#e04b7c', bug: '#8f9c1c', rock: '#9c8733', ghost: '#665090', dragon: '#6433dc', dark: '#66503f', steel: '#8a8aa6', fairy: '#d07a9c' };
+const cor = (l) => COR[(l || [])[0]] || '#444';
+const chips = (l) => (l || []).map(t => `<span class="tipo" style="--t:${COR[t] || '#666'}">${TIPOS[t] || esc(t)}</span>`).join('');
 const ATRIBUTOS = ['HP', 'Ataque', 'Defesa', 'At. Esp.', 'Def. Esp.', 'Velocidade'];
 const num = (v) => Math.round(v).toLocaleString('pt-BR');
 const nomeP = (p) => `${p.shiny ? '★ ' : ''}${esc(p.nome)}`;
 const opcoes = (lista, atual) => lista.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(atual) ? 'selected' : ''}>${esc(t)}</option>`).join('');
 
-let contas = [], especies = [], regioes = null, ordem = 'poder';
-const lados = [{ fonte: 'box', uid: null }, { fonte: 'box', uid: null }].map(l => ({ ...l, dex: 1, lv: 100, iv: 31, shiny: false, p: null }));
+const CHAVES = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+const PONTOS = ['#3fd69a', '#ff8a3d', '#ffcb47', '#34c8e8', '#9b7bff', '#ff5fa2'];
+// Natureza do jogo: sobe o atributo n/5 e desce o n%5, nesta ordem.
+const ORDEM = ['atk', 'def', 'spe', 'spa', 'spd'];
+const NATUREZAS = 'Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky'.split(' ');
+const CURTO = { atk: 'Atq', def: 'Def', spa: 'At.Esp', spd: 'Def.Esp', spe: 'Vel' };
+const efeito = (n, k) => { const s = ORDEM[Math.floor((n || 0) / 5)], d = ORDEM[(n || 0) % 5]; return s === d ? '' : k === s ? '<span class="mais">+10%</span>' : k === d ? '<span class="menos">−10%</span>' : ''; };
+const naturezas = (atual) => opcoes(NATUREZAS.map((t, n) => { const s = ORDEM[Math.floor(n / 5)], d = ORDEM[n % 5]; return [n, s === d ? `${t} (neutra)` : `${t} (+${CURTO[s]} / −${CURTO[d]})`]; }), atual || 0);
+
+// Vantagens de tipo: só o que foge de 1×, por tipo que ataca.
+const VANTAGEM = {
+  normal: { rock: .5, ghost: 0, steel: .5 }, fire: { fire: .5, water: .5, grass: 2, ice: 2, bug: 2, rock: .5, dragon: .5, steel: 2 },
+  water: { fire: 2, water: .5, grass: .5, ground: 2, rock: 2, dragon: .5 }, electric: { water: 2, electric: .5, grass: .5, ground: 0, flying: 2, dragon: .5 },
+  grass: { fire: .5, water: 2, grass: .5, poison: .5, ground: 2, flying: .5, bug: .5, rock: 2, dragon: .5, steel: .5 },
+  ice: { fire: .5, water: .5, grass: 2, ice: .5, ground: 2, flying: 2, dragon: 2, steel: .5 },
+  fighting: { normal: 2, ice: 2, poison: .5, flying: .5, psychic: .5, bug: .5, rock: 2, ghost: 0, dark: 2, steel: 2, fairy: .5 },
+  poison: { grass: 2, poison: .5, ground: .5, rock: .5, ghost: .5, steel: 0, fairy: 2 }, ground: { fire: 2, electric: 2, grass: .5, poison: 2, flying: 0, bug: .5, rock: 2, steel: 2 },
+  flying: { electric: .5, grass: 2, fighting: 2, bug: 2, rock: .5, steel: .5 }, psychic: { fighting: 2, poison: 2, psychic: .5, dark: 0, steel: .5 },
+  bug: { fire: .5, grass: 2, fighting: .5, poison: .5, flying: .5, psychic: 2, ghost: .5, dark: 2, steel: .5, fairy: .5 },
+  rock: { fire: 2, ice: 2, fighting: .5, ground: .5, flying: 2, bug: 2, steel: .5 }, ghost: { normal: 0, psychic: 2, ghost: 2, dark: .5 },
+  dragon: { dragon: 2, steel: .5, fairy: 0 }, dark: { fighting: .5, psychic: 2, ghost: 2, dark: .5, fairy: .5 },
+  steel: { fire: .5, water: .5, electric: .5, ice: 2, rock: 2, steel: .5, fairy: 2 }, fairy: { fire: .5, fighting: 2, poison: .5, dragon: 2, dark: 2, steel: .5 },
+};
+const contra = (ataque, defesa) => defesa.reduce((m, t) => m * (VANTAGEM[ataque][t] ?? 1), 1);
+const chipVezes = (t, m, extra = '') => `<span class="tipo" style="--t:${COR[t]}">${TIPOS[t]}${m >= 4 ? ' 4×' : ''}${extra}</span>`;
+
+let contas = [], especies = [], regioes = null, liderAtual = null, grupo = 'Ginásio', regiao = 'hoenn';
+const novo = () => ({ fonte: 'box', uid: null, dex: 94, lv: 100, ivs: [31, 31, 31, 31, 31, 31], nature: 0, shiny: false, starSign: 0 });
+const lados = [novo(), novo()];
+const calc = { ...novo(), fonte: 'montar' };
+const nomeEspecie = (dex) => especies.find(e => e[0] === dex)?.[1] || `#${dex}`;
+const montar = async (l) => {
+  const r = await window.fer.montar({ uid: 'x', dex: l.dex, lv: l.lv, ivs: l.ivs, shiny: l.shiny, nature: l.nature, starSign: l.starSign });
+  return falhou(r) ? null : r.dados;
+};
+const estrelas = (n) => `<div class="pills">${[0, 1, 2, 3].map(s => `<button data-estrela="${s}" class="${(n || 0) === s ? 'on' : ''}">${s ? '★'.repeat(s) : '0★'}</button>`).join('')}</div>`;
+const pctIv = (p) => (p.ivSoma / 186 * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
 
 function falhou(r) { $('aviso').textContent = r.ok ? '' : 'Não deu: ' + r.erro; return !r.ok; }
 
@@ -70,13 +199,15 @@ async function carregar() {
   $('aviso').textContent = 'Lendo as contas…';
   const r = await window.fer.box();
   if (falhou(r)) return;
-  contas = r.dados;
+  contas = r.dados.contas;
+  ARTE = r.dados.arte || ARTE;
   if (!contas.length) $('aviso').textContent = 'Nenhuma conta chegou ao jogo ainda: entre nas contas e clique em Atualizar.';
   if (!especies.length) { const e = await window.fer.especies(); if (e.ok) especies = e.dados; }
   const lista = contas.map(c => [c.conta, `C${c.conta + 1} · ${c.nome}`]);
   $('bConta').innerHTML = opcoes(lista, $('bConta').value);
   $('gConta').innerHTML = opcoes(lista, $('gConta').value);
   desenharBox();
+  desenharCalc();
   desenharEscolhas();
 }
 
@@ -84,18 +215,22 @@ async function carregar() {
 function desenharBox() {
   const c = contas.find(c => String(c.conta) === $('bConta').value);
   if (!c) { $('bLista').innerHTML = '<span class="fraco">Sem dados.</span>'; return; }
-  const busca = $('bBusca').value.trim().toLowerCase();
+  const busca = $('bBusca').value.trim().toLowerCase(), ordem = $('bOrdem').value;
   const lista = c.pokes.filter(p => p.nome.toLowerCase().includes(busca)).sort((a, b) => b[ordem] - a[ordem]);
-  const th = (campo, t) => `<th data-ordem="${campo}" class="${ordem === campo ? 'on' : ''}">${t}</th>`;
-  $('bLista').innerHTML = `<table><tr><th>Pokémon (${lista.length})</th><th>Tipo</th>${th('lv', 'Nível')}${th('ivSoma', 'IVs')}${th('poder', 'Atributos somados')}<th></th></tr>${lista.map(p => `<tr>
-    <td>${nomeP(p)}${p.equipe ? ' <span class="verde">equipe</span>' : ''}</td><td class="fraco">${esc(tipos(p.tipos))}</td><td>${p.lv}</td><td>${p.ivSoma}/186</td><td>${num(p.poder)}</td>
-    <td><button data-comparar="0" data-uid="${esc(p.uid)}">A</button> <button data-comparar="1" data-uid="${esc(p.uid)}">B</button></td></tr>`).join('')}</table>`;
+  $('bTotal').textContent = `${lista.length} Pokémon`;
+  $('bLista').innerHTML = lista.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}">
+    <span class="selo esq">Nv. ${p.lv}</span>${p.equipe ? '<span class="selo dir">equipe</span>' : ''}
+    ${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3><div>${chips(p.tipos)}</div>
+    <div class="trilho" title="IVs"><i style="width:${p.ivSoma / 186 * 100}%"></i></div>
+    <div class="fraco">IVs ${p.ivSoma}/186 · total ${num(p.poder)}</div>
+    <div class="acoes"><button data-calcular data-uid="${esc(p.uid)}">Calcular</button><button data-comparar="0" data-uid="${esc(p.uid)}">Comparar A</button><button data-comparar="1" data-uid="${esc(p.uid)}">B</button></div></div>`).join('');
 }
 $('bConta').onchange = desenharBox;
+$('bOrdem').onchange = desenharBox;
 $('bBusca').oninput = desenharBox;
 $('bLista').onclick = (e) => {
-  const th = e.target.closest('[data-ordem]');
-  if (th) { ordem = th.dataset.ordem; return desenharBox(); }
+  const c = e.target.closest('[data-calcular]');
+  if (c) { copiar(calc, todos().find(p => p.uid === c.dataset.uid)); desenharCalc(); aba('calc'); return; }
   const b = e.target.closest('[data-comparar]');
   if (!b) return;
   Object.assign(lados[b.dataset.comparar], { fonte: 'box', uid: b.dataset.uid });
@@ -103,61 +238,151 @@ $('bLista').onclick = (e) => {
   desenharEscolhas();
 };
 
-// ---- Comparador ----
 const todos = () => contas.flatMap(c => c.pokes.map(p => ({ ...p, conta: c.conta })));
+const copiar = (l, p) => { if (p) Object.assign(l, { fonte: 'montar', dex: p.dex, lv: p.lv, ivs: [...p.ivs], nature: p.nature || 0, shiny: !!p.shiny, starSign: p.starSign || 0 }); };
+
+// ---- Calculadora ----
+function desenharCalc() {
+  if (!especies.length) { $('calcDados').innerHTML = '<span class="fraco">Sem dados.</span>'; return; }
+  $('calcDados').innerHTML = `<h2>1. Dados do Pokémon</h2>
+    <select id="kDex">${opcoes(especies, calc.dex)}</select>
+    <div id="kFicha"></div>
+    <div class="campo"><span>Shiny</span><div class="pills"><button data-shiny="0" class="${calc.shiny ? '' : 'on'}">Normal</button><button data-shiny="1" class="${calc.shiny ? 'on' : ''}">✨ Shiny</button></div></div>
+    <div class="campo"><span>Ascensão (estrelas)</span>${estrelas(calc.starSign)}</div>
+    <div class="campo"><span>Nível</span><div class="barra" style="margin:0"><input type="number" id="kLv" min="1" max="1000" value="${calc.lv}"><input type="range" id="kLvR" min="1" max="1000" value="${calc.lv}"></div>
+      <div class="pills">${[100, 250, 500, 1000].map(v => `<button data-lv="${v}">${v}</button>`).join('')}</div></div>
+    <div class="campo"><span>Natureza</span><select id="kNat">${naturezas(calc.nature)}</select></div>`;
+  calcularCalc(true);
+}
+let vezCalc = 0;
+async function calcularCalc(redesenhar) {
+  const vez = ++vezCalc;
+  const [n, s] = await Promise.all([montar({ ...calc, shiny: false }), montar({ ...calc, shiny: true })]);
+  if (vez !== vezCalc || !n || !s) return;
+  const p = calc.shiny ? s : n;
+  $('kFicha').innerHTML = `<div class="ficha" style="--t:${cor(p.tipos)}">${sprite(calc.dex, calc.shiny)}<div><h3>${esc(nomeEspecie(calc.dex))} <span class="fraco">#${String(calc.dex).padStart(3, '0')}</span></h3><div>${chips(p.tipos)}</div><div class="fraco">Base total: ${p.base.reduce((a, b) => a + b, 0)}</div></div></div>`;
+  if (redesenhar) {
+    $('calcResultado').innerHTML = `<h2>2. IVs e status</h2>
+      <div class="resumo"><div><div class="fraco">IV NATURAL</div><div class="grande" id="kPct"></div></div><div class="fraco" id="kPoder"></div></div>
+      <div class="barra"><span class="fraco">Atalhos de IV</span><button data-iv="0">0</button><button data-iv="15">15</button><button data-iv="25">25</button><button data-iv="31">31 (100%)</button><button data-iv="sorte">🎲 Aleatório</button></div>
+      <table><thead><tr><th>Atributo</th><th>Base</th><th style="text-align:left">IV</th><th>Normal</th><th>✨ Shiny</th><th>Ganho</th></tr></thead><tbody id="kLinhas">
+      ${ATRIBUTOS.map((t, i) => `<tr><td><span class="ponto" style="background:${PONTOS[i]}"></span>${t}<span data-nat="${i}"></span></td><td class="fraco" data-base="${i}"></td>
+        <td class="iv"><div><input type="range" min="0" max="31" data-ivr="${i}"><input type="number" min="0" max="31" data-ivn="${i}"></div></td>
+        <td data-n="${i}"></td><td class="ouro" data-s="${i}"></td><td class="verde" data-g="${i}"></td></tr>`).join('')}
+      <tr><td><b>Total</b></td><td data-base="t"></td><td class="fraco" style="text-align:left" data-ivt></td><td><b data-n="t"></b></td><td class="ouro"><b data-s="t"></b></td><td class="verde" data-g="t"></td></tr></tbody></table>`;
+  }
+  const q = (sel) => $('calcResultado').querySelector(sel);
+  calc.ivs.forEach((iv, i) => {
+    for (const el of [q(`[data-ivr="${i}"]`), q(`[data-ivn="${i}"]`)]) if (el !== document.activeElement) el.value = iv;
+    q(`[data-nat="${i}"]`).innerHTML = efeito(calc.nature, CHAVES[i]);
+    q(`[data-base="${i}"]`).textContent = n.base[i];
+    q(`[data-n="${i}"]`).textContent = num(n.stats[i]);
+    q(`[data-s="${i}"]`).textContent = num(s.stats[i]);
+    q(`[data-g="${i}"]`).textContent = '+' + num(s.stats[i] - n.stats[i]);
+  });
+  q('[data-base="t"]').textContent = num(n.base.reduce((a, b) => a + b, 0));
+  q('[data-ivt]').textContent = `${n.ivSoma}/186`;
+  q('[data-n="t"]').textContent = num(n.poder);
+  q('[data-s="t"]').textContent = num(s.poder);
+  q('[data-g="t"]').textContent = '+' + num(s.poder - n.poder);
+  $('kPct').textContent = pctIv(n);
+  $('kPoder').textContent = `${n.ivSoma}/186 IVs · poder ${calc.shiny ? 'shiny' : 'normal'}: ${num(p.poder)}`;
+}
+const limite = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v)) || a));
+$('calc').oninput = (e) => {
+  const t = e.target;
+  if (t.dataset.ivr ?? t.dataset.ivn) calc.ivs[t.dataset.ivr ?? t.dataset.ivn] = limite(t.value, 0, 31);
+  else if (t.id === 'kLv' || t.id === 'kLvR') { calc.lv = limite(t.value, 1, 1000); $(t.id === 'kLv' ? 'kLvR' : 'kLv').value = calc.lv; }
+  else return;
+  calcularCalc();
+};
+$('calc').onchange = (e) => {
+  if (e.target.id === 'kDex') calc.dex = Number(e.target.value);
+  else if (e.target.id === 'kNat') calc.nature = Number(e.target.value);
+  else return;
+  calcularCalc();
+};
+$('calc').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.iv) { calc.ivs = calc.ivs.map(() => d.iv === 'sorte' ? Math.floor(Math.random() * 32) : Number(d.iv)); calcularCalc(); return; }
+  if (d.shiny) calc.shiny = d.shiny === '1';
+  else if (d.estrela) calc.starSign = Number(d.estrela);
+  else if (d.lv) calc.lv = Number(d.lv);
+  else return;
+  desenharCalc();
+};
+
+// ---- Comparador ----
 function desenharEscolhas() {
   const lista = todos().sort((a, b) => b.poder - a.poder);
-  lados.forEach(l => { if (!lista.some(p => p.uid === l.uid)) l.uid = null; });
+  lados.forEach(l => { if (l.fonte === 'box' && !lista.some(p => p.uid === l.uid)) l.uid = null; });
   if (lista.length) { lados[0].uid ??= lista[0].uid; lados[1].uid ??= (lista[1] || lista[0]).uid; }
   $('escolhas').innerHTML = lados.map((l, i) => `<div class="caixa" data-lado="${i}">
-    <div class="barra"><b>${'AB'[i]}</b><button data-fonte="box" class="${l.fonte === 'box' ? 'on' : ''}">Dos meus</button><button data-fonte="montar" class="${l.fonte === 'montar' ? 'on' : ''}">Montar um (Mercado)</button></div>
+    <div class="barra"><b>Build ${'AB'[i]}</b><button data-fonte="box" class="fim ${l.fonte === 'box' ? 'on' : ''}">Dos meus</button><button data-fonte="montar" class="${l.fonte === 'montar' ? 'on' : ''}">Montar um (Mercado)</button></div>
     ${l.fonte === 'box'
-      ? `<select data-campo="uid">${opcoes(lista.map(p => [p.uid, `${p.shiny ? '★ ' : ''}${p.nome} Nv. ${p.lv} · C${p.conta + 1}`]), l.uid)}</select>`
+      ? `<select data-campo="uid" style="width:100%">${opcoes(lista.map(p => [p.uid, `${p.shiny ? '★ ' : ''}${p.nome} Nv. ${p.lv} · C${p.conta + 1}`]), l.uid)}</select>`
       : `<div class="barra"><select data-campo="dex">${opcoes(especies, l.dex)}</select> Nv. <input type="number" data-campo="lv" min="1" max="1000" value="${l.lv}">
-         IV de cada <input type="number" data-campo="iv" min="0" max="31" value="${l.iv}"> <label><input type="checkbox" data-campo="shiny" ${l.shiny ? 'checked' : ''}> shiny</label></div>`}
+         <label><input type="checkbox" data-campo="shiny" ${l.shiny ? 'checked' : ''}> shiny</label></div>
+         <div class="barra">IVs ${l.ivs.map((v, k) => `<input type="number" data-ivc="${k}" min="0" max="31" value="${v}" title="${ATRIBUTOS[k]}" style="width:52px">`).join('')}</div>
+         <div class="barra" style="margin:0"><select data-campo="nature">${naturezas(l.nature)}</select>${estrelas(l.starSign)}</div>`}
   </div>`).join('');
   calcular();
 }
 $('escolhas').onclick = (e) => {
-  const b = e.target.closest('[data-fonte]');
+  const b = e.target.closest('button');
   if (!b) return;
-  lados[b.closest('[data-lado]').dataset.lado].fonte = b.dataset.fonte;
+  const l = lados[b.closest('[data-lado]').dataset.lado];
+  if (b.dataset.fonte === 'montar' && l.fonte === 'box') copiar(l, todos().find(p => p.uid === l.uid));
+  if (b.dataset.fonte) l.fonte = b.dataset.fonte;
+  else if (b.dataset.estrela) l.starSign = Number(b.dataset.estrela);
   desenharEscolhas();
 };
 $('escolhas').onchange = (e) => {
-  const campo = e.target.dataset.campo, l = lados[e.target.closest('[data-lado]').dataset.lado];
-  l[campo] = campo === 'shiny' ? e.target.checked : campo === 'uid' ? e.target.value : Number(e.target.value);
+  const t = e.target, campo = t.dataset.campo, l = lados[t.closest('[data-lado]').dataset.lado];
+  if (t.dataset.ivc) l.ivs[t.dataset.ivc] = limite(t.value, 0, 31);
+  else l[campo] = campo === 'shiny' ? t.checked : campo === 'uid' ? t.value : campo === 'lv' ? limite(t.value, 1, 1000) : Number(t.value);
   calcular();
 };
-$('cNivel').onchange = calcular;
+// Tudo que as ações rápidas fazem é sobre uma cópia "montada": os Pokémon da Box não mudam.
+document.querySelectorAll('[data-acao]').forEach(b => b.onclick = () => {
+  for (const l of lados) if (l.fonte === 'box') copiar(l, todos().find(p => p.uid === l.uid));
+  const [a, c] = lados, acao = b.dataset.acao, clone = () => Object.assign(c, a, { ivs: [...a.ivs] });
+  if (acao === 'clonar') clone();
+  else if (acao === 'inverter') { const t = { ...a, ivs: [...a.ivs] }; Object.assign(a, c, { ivs: [...c.ivs] }); Object.assign(c, t); }
+  else if (acao === 'nivel') c.lv = a.lv;
+  else {
+    clone();
+    if (acao === 'shiny') c.shiny = true;
+    if (acao === 'estrela') c.starSign = Math.min(3, (c.starSign || 0) + 1);
+    if (acao === 'iv') c.ivs = c.ivs.map(() => 31);
+  }
+  desenharEscolhas();
+});
 
 let pedido = 0;
 async function calcular() {
   const meu = ++pedido;
-  const nivel = Math.min(1000, Math.max(0, Number($('cNivel').value) || 0));
   const ps = [];
   for (const l of lados) {
-    let base = l.fonte === 'box' ? todos().find(p => p.uid === l.uid) : { dex: l.dex, lv: l.lv, ivs: Array(6).fill(Math.min(31, Math.max(0, l.iv))), shiny: l.shiny };
-    if (!base) return;
-    if (l.fonte === 'montar' || (nivel && nivel !== base.lv)) {
-      // Os atributos saem da conta do jogo; a natureza é a do original, quando é um dos seus.
-      const r = await window.fer.montar({ uid: 'x', dex: base.dex, lv: nivel || base.lv, ivs: base.ivs, shiny: base.shiny, nature: base.nature });
-      if (falhou(r) || !r.dados) return;
-      base = { ...r.dados };
-    }
-    ps.push(base);
+    const p = l.fonte === 'box' ? todos().find(p => p.uid === l.uid) : await montar(l);
+    if (!p) return;
+    ps.push(p);
   }
   if (meu !== pedido) return;
   const [a, b] = ps;
   const dif = (x, y) => {
-    const d = y - x, p = x ? Math.round(d / x * 100) : 0;
-    return `<span class="${d > 0 ? 'verde' : d < 0 ? 'vermelho' : 'fraco'}">${d > 0 ? '+' : ''}${num(d)} (${p > 0 ? '+' : ''}${p}%)</span>`;
+    const d = y - x, p = x ? d / x * 100 : 0;
+    return `<span class="${d > 0 ? 'verde' : d < 0 ? 'vermelho' : 'fraco'}">${d > 0 ? '+' : ''}${num(d)} (${p > 0 ? '+' : ''}${p.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>`;
   };
-  const linha = (t, x, y) => `<tr><td>${t}</td><td>${num(x)}</td><td>${num(y)}</td><td>${dif(x, y)}</td></tr>`;
-  $('resultado').innerHTML = `<table><tr><th></th><th>A: ${nomeP(a)} Nv. ${a.lv}</th><th>B: ${nomeP(b)} Nv. ${b.lv}</th><th>B em relação a A</th></tr>
-    <tr><td>Tipo</td><td>${esc(tipos(a.tipos))}</td><td>${esc(tipos(b.tipos))}</td><td></td></tr>
-    ${ATRIBUTOS.map((t, i) => linha(t, a.stats[i], b.stats[i])).join('')}
-    ${linha('<b>Total</b>', a.poder, b.poder)}${linha('IVs', a.ivSoma, b.ivSoma)}</table>`;
+  const lado = (p, c) => `<div class="lado ${c}">${sprite(p.dex, p.shiny)}<div><span class="tipo" style="--t:${c === 'a' ? '#7b5cd6' : '#1f8ea6'}">BUILD ${c.toUpperCase()}</span><h3>${nomeP(p)}</h3>
+    <div class="poder">${num(p.poder)}</div><div class="fraco">Nv. ${p.lv}${p.starSign ? ' · ' + '★'.repeat(p.starSign) : ''} · ${NATUREZAS[p.nature || 0]} · IV ${pctIv(p)}</div><div>${chips(p.tipos)}</div></div></div>`;
+  const maximo = Math.max(1, ...a.stats, ...b.stats);
+  const linha = (t, i) => { const x = a.stats[i], y = b.stats[i]; return `<div class="atr"><span><b>${num(x)}</b> <span class="fraco">IV ${a.ivs[i]}</span></span><div class="trilho a"><i style="width:${x / maximo * 100}%"></i></div>
+    <div class="meio"><span class="ponto" style="background:${PONTOS[i]}"></span>${t}<br>${dif(x, y)}</div><div class="trilho b"><i style="width:${y / maximo * 100}%"></i></div><span style="text-align:right"><span class="fraco">IV ${b.ivs[i]}</span> <b>${num(y)}</b></span></div>`; };
+  $('resultado').innerHTML = `<div class="caixa"><div class="placar">${lado(a, 'a')}<div class="veredito"><div class="vs">VS</div>${dif(a.poder, b.poder)}<div class="fraco">${a.poder === b.poder ? 'empate' : `🔥 Build ${b.poder > a.poder ? 'B' : 'A'} mais forte`}</div></div>${lado(b, 'b')}</div>
+    ${ATRIBUTOS.map(linha).join('')}</div>`;
 }
 $('copiar').onclick = async () => {
   const r = $('resultado').getBoundingClientRect();
@@ -174,37 +399,88 @@ async function abrirGinasios() {
     const r = await window.fer.ginasios();
     if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
     regioes = r.dados;
-    $('gRegiao').innerHTML = opcoes(regioes.map(x => [x.id, x.nome]), 'hoenn');
     listarLideres();
   } else lutar();
 }
 function listarLideres() {
-  const reg = regioes.find(x => x.id === $('gRegiao').value);
-  $('gLider').innerHTML = opcoes(reg.lideres.map(l => [l.id, `${l.tipo === 'Liga' ? 'Liga' : 'Ginásio ' + (l.insignia ?? '')} · ${l.nome}`]));
+  const reg = regioes.find(x => x.id === regiao) || regioes[0];
+  regiao = reg.id;
+  $('gRegiao').innerHTML = regioes.map(r => `<button data-regiao="${esc(r.id)}" class="${r.id === regiao ? 'on' : ''}">${esc(r.nome)}</button>`).join('');
+  const conta = (t) => reg.lideres.filter(l => l.tipo === t).length;
+  $('gTipo').innerHTML = [['Ginásio', 'Ginásios'], ['Liga', 'Elite 4 e Campeão']].map(([v, t]) => `<button data-grupo="${v}" class="${grupo === v ? 'on' : ''}">${t} (${conta(v)})</button>`).join('');
+  const lista = reg.lideres.filter(l => l.tipo === grupo);
+  if (!lista.some(l => l.id === liderAtual)) liderAtual = lista[0]?.id;
+  $('gLideres').innerHTML = lista.map((l, i) => {
+    const ace = l.time.find(e => e.dex === l.ace) || l.time[l.time.length - 1];
+    const tipo = (l.tipoPokemon || ace.tipos[0] || '').toLowerCase();
+    return `<button class="lider ${l.id === liderAtual ? 'on' : ''}" data-lider="${esc(l.id)}" style="--t:${COR[tipo] || '#8b8bff'}">
+      <div class="topo"><span>${grupo === 'Liga' ? 'Liga ' + (i + 1) : 'Insígnia ' + (i + 1)}</span>${COR[tipo] ? chips([tipo]) : ''}</div>
+      <div class="quem">${l.retrato ? `<img src="https://pokeafk.io${esc(l.retrato)}" alt="">` : ''}${sprite(ace.dex, ace.shiny, 'mini')}<div><b>${esc(l.nome)}</b><div class="fraco">${esc(nomeEspecie(ace.dex))} · Nv. ${ace.lv}</div></div></div></button>`;
+  }).join('');
+  detalhar();
   lutar();
 }
-const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
-async function lutar() {
-  if (!regioes || $('gConta').value === '') { $('gResultado').innerHTML = '<div class="caixa fraco">Nenhuma conta com dados ainda.</div>'; return; }
-  const id = $('gLider').value;
-  $('gResultado').innerHTML = '<div class="caixa fraco">Calculando…</div>';
-  const r = await window.fer.lutar(id, Number($('gConta').value));
-  if (id !== $('gLider').value) return;
-  if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
-  const { time, inimigos } = r.dados;
-  $('gResultado').innerHTML = `<div class="caixa"><b>Time sugerido</b> ${time.length ? time.map((p, i) => `<span> ${i + 1}. ${nomeP(p)} ${p.lv}</span>`).join(' · ') : '<span class="vermelho">ninguém da sua Box causa dano suficiente</span>'}</div>
-    <div class="inimigos">${inimigos.map(e => `<div class="caixa"><b>${nomeP(e)}</b> <span class="fraco">Nv. ${e.lv} · ${esc(tipos(e.tipos))}</span>
-      ${e.contra.map(p => `<div>${nomeP(p)} ${p.lv} <span class="${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}</div>`).join('')}</div>`;
+function detalhar() {
+  const l = regioes.find(r => r.id === regiao).lideres.find(l => l.id === liderAtual);
+  if (!l) { $('gDetalhe').innerHTML = ''; return; }
+  const melhores = Object.keys(VANTAGEM).map(t => ({ t, n: l.time.filter(e => contra(t, e.tipos) > 1).length, q: l.time.filter(e => contra(t, e.tipos) >= 4).length }))
+    .filter(x => x.n).sort((a, b) => b.n - a.n || b.q - a.q).slice(0, 6);
+  $('gDetalhe').innerHTML = `<div class="caixa"><div class="cabeca">${l.retrato ? `<img src="https://pokeafk.io${esc(l.retrato)}" alt="">` : ''}<div><div class="ouro">${l.tipo === 'Liga' ? 'LIGA' : 'GINÁSIO'}${l.cidade ? ' · ' + esc(l.cidade).toUpperCase() : ''}</div><h3>${esc(l.nome)}</h3><div class="fraco">${l.time.length} Pokémon</div></div></div>
+    <div class="fraco">Melhores tipos de ataque contra este time:</div>${melhores.map(x => chipVezes(x.t, x.q ? 4 : 2, ` ${x.n}/${l.time.length}`)).join('')}</div>`;
 }
+const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
+let vezLuta = 0, todasContas = false;
+const CORES_CONTA = ['#8b8bff', '#34c8e8', '#3fd69a', '#ffc53d'];
+const onde = (p) => (todasContas ? `<span class="onde" style="--t:${CORES_CONTA[p.conta]}">C${p.conta + 1}</span>` : '');
+function veredito(l) {
+  if (!l.venceu) return ['#ff7b7b', 'Ainda é derrota', `o time sugerido derruba ${l.derrubados} de ${l.total}`];
+  const sobra = Math.round(l.sobra * 100);
+  return sobra >= 40 ? ['#4fd68a', 'Passa tranquilo', `vence os ${l.total} e sobra cerca de ${sobra}% da vida do time`]
+    : ['#ffcb47', 'Parelho', `vence os ${l.total}, mas só sobra cerca de ${sobra}% da vida do time`];
+}
+async function lutar() {
+  if (!regioes) return;
+  if ($('gConta').value === '') { $('gResultado').innerHTML = '<div class="caixa fraco">Nenhuma conta com dados ainda.</div>'; return; }
+  const vez = ++vezLuta;
+  $('gResultado').innerHTML = '<div class="caixa fraco">Calculando…</div>';
+  const r = await window.fer.lutar(liderAtual, todasContas ? 'todas' : Number($('gConta').value));
+  if (vez !== vezLuta) return;
+  if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
+  const { time, inimigos, luta, contas: lidas } = r.dados;
+  const [tom, titulo, detalhe] = veredito(luta);
+  const fontes = todasContas ? ` Contas lidas: ${lidas.map(i => 'C' + (i + 1)).join(', ')}.` : '';
+  const fraco = (tipos) => Object.keys(VANTAGEM).map(t => [t, contra(t, tipos)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(([t, m]) => chipVezes(t, m)).join('');
+  $('gResultado').innerHTML = `<div class="veredicto" style="--t:${tom}"><b>${titulo}</b><span>${detalhe}.${fontes}</span></div>
+    <div class="caixa"><h2>🏆 Melhor time ${todasContas ? 'entre todas as contas' : 'desta conta'}</h2><div class="time">${time.length ? time.map((p, i) => `<div>${sprite(p.dex, p.shiny)}<br>${i + 1}. ${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}</div>`).join('') : '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>'}</div></div>
+    <h2>Quem mandar contra cada Pokémon</h2>
+    <div class="inimigos">${inimigos.map(e => `<div class="carta ${e.shiny ? 'shiny' : ''}" style="--t:${cor(e.tipos)}">${sprite(e.dex, e.shiny)}<h3>${nomeP(e)}</h3><div class="fraco">Nv. ${e.lv}</div>${chips(e.tipos)}
+      <div class="fraqueza">Fraco contra</div>${fraco(e.tipos)}<div class="fraqueza">Seus melhores</div>
+      ${e.contra.map(p => `<div class="contra">${sprite(p.dex, p.shiny, 'mini')}${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}<span class="pilula ${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}</div>`).join('')}</div>`;
+}
+$('gModo').onclick = (e) => {
+  const b = e.target.closest('[data-modo]');
+  if (!b) return;
+  todasContas = b.dataset.modo === 'todas';
+  document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x === b));
+  $('gConta').hidden = todasContas;
+  lutar();
+};
+$('gRegiao').onclick = (e) => { const b = e.target.closest('[data-regiao]'); if (b) { regiao = b.dataset.regiao; liderAtual = null; listarLideres(); } };
+$('gTipo').onclick = (e) => { const b = e.target.closest('[data-grupo]'); if (b) { grupo = b.dataset.grupo; liderAtual = null; listarLideres(); } };
+$('gLideres').onclick = (e) => {
+  const b = e.target.closest('[data-lider]');
+  if (!b) return;
+  liderAtual = b.dataset.lider;
+  listarLideres();
+};
 $('gConta').onchange = lutar;
-$('gRegiao').onchange = listarLideres;
-$('gLider').onchange = lutar;
 
-document.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-aba]').forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== b.dataset.aba; });
-  if (b.dataset.aba === 'ginasios') abrirGinasios();
-});
+function aba(nome) {
+  document.querySelectorAll('[data-aba]').forEach(x => x.classList.toggle('on', x.dataset.aba === nome));
+  document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== nome; });
+  if (nome === 'ginasios') abrirGinasios();
+}
+document.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => aba(b.dataset.aba));
 $('atualizar').onclick = () => carregar().then(() => { if (!$('ginasios').hidden) abrirGinasios(); });
 carregar();
 </script>
