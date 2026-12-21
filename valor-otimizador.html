@@ -299,11 +299,13 @@ function trocasPorHeroi(r) {
   const porHeroi = new Map();
   for (const x of t) if (x.heroi) { if (!porHeroi.has(x.heroi.id)) porHeroi.set(x.heroi.id, []); porHeroi.get(x.heroi.id).push(x); }
   const ordemH = timeFinal.length ? timeFinal.map(x => x.id) : [...porHeroi.keys()];
-  const comMudanca = ordemH.filter(id => porHeroi.has(id));
+  // Todos os heróis do time ganham cartão, mesmo os que não mudam nada (tudo "já equipado").
+  const comMudanca = ordemH.filter(id => porHeroi.has(id) || timeFinal.some(x => x.id === id));
   if (comMudanca.length) h += `<div class="bloco">Itens, habilidades e pets</div>`;
   for (const id of comMudanca) {
-    const ls = porHeroi.get(id), he = ls[0].heroi, final = timeFinal.find(x => x.id === id);
-    h += `<div class="card"><div class="cab"><b${corDe(he)}>${esc(he.nome)}</b><span class="fraco peq">${esc(he.raridade || '')}${he.lv ? ` · nv ${he.lv}` : ''}</span>${tagsConj(final)}</div>`;
+    const ls = porHeroi.get(id) || [], final = timeFinal.find(x => x.id === id), he = ls[0]?.heroi || final;
+    const nada = !ls.length ? '<span class="tag ok">sem mudanças</span>' : '';
+    h += `<div class="card"><div class="cab"><b${corDe(he)}>${esc(he.nome)}</b><span class="fraco peq">${esc(he.raridade || '')}${he.lv ? ` · nv ${he.lv}` : ''}</span>${nada}${tagsConj(final)}</div>`;
     if (final) { h += cartaoCompleto(final, ls) + '</div>'; continue; }
     for (const x of ls) {
       if (x.tipo === 'habilidade') {
@@ -320,8 +322,6 @@ function trocasPorHeroi(r) {
     if (final) h += `<details><summary>Ver a build completa</summary>${buildCompleta(final)}</details>`;
     h += '</div>';
   }
-  const semMudanca = timeFinal.filter(x => !porHeroi.has(x.id) && !doTime.some(d => d.entra?.id === x.id));
-  if (semMudanca.length) h += `<div class="fraco peq" style="margin-top:8px">Sem mudanças: ${semMudanca.map(x => esc(x.nome)).join(', ')}</div>`;
   // Resultado de uma versão antiga do otimizador (sem as partes): mostra o texto.
   if (!timeFinal.length && t.some(x => !x.tipo || (x.tipo === 'item' && !x.heroi))) h = `<ol class="passos">${t.map(x => `<li>${esc(x.texto)}</li>`).join('')}</ol>`;
   return h;
