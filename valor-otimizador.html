@@ -72,6 +72,8 @@
   .troca .item { font-weight: 600; }
   .troca .sub { color: #8b8d9c; font-size: 11.5px; line-height: 1.4; }
   .troca .velho { color: #6b6d7c; text-decoration: line-through; }
+  .troca .attr { color: #b9bbc8; }
+  .troca .ja { color: #7fae5a; }
   .build { display: grid; grid-template-columns: 72px 1fr; gap: 2px 8px; margin-top: 4px; font-size: 12px; }
   .build span:nth-child(odd) { color: #8b8d9c; }
 </style>
@@ -245,6 +247,45 @@ function buildCompleta(x, marcarSeu) {
     `<span>Habilidades</span><span>${esc((x.habilidades || []).join(' + '))}</span>` +
     `<span>Pet</span>${x.pet ? `<span>${nomeItem(x.pet)} <span class="fraco peq">${esc([x.pet.raridade, ...(x.pet.linhas || [])].join(' · '))}${marcarSeu && !x.pet.hipo ? ' · seu' : ''}</span></span>` : '<span class="fraco">sem pet</span>'}</div>`;
 }
+// Cartão de um herói com todos os espaços, sempre na mesma ordem: habilidades, pet, arma, capacete, peitoral,
+// calça, bota e acessório. O que muda mostra de onde vem e o que sai; o resto diz "já equipado".
+// Embaixo de cada item vão as linhas de atributo, porque itens de mesmo nome têm atributos diferentes.
+const ORDEM_ESPACOS = ['arma', 'capacete', 'peitoral', 'calca', 'bota', 'acessorio'];
+const chaveEsp = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/s$/, '');
+function cartaoCompleto(final, ls) {
+  const linhaT = (esp, corpo) => `<div class="troca"><span class="esp">${esc(esp)}</span><span>${corpo}</span></div>`;
+  const attrs = (linhas) => (linhas || []).length ? `<div class="sub attr">${linhas.map(esc).join(' · ')}</div>` : '';
+  const origem = (x) => x.deOnde ? `tirar de <span${corDe(x.deOnde)}>${esc(x.deOnde.nome)}</span>` : 'do inventário';
+  const sai = (x) => x.antigo ? `<div class="sub">sai: <span class="velho">${esc(x.antigo.nome)}</span>${x.antigo.raridade ? ` ${esc(x.antigo.raridade)}` : ''}</div>` : '';
+  const ja = '<span class="ja">já equipado</span>';
+  let h = '';
+  // Habilidades
+  const tHab = ls.find(x => x.tipo === 'habilidade');
+  h += linhaT('Habilidades', tHab
+    ? `<span class="item">${esc(tHab.nova.join(' + '))}</span><div class="sub">antes: ${esc(tHab.antes.join(' + '))}</div>`
+    : `<span class="item">${esc((final.habilidades || []).join(' + ') || '—')}</span><div class="sub">${ja}</div>`);
+  // Pet
+  const tPet = ls.find(x => x.tipo === 'pet'), p = final.pet;
+  if (tPet) h += linhaT('Pet', tPet.novo
+    ? `${nomeItem(tPet.novo)}<div class="sub">${[esc(tPet.novo.raridade || ''), origem(tPet)].filter(Boolean).join(' · ')}</div>${attrs(tPet.novo.linhas || p?.linhas)}${sai(tPet)}`
+    : `<span class="item">sem pet</span>${sai(tPet)}`);
+  else h += linhaT('Pet', p ? `${nomeItem(p)}<div class="sub">${[esc(p.raridade || ''), ja].filter(Boolean).join(' · ')}</div>${attrs(p.linhas)}` : '<span class="fraco">sem pet</span><div class="sub">continua assim</div>');
+  // Itens, na ordem fixa (espaços com outro nome vão no fim)
+  const pos = (it) => { const k = ORDEM_ESPACOS.indexOf(chaveEsp(it.espaco)); return k < 0 ? 99 : k; };
+  const itens = final.itens.slice().sort((a, b) => pos(a) - pos(b));
+  for (const it of itens) {
+    const t = ls.find(x => x.tipo === 'item' && chaveEsp(x.espacoNome || x.espaco) === chaveEsp(it.espaco));
+    if (t) h += linhaT(it.espaco, t.novo
+      ? `${nomeItem(t.novo)}<div class="sub">${[subItem(t.novo), origem(t)].filter(Boolean).join(' · ')}</div>${attrs(it.linhas)}${sai(t)}`
+      : `<span class="item">deixar vazio</span>${sai(t)}`);
+    else h += linhaT(it.espaco, it.vazio ? '<span class="fraco">vazio</span><div class="sub">continua assim</div>'
+      : `${nomeItem(it)}<div class="sub">${[subItem(it), ja].filter(Boolean).join(' · ')}</div>${attrs(it.linhas)}`);
+  }
+  // Troca de item num espaço que não apareceu acima (não deve acontecer): mostra mesmo assim.
+  for (const t of ls.filter(x => x.tipo === 'item' && !itens.some(it => chaveEsp(it.espaco) === chaveEsp(x.espacoNome || x.espaco))))
+    h += linhaT(t.espacoNome || t.espaco, t.novo ? `${nomeItem(t.novo)}<div class="sub">${[subItem(t.novo), origem(t)].filter(Boolean).join(' · ')}</div>${sai(t)}` : `<span class="item">deixar vazio</span>${sai(t)}`);
+  return h;
+}
 function trocasPorHeroi(r) {
   const t = r.trocas || [], timeFinal = r.time || [];
   let h = '';
@@ -263,6 +304,7 @@ function trocasPorHeroi(r) {
   for (const id of comMudanca) {
     const ls = porHeroi.get(id), he = ls[0].heroi, final = timeFinal.find(x => x.id === id);
     h += `<div class="card"><div class="cab"><b${corDe(he)}>${esc(he.nome)}</b><span class="fraco peq">${esc(he.raridade || '')}${he.lv ? ` · nv ${he.lv}` : ''}</span>${tagsConj(final)}</div>`;
+    if (final) { h += cartaoCompleto(final, ls) + '</div>'; continue; }
     for (const x of ls) {
       if (x.tipo === 'habilidade') {
         h += `<div class="troca"><span class="esp">Habilidades</span><span><span class="item">${esc(x.nova.join(' + '))}</span><div class="sub">antes: ${esc(x.antes.join(' + '))}</div></span></div>`;
