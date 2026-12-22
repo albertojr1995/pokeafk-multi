@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <!-- Fundo citrus (cor do MacBook) -->
+    <!-- Fundo roxo neon -->
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#E4F49E"/>
-      <stop offset=".55" stop-color="#C3E06A"/>
-      <stop offset="1" stop-color="#9CC443"/>
+      <stop offset="0" stop-color="#FF8BE0"/>
+      <stop offset=".55" stop-color="#A03CFF"/>
+      <stop offset="1" stop-color="#4A10B0"/>
     </linearGradient>
     <radialGradient id="bgGlow" cx=".3" cy=".15" r=".8">
       <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/>
@@ -14,7 +14,7 @@
     <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/>
       <stop offset=".35" stop-color="#ffffff" stop-opacity=".15"/>
-      <stop offset="1" stop-color="#5d7a1c" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#2a0870" stop-opacity=".35"/>
     </linearGradient>
     <!-- Pokébola -->
     <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
@@ -30,7 +30,7 @@
       <stop offset="1" stop-color="#E4E7EE"/>
     </radialGradient>
     <filter id="soft" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#4d6614" flood-opacity=".38"/>
+      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#2a0870" flood-opacity=".38"/>
     </filter>
     <filter id="iconShadow" x="-10%" y="-10%" width="120%" height="125%">
       <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".28"/>

@@ -6,49 +6,59 @@
 <meta name="color-scheme" content="light dark">
 <style>
   /* ============================================================
-     Visual estilo macOS: vidro (vibrancy + "liquid glass"), cor de
-     destaque do sistema (--accent vem do macOS), claro e escuro.
+     Visual: janela de vidro do sistema, com um tom escuro (ou claro) por cima e
+     superfícies simples. Sem backdrop-filter: com os jogos animando ao lado, cada
+     desfoque era refeito a cada quadro e dobrava o gasto para desenhar a tela.
      ============================================================ */
   :root {
-    --accent: #B5D65A;                 /* trocada ao vivo pela cor de destaque do macOS */
-    --accent-ink: #1c2108;             /* texto sobre a cor de destaque (calculado) */
-    --accent-soft: rgba(181,214,90,.18);
-    --accent-ring: rgba(181,214,90,.55);
+    --accent: #a03cff;
+    --accent-ink: #ffffff;             /* texto sobre a cor de destaque (calculado) */
+    --accent-soft: rgba(160,60,255,.22);
+    --accent-ring: rgba(176,92,255,.7);
+    --accent-text: #d49bff;            /* destaque usado como texto ou ícone */
+    --neon: linear-gradient(135deg, #8a2bff, #d13abf);   /* o que está selecionado */
 
-    --green: #30d158; --orange: #ff9f0a; --red: #ff453a;
+    /* Situação das contas: verde = online, vermelho = fora. Não seguem a cor do app. */
+    --on: #b5d65a; --on-text: #c3e26c; --on-soft: rgba(181,214,90,.15);
+    --off: #ff5c5c; --off-soft: rgba(255,92,92,.14);
+    --orange: #ffb340; --red: #ff6b63;
 
-    --text: rgba(255,255,255,.92);
-    --text-2: rgba(235,235,245,.62);
-    --text-3: rgba(235,235,245,.32);
-    --fill: rgba(120,120,128,.24);
-    --fill-2: rgba(120,120,128,.16);
+    --text: #f0ecf8;
+    --text-2: #ada6c0;
+    --text-3: #675f7c;
+    --fill: rgba(255,255,255,.10);
+    --fill-2: rgba(255,255,255,.05);
     --hover: rgba(255,255,255,.08);
 
-    --glass: rgba(44,44,48,.42);
-    --glass-strong: rgba(36,36,40,.78);
-    --stroke: rgba(255,255,255,.10);
-    --hl: rgba(255,255,255,.16);             /* brilho na borda de cima do vidro */
-    --pane: rgba(22,22,24,.58);
-    --shadow: 0 1px 2px rgba(0,0,0,.25), 0 10px 30px rgba(0,0,0,.28);
-    --tint: .10;                             /* quanto o fundo puxa para a cor de destaque */
+    --fundo: rgba(9,7,15,.94);
+    --brilho: rgba(160,40,255,.36);
+    --glass: rgba(255,255,255,.06);
+    --glass-strong: #1a1327;
+    --stroke: rgba(210,180,255,.12);
+    --hl: rgba(255,255,255,.05);
+    --pane: #15101f;
+    --shadow: 0 6px 20px rgba(0,0,0,.34);
   }
   @media (prefers-color-scheme: light) {
     :root {
-      --accent-ink: #1c2108;
-      --text: rgba(0,0,0,.86);
-      --text-2: rgba(60,60,67,.66);
-      --text-3: rgba(60,60,67,.32);
-      --fill: rgba(120,120,128,.16);
-      --fill-2: rgba(120,120,128,.10);
-      --hover: rgba(0,0,0,.05);
-      --glass: rgba(255,255,255,.52);
-      --glass-strong: rgba(250,250,252,.86);
-      --stroke: rgba(0,0,0,.08);
-      --hl: rgba(255,255,255,.95);
-      --pane: rgba(255,255,255,.62);
-      --shadow: 0 1px 2px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.10);
-      --tint: .16;
-      --green: #28a745; --orange: #f08c00; --red: #e5332a;
+      --accent-text: #7a1fd0;
+      --on: #7fa51f; --on-text: #4f6a0c; --on-soft: rgba(127,165,31,.16);
+      --off: #d6332c; --off-soft: rgba(214,51,44,.10);
+      --text: #1d1627;
+      --text-2: #61586f;
+      --text-3: #a69db5;
+      --fill: rgba(70,30,110,.12);
+      --fill-2: rgba(70,30,110,.05);
+      --hover: rgba(70,30,110,.07);
+      --fundo: rgba(243,239,250,.9);
+      --brilho: rgba(176,110,255,.26);
+      --glass: rgba(255,255,255,.75);
+      --glass-strong: #fdfbff;
+      --stroke: rgba(70,30,110,.14);
+      --hl: rgba(255,255,255,.9);
+      --pane: #ffffff;
+      --shadow: 0 6px 20px rgba(70,30,110,.12);
+      --orange: #b26200; --red: #d12f26;
     }
   }
 
@@ -60,29 +70,32 @@
     -webkit-font-smoothing: antialiased;
     -webkit-user-select: none; user-select: none;
   }
-  /* Fundo: a janela é de vidro nativo (vibrancy). Por cima, um leve tom da cor do Mac. */
+  /* Fundo: vidro nativo da janela com o tom do app por cima. */
   body {
     display: flex; flex-direction: column;
     background:
-      radial-gradient(900px 520px at 0% 0%, color-mix(in srgb, var(--accent) calc(var(--tint) * 100%), transparent), transparent 70%),
-      radial-gradient(800px 500px at 100% 100%, color-mix(in srgb, var(--accent) calc(var(--tint) * 70%), transparent), transparent 70%);
+      radial-gradient(900px 460px at 12% -12%, var(--brilho), transparent 70%),
+      radial-gradient(700px 420px at 100% 108%, var(--accent-soft), transparent 70%),
+      var(--fundo);
   }
+  :root { --ponto-borda: #110c1c; }
+  @media (prefers-color-scheme: light) { :root { --ponto-borda: #f3effa; } }
+  :is(button, input, select):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   button { font-family: inherit; }
   input, select { -webkit-user-select: text; user-select: text; }
   svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; pointer-events: none; }
 
-  /* ---------- Vidro ("liquid glass") ---------- */
-  .glass, .seg, .btn, #ramChip, .chip.st, .ram, .bar .zoom {
+  /* ---------- Superfície dos controles ---------- */
+  .seg, .btn, #ramChip {
     background: var(--glass);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    backdrop-filter: blur(22px) saturate(180%);
-    border: .5px solid var(--stroke);
-    box-shadow: inset 0 1px 0 var(--hl), 0 1px 3px rgba(0,0,0,.10);
+    border: 1px solid var(--stroke);
+    box-shadow: inset 0 1px 0 var(--hl);
   }
 
   /* ---------- Barra de ferramentas (também é a barra de título) ---------- */
   header {
-    height: 52px; flex: none;
+    height: 42px; flex: none;
     display: flex; align-items: center; gap: 10px;
     padding: 0 12px 0 88px;                 /* espaço para os 3 botões da janela */
     -webkit-app-region: drag;
@@ -96,63 +109,71 @@
   body.win .num { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
   header > * { -webkit-app-region: no-drag; }
   header .brand { -webkit-app-region: drag; display: flex; align-items: center; gap: 9px; margin-right: 4px; }
-  .appicon { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
-  .brand .titles { display: flex; flex-direction: column; line-height: 1.15; }
+  .appicon { width: 26px; height: 26px; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.25)); }
+  .brand .titles { display: flex; align-items: baseline; gap: 10px; }
   .brand h1 { margin: 0; font: 700 13.5px "SF Pro Display", -apple-system, sans-serif; letter-spacing: -.1px; white-space: nowrap; }
   .brand .sub { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 11px; white-space: nowrap; }
 
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
   #onlineChip.live { color: var(--text); }
-  #onlineChip.live .dot { background: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
+  #onlineChip .dot { background: var(--off); }
+  #onlineChip.live .dot { background: var(--on); }
 
   .chip {
     display: inline-flex; align-items: center; gap: 6px;
     height: 26px; padding: 0 11px; border-radius: 999px;
     color: var(--text-2); font-size: 11.5px; white-space: nowrap;
   }
-  #ramChip { cursor: default; font-variant-numeric: tabular-nums; }
+  #ramChip { height: 28px; border-radius: 9px; background: var(--fill-2); cursor: default; font-variant-numeric: tabular-nums; }
   #ramChip svg { width: 14px; height: 14px; }
 
   /* Controle segmentado (cápsula com seleção deslizante) */
-  .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; }
+  .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 10px; background: var(--fill-2); }
   .seg button {
     display: inline-flex; align-items: center; gap: 6px;
-    height: 26px; padding: 0 12px; border: 0; border-radius: 999px;
+    height: 22px; padding: 0 9px; border: 0; border-radius: 7px;
     background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; cursor: default;
     transition: background .18s, color .18s, box-shadow .18s;
   }
   .seg button:hover { color: var(--text); background: var(--hover); }
   .seg button.on {
-    background: var(--accent); color: var(--accent-ink); font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.35);
+    background: var(--neon); color: var(--accent-ink); font-weight: 600;
   }
 
   .spacer { flex: 1; }
   /* Janela estreita: sobram só os botões. */
-  @media (max-width: 1250px) { header { gap: 6px; } header .brand .titles, header #ramChip { display: none; } header .btn { padding: 0 9px; } header .btn.icon { padding: 0; } }
+  @media (max-width: 1420px) { header { gap: 6px; } header .brand .titles, header #ramChip { display: none; } header .btn { padding: 0 9px; } header .btn.icon { padding: 0; } }
+  @media (max-width: 1080px) { header .btn:not(.icon, .upd) svg.i { display: none; } }
+  @media (max-width: 1000px) { header { gap: 4px; } header .brand, .pane .ram, .pane .st .txt { display: none; } header .btn:not(.icon) { padding: 0 7px; font-size: 12px; } }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    height: 30px; padding: 0 13px; border-radius: 999px; white-space: nowrap;
+    height: 32px; padding: 0 12px; border-radius: 10px; white-space: nowrap;
     color: var(--text); font-size: 12.5px; font-weight: 500; cursor: default;
     transition: background .15s, transform .08s, filter .15s;
   }
-  .btn:hover { background: color-mix(in srgb, var(--glass) 70%, var(--text) 8%); }
+  .btn:hover { background: var(--fill); }
   .btn:active { transform: scale(.97); }
   .btn.primary {
-    background: var(--accent); color: var(--accent-ink); font-weight: 600; border-color: transparent;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 4px 14px var(--accent-soft);
+    background: var(--neon); color: var(--accent-ink); font-weight: 600; border-color: transparent;
+    box-shadow: 0 3px 14px var(--accent-soft);
   }
-  .btn.primary:hover { filter: brightness(1.05); background: var(--accent); }
-  .btn.active { color: var(--accent); }
-  .btn.icon { width: 30px; padding: 0; }
-  header .btn.primary { background: var(--glass); color: var(--text); font-weight: 500; box-shadow: inset 0 1px 0 var(--hl), 0 1px 3px rgba(0,0,0,.10); border: .5px solid var(--stroke); }
-  header .btn.primary svg { color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.12); background: var(--neon); }
+  .btn.active { color: var(--accent-text); border-color: var(--accent-ring); background: var(--accent-soft); }
+  .btn.icon { width: 32px; padding: 0; }
+  .btn[disabled] { opacity: .6; }
+  /* Ferramentas do jogo e controles gerais: grupos de botões colados. */
+  header .btn { height: 28px; border-radius: 9px; }
+  .juntos { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--stroke); border-radius: 10px; background: var(--fill-2); }
+  header .juntos .btn { height: 22px; border-color: transparent; background: transparent; box-shadow: none; border-radius: 7px; color: var(--text-2); }
+  header .juntos .btn.icon { width: 28px; }
+  header .juntos .btn:hover { background: var(--hover); color: var(--text); }
+  header .juntos .btn.active { background: var(--accent-soft); color: var(--accent-text); }
 
   /* ---------- Grade de contas ---------- */
   .corpo { flex: 1; display: flex; min-height: 0; }
   .grid { min-width: 0; }
-  #lateral { width: 340px; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 2px 0 10px 10px; min-height: 0; }
+  #lateral { width: 340px; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px 8px; min-height: 0; }
   #lateral:not(:has(> aside:not([hidden]))) { display: none; }
   #lateral aside { border-radius: 16px; overflow: hidden; border: .5px solid var(--stroke); min-height: 0; }
   #lateral aside[hidden] { display: none; }
@@ -165,27 +186,26 @@
   .palco { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
 
   /* Barra lateral: um botão por jogo. */
-  #jogos { width: 58px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 2px 0 10px 8px; }
-  #jogos button { width: 50px; height: 56px; border: .5px solid var(--stroke); border-radius: 16px; background: var(--glass); color: var(--text-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; font-weight: 600; cursor: default; box-shadow: inset 0 1px 0 var(--hl); }
-  #jogos button svg.i { width: 20px; height: 20px; }
-  #jogos button:hover { color: var(--text); }
+  #jogos { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0 8px 6px; overflow-y: auto; scrollbar-width: none; }
+  #jogos button { position: relative; width: 34px; height: 34px; padding: 0; flex: none; display: grid; place-items: center; border: 1px solid var(--stroke); border-radius: 50%; background: var(--fill-2); color: var(--text-2); cursor: default; transition: background .15s, color .15s, border-color .15s; }
+  #jogos button svg.i { width: 19px; height: 19px; }
+  /* O botão do jogo (as 4 contas juntas): ícone preenchido. */
+  #jogos button[data-jogo] { width: 38px; height: 38px; }
+  #jogos button[data-jogo] svg.i { width: 23px; height: 23px; }
+  #jogos button:hover { color: var(--text); background: var(--hover); }
   #jogos button.desligado { opacity: .4; }
-  #menuJogo { position: fixed; z-index: 10; padding: 5px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); box-shadow: 0 8px 28px rgba(0,0,0,.35); backdrop-filter: blur(30px); }
+  #menuJogo { position: fixed; z-index: 10; padding: 5px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
   #menuJogo[hidden] { display: none; }
   #menuJogo button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: default; }
   #menuJogo button:hover { background: var(--hover); }
-  #jogos button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-  /* Os botões das contas: menores, com o número e uma bolinha de situação. */
-  #jogos { gap: 5px; overflow-y: auto; scrollbar-width: none; }
-  #jogos button[data-jogo] { height: 30px; flex: none; flex-direction: row; font-size: 10.5px; border-radius: 10px; }
-  #jogos button[data-jogo] + button[data-conta] { margin-top: 2px; }
-  #jogos button[data-conta] { position: relative; width: 44px; height: 44px; flex: none; border-radius: 14px; gap: 1px; }
-  #jogos button[data-conta] .ponto { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
-  #jogos button[data-conta] .ponto.ok { background: var(--accent); }
-  #jogos button[data-conta] .ponto.warn { background: var(--orange); }
-  #jogos button[data-conta].on .ponto.ok { background: var(--accent-ink); }
-  #jogos .grupo { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-  #jogos hr { width: 30px; flex: none; border: 0; border-top: 1px solid var(--stroke); margin: 5px 0; }
+  #jogos button.on { background: var(--neon); color: var(--accent-ink); border-color: transparent; }
+  /* Uma conta em tela cheia: quem acende é ela; o jogo fica só marcado. */
+  #jogos:has([data-conta].on) [data-jogo].on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-ring); }
+  #jogos .ponto { position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ponto-borda); background: var(--text-3); }
+  #jogos .ponto.ok { background: var(--on); }
+  #jogos .ponto.off { background: var(--off); }
+  #jogos .grupo { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #jogos hr { width: 24px; flex: none; border: 0; border-top: 1px solid var(--stroke); margin: 4px 0; }
 
   /* VALOR IDLE: grade 2×2; com uma conta em foco, as outras ficam do mesmo tamanho, escondidas e sem desenhar. */
   .grid.valor { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
@@ -196,31 +216,33 @@
 
   /* O jogo que não está na tela continua aberto e do mesmo tamanho, só escondido. */
   body:not(.jogo-valor) #valor, body.jogo-valor #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
-  /* Na aba do VALOR IDLE, a lateral mostra só o otimizador; no PokeAFK, o otimizador some. */
-  body.jogo-valor #lateral > aside:not(#otimPainel), body:not(.jogo-valor) #otimPainel { display: none !important; }
-  body.jogo-valor #lateral:not(:has(> #otimPainel:not([hidden]))), body.jogo-valor.valor-simples #lateral { display: none !important; }
-  body.jogo-valor #lateral { width: 400px; }
-  #otimPainel { flex: 1; }
-  body:not(.jogo-valor) #otimBtn { display: none; }
+  /* A lateral (Monitor e Hunts) é só do PokeAFK. */
+  body.jogo-valor #lateral { display: none !important; }
 
   /* Modo simples do VALOR IDLE: as contas ficam escondidas e o resumo toma a tela. */
   #resumoValor { display: none; flex: 1; min-width: 0; gap: 10px; padding: 2px 10px 10px; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr 1fr; }
   body.jogo-valor.valor-simples #resumoValor { display: grid; }
   body.jogo-valor.valor-simples #valor { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
-  #resumoValor .cartao { background: var(--pane); border: .5px solid var(--stroke); border-radius: 20px; padding: 18px 20px; box-shadow: inset 0 1px 0 var(--hl), var(--shadow); min-height: 0; overflow: auto; font-size: clamp(13px, 1.2vw, 18px); }
-  #resumoValor .total { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 48px; }
-  #resumoValor h3 { margin: 0 0 4px; font-size: 1.25em; }
-  #resumoValor small { display: block; color: var(--text-2); font-size: .8em; }
-  #resumoValor b.v { font-size: 1.7em; font-variant-numeric: tabular-nums; }
-  #resumoValor .linha { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: .5px solid var(--stroke); font-variant-numeric: tabular-nums; }
-  #resumoValor .linha span { color: var(--text-2); }
-  body.jogo-valor header :is(.seg, #monitorBtn, #huntsBtn, #ferBtn) { display: none !important; }
+  #resumoValor .cartao { background: var(--pane); border: 1px solid var(--stroke); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); min-height: 0; overflow: auto; font-size: clamp(13px, 1.1vw, 17px); display: flex; flex-direction: column; }
+  #resumoValor .total { grid-column: 1 / -1; padding: 12px 20px; }
+  #resumoValor .total div { display: flex; align-items: baseline; gap: 12px; }
+  #resumoValor h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.2em; }
+  #resumoValor h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  #resumoValor .on h3::before { background: var(--on); }
+  #resumoValor small { display: block; color: var(--text-2); font-size: .82em; }
+  #resumoValor h3 + small { margin: 2px 0 14px 17px; }
+  #resumoValor b.v { font-size: 1.6em; font-variant-numeric: tabular-nums; color: var(--accent-text); }
+  #resumoValor .dados { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+  #resumoValor .linha { display: flex; flex-direction: column; justify-content: center; padding: 8px 16px; border-radius: 11px; background: var(--fill-2); font-variant-numeric: tabular-nums; min-width: 0; }
+  #resumoValor .linha span { display: block; color: var(--text-2); font-size: .8em; margin-bottom: 2px; }
+  #resumoValor .linha b { font-size: 1.25em; font-weight: 600; overflow-wrap: anywhere; }
+  body.jogo-valor header :is(.seg, #ferramentasAfk) { display: none !important; }
   body.simples #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
   body.simples #monitorPainel { flex: 1 !important; }
   body.simples #huntsPainel, body.simples #huntsBtn, body.simples header .seg { display: none; }
-  .grid { flex: 1; display: grid; gap: 10px; padding: 2px 10px 10px; min-height: 0; }
+  .grid { flex: 1; display: grid; gap: 8px; padding: 2px 8px 8px; min-height: 0; }
   .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
   .grid.l-solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
@@ -229,13 +251,11 @@
   .pane {
     position: relative;
     display: flex; flex-direction: column; min-width: 0; min-height: 0;
-    border-radius: 20px; overflow: hidden;
+    border-radius: 14px; overflow: hidden;
     background: var(--pane);
-    -webkit-backdrop-filter: blur(30px) saturate(170%);
-    backdrop-filter: blur(30px) saturate(170%);
-    border: .5px solid var(--stroke);
-    box-shadow: inset 0 1px 0 var(--hl), var(--shadow);
-    transition: box-shadow .25s;
+    border: 1px solid var(--stroke);
+    box-shadow: var(--shadow);
+    transition: border-color .25s;
   }
   /* Trocar contas de lugar: arrastar a barra de uma conta e soltar sobre outra. */
   .grid:not(.solo):not(.l-solo) .bar { cursor: grab; }
@@ -243,21 +263,22 @@
   body.arrastando webview { pointer-events: none; }
   .pane.arrastada { opacity: .55; }
   .pane.alvo { box-shadow: 0 0 0 2px var(--accent), var(--shadow) !important; }
-  .pane.online { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1.5px var(--accent-ring), var(--shadow); }
-  .pane.warn { box-shadow: inset 0 1px 0 var(--hl), 0 0 0 1px color-mix(in srgb, var(--orange) 30%, transparent), var(--shadow); }
+  .pane.online { border-color: color-mix(in srgb, var(--accent) 38%, transparent); }
+  .pane.warn { border-color: color-mix(in srgb, var(--off) 60%, transparent); }
 
   .bar {
     display: flex; align-items: center; gap: 7px;
-    height: 44px; padding: 0 8px 0 9px; flex: none;
+    height: 34px; padding: 0 6px 0 7px; flex: none;
+    border-bottom: 1px solid var(--stroke);
   }
   .num {
-    width: 24px; height: 24px; border-radius: 50%; flex: none;
+    width: 22px; height: 22px; border-radius: 50%; flex: none;
     display: grid; place-items: center;
     background: var(--fill); color: var(--text-2);
     font: 700 11.5px "SF Pro Rounded", -apple-system, sans-serif;
     transition: background .2s, color .2s;
   }
-  .pane.online .num { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .pane.online .num { background: var(--neon); color: var(--accent-ink); }
   .bar input.name {
     min-width: 40px; width: 104px; flex: 0 1 auto;
     background: transparent; border: 0; border-radius: 6px;
@@ -266,38 +287,37 @@
   .bar input.name:hover { background: var(--hover); }
   .bar input.name:focus { outline: none; background: var(--fill-2); box-shadow: 0 0 0 3px var(--accent-ring); }
 
-  .chip.st { height: 24px; padding: 0 10px; font-size: 11.5px; min-width: 0; overflow: hidden; }
+  .chip.st { height: 22px; padding: 0 9px; background: var(--fill-2); font-size: 11.5px; min-width: 0; overflow: hidden; }
   .st .txt { overflow: hidden; text-overflow: ellipsis; }
-  .st.ok { color: var(--text); }
-  .st.ok .dot { background: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
-  .st.warn { color: var(--orange); }
-  .st.warn .dot { background: var(--orange); }
+  .st.ok { color: var(--on-text); background: var(--on-soft); }
+  .st.ok .dot { background: var(--on); }
+  .st.warn, .pane.off .st { color: var(--off); background: var(--off-soft); }
+  .st.warn .dot, .pane.off .st .dot { background: var(--off); }
   .st.load .dot { background: var(--text-2); animation: pulse 1.1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
 
-  .ram { height: 24px; padding: 0 9px; font-size: 11px; flex: none; font-variant-numeric: tabular-nums; cursor: default; color: var(--text-2); }
-  #ramPainel { position: fixed; z-index: 60; width: 340px; padding: 12px 14px; border-radius: 14px; background: #1d1d27; color: #eceef3; border: 1px solid #ffffff22; box-shadow: 0 14px 40px #0008; font-size: 12.5px; line-height: 1.45; }
+  .ram { height: 24px; padding: 0 4px; font-size: 11px; flex: none; font-variant-numeric: tabular-nums; cursor: default; color: var(--text-2); }
+  #ramPainel { position: fixed; z-index: 60; width: 340px; padding: 14px 16px; border-radius: 14px; background: var(--glass-strong); color: var(--text); border: 1px solid var(--stroke); box-shadow: 0 14px 40px rgba(0,0,0,.4); font-size: 12.5px; line-height: 1.45; }
   #ramPainel[hidden] { display: none; }
-  #ramPainel .tit { font-size: 15px; font-weight: 700; color: #B5D65A; }
-  #ramPainel .sub { color: #b4b6c6; margin-top: 4px; }
+  #ramPainel .tit { font-size: 15px; font-weight: 700; color: var(--accent-text); }
+  #ramPainel .sub { color: var(--text-2); margin-top: 4px; }
   #ramPainel .pesada { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
-  #ramPainel .btn { color: #eceef3; }
   .ram.warn, #ramChip.warn { color: var(--orange); }
   .ram.bad, #ramChip.bad { color: var(--red); }
 
   .tools { display: flex; align-items: center; gap: 1px; flex: none; }
   .ib {
-    width: 28px; height: 28px; border-radius: 50%; border: 0;
+    width: 26px; height: 26px; border-radius: 8px; border: 0;
     display: grid; place-items: center;
     background: transparent; color: var(--text-2); cursor: default;
     transition: background .15s, color .15s;
   }
   .ib:hover { background: var(--hover); color: var(--text); }
   .ib:active { background: var(--fill); }
-  .ib.has { color: var(--accent); }
+  .ib.has { color: var(--accent-text); }
   .ib.danger:hover { color: var(--red); }
-  .bar .zoom { display: flex; align-items: center; height: 26px; border-radius: 999px; margin-right: 2px; }
-  .zoom .ib { width: 24px; height: 24px; }
+  .bar .zoom { display: flex; align-items: center; height: 24px; border-radius: 8px; background: var(--fill-2); margin-right: 2px; }
+  .zoom .ib { width: 22px; height: 22px; }
   .zoom .ib svg { width: 12px; height: 12px; }
   .zoom .zv { font-size: 11px; color: var(--text-2); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
   .sep { width: 1px; height: 16px; background: var(--stroke); margin: 0 3px; }
@@ -307,7 +327,7 @@
   .grid.l-1x4 .ram { display: none; }
   .grid.l-1x4 .bar input.name { min-width: 64px; }
 
-  webview { flex: 1; width: 100%; min-height: 0; background: #000; border-radius: 0 0 19px 19px; overflow: hidden; }
+  webview { flex: 1; width: 100%; min-height: 0; background: #000; border-radius: 0 0 13px 13px; overflow: hidden; }
 
   .offmsg {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
@@ -324,21 +344,19 @@
 
   /* ---------- Folhas (diálogos) no estilo Ajustes do Sistema ---------- */
   dialog {
-    width: 460px; padding: 0; border-radius: 24px;
+    width: 460px; padding: 0; border-radius: 18px;
     background: var(--glass-strong); color: var(--text);
-    -webkit-backdrop-filter: blur(40px) saturate(180%);
-    backdrop-filter: blur(40px) saturate(180%);
     border: .5px solid var(--stroke);
     box-shadow: inset 0 1px 0 var(--hl), 0 30px 80px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.2);
   }
   dialog[open] { animation: pop .22s cubic-bezier(.2,.9,.3,1.2); }
   @keyframes pop { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
-  dialog::backdrop { background: rgba(0,0,0,.22); }
+  dialog::backdrop { background: rgba(8,8,14,.55); }
   .dhead { display: flex; align-items: center; gap: 12px; padding: 22px 22px 4px; }
   .dhead .logo {
     width: 40px; height: 40px; border-radius: 11px; flex: none;
     display: grid; place-items: center;
-    background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+    background: var(--neon);
     color: var(--accent-ink);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 2px 8px var(--accent-soft);
   }
@@ -357,6 +375,7 @@
   .row .tl { min-width: 0; }
   .row .tl b { display: block; font-weight: 500; font-size: 13px; }
   .row .tl span { display: block; color: var(--text-2); font-size: 11.5px; margin-top: 1px; }
+  .row .tl b span { display: inline; color: inherit; font-size: inherit; }
   .toggle { cursor: default; }
 
   .field { padding: 10px 12px; }
@@ -388,14 +407,14 @@
     display: flex; gap: 9px; margin-top: 12px; padding: 10px 12px; border-radius: 12px;
     background: var(--accent-soft); color: var(--text-2); font-size: 11.5px;
   }
-  .note svg { width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
+  .note svg { width: 15px; height: 15px; margin-top: 1px; color: var(--accent-text); }
   .dfoot { display: flex; gap: 8px; padding: 18px 22px 20px; }
   .btn.ghost-danger { background: transparent; border-color: transparent; box-shadow: none; color: var(--red); }
   .btn.ghost-danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
-  /* Botão de atualização no topo (destaque citrus, pulsando de leve) */
-  header .btn.upd { background: var(--accent); color: var(--accent-ink); font-weight: 600; border-color: transparent;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 0 var(--accent-ring); animation: chama 2.4s ease-in-out infinite; }
+  /* Botão de atualização no topo (roxo neon, pulsando de leve) */
+  header .btn.upd { background: var(--neon); color: var(--accent-ink); font-weight: 600; border-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 0 var(--accent-ring); animation: chama 2.4s ease-in-out 5; }
   header .btn.upd svg { color: var(--accent-ink); }
   header .btn.upd[disabled] { animation: none; opacity: .85; }
   @keyframes chama { 50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 5px transparent; } 0% { box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 3px rgba(0,0,0,.18), 0 0 0 0 var(--accent-ring); } }
@@ -411,21 +430,24 @@
     </div>
   </div>
   <span class="chip" id="ramChip" title="Memória"><svg class="i" viewBox="0 0 24 24"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></svg><span id="ramTxt">RAM …</span></span>
-  <button class="btn" id="limparRam" title="Joga fora a memória que as contas já não usam, sem recarregar nem desconectar">Liberar RAM</button>
+  <button class="btn" id="limparRam" title="Joga fora a memória que as contas já não usam, sem recarregar nem desconectar"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="m6 16 8.5-11.5a2 2 0 0 1 2.8-.4l1.6 1.2a2 2 0 0 1 .4 2.8L13 16.5"/><path d="M6 16h7"/></svg><span>Liberar RAM</span></button>
   <div class="seg">
     <button data-layout="2x2" title="Grade 2×2"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="14" y="14" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/></svg></button>
     <button data-layout="1x4" title="Lado a lado"><svg class="i" viewBox="0 0 24 24"><rect width="4" height="18" x="2" y="3" rx="1.5"/><rect width="4" height="18" x="7.3" y="3" rx="1.5"/><rect width="4" height="18" x="12.6" y="3" rx="1.5"/><rect width="4" height="18" x="18" y="3" rx="1.5"/></svg></button>
   </div>
   <span class="spacer"></span>
   <button class="btn primary upd" id="updBtn" style="display:none"></button>
-  <button class="btn primary" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela">Modo simples</button>
-  <button class="btn primary" id="monitorBtn" title="Números das 4 contas numa janela pequena">Monitor</button>
-  <button class="btn primary" id="otimBtn" title="Melhor time e builds de cada conta do VALOR IDLE (só recomenda; você aplica no jogo)">Otimizar</button>
-  <button class="btn primary" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta">Hunts</button>
-  <button class="btn primary" id="ferBtn" title="Box, comparador e ginásios do PokeAFK">Ferramentas</button>
-  <button class="btn icon" id="muteAll"></button>
-  <button class="btn icon" id="settingsBtn" title="Configurações"></button>
-  <button class="btn icon" id="reloadAll" title="Recarregar todas"></button>
+  <button class="btn" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg><span>Modo simples</span></button>
+  <div class="juntos" id="ferramentasAfk">
+    <button class="btn" id="monitorBtn" title="Números das 4 contas numa janela pequena"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Monitor</button>
+    <button class="btn" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Hunts</button>
+    <button class="btn" id="ferBtn" title="Box, comparador e ginásios do PokeAFK"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>Ferramentas</button>
+  </div>
+  <div class="juntos">
+    <button class="btn icon" id="muteAll"></button>
+    <button class="btn icon" id="reloadAll" title="Recarregar todas"></button>
+    <button class="btn icon" id="settingsBtn" title="Configurações"></button>
+  </div>
 </header>
 
 <div id="ramPainel" hidden></div>
@@ -437,7 +459,6 @@
   <div id="lateral">
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
-    <aside id="otimPainel" hidden><iframe src="valor-otimizador.html" title="Otimizador VALOR IDLE"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
   <main class="grid valor" id="valor"></main>
@@ -521,7 +542,7 @@
 </dialog>
 
 <script>
-// Cor de destaque do macOS (no seu Mac: citrus). Atualiza ao vivo se mudar nos Ajustes.
+// Cor de destaque: vem do main.js (roxo neon).
 // Sistema: Mac ou Windows (muda só o lugar dos botões da janela, a fonte e alguns textos).
 const ehMac = window.plataforma === 'darwin';
 document.body.classList.add(ehMac ? 'mac' : 'win');
@@ -595,7 +616,7 @@ function ativarTroca(area, lista, chave) {
     const o = store.get(chave, null), ids = lista().map(p => p.i);
     return Array.isArray(o) && o.length === ids.length && ids.every(i => o.includes(i)) ? o : ids;
   };
-  // Avisa quem mostra as contas em lista (abas, otimizador) que a ordem mudou.
+  // Avisa quem mostra as contas em lista (barra lateral) que a ordem mudou.
   const aplicar = () => {
     ordem().forEach((i, pos) => { const p = lista().find(q => q.i === i); if (p) p.el.style.order = pos; });
     area.dispatchEvent(new Event('ordem'));
@@ -812,12 +833,14 @@ function refreshHeader() {
   muteAllBtn.classList.toggle('active', !anyOn);
   marcarAtalhos();
 }
-// Barra lateral: o nome do jogo mostra as 4 contas juntas; cada botão numerado abre uma em tela cheia.
+// Barra lateral: o nome do jogo mostra as 4 contas juntas; cada botão com o ícone do jogo abre uma em tela cheia.
 const barra = document.getElementById('jogos');
 const BOLA = svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h6"/><path d="M15 12h6"/><circle cx="12" cy="12" r="3"/>');
 const ESCUDO = svg('<path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6Z"/>');
-const botoesDe = (jogo, icone) => `<div class="grupo">${[0, 1, 2, 3].map(i => `<button data-conta="${jogo}:${i}">${icone}<span>${i + 1}</span><span class="ponto"></span></button>`).join('')}</div>`;
-barra.innerHTML = `<button data-jogo="pokeafk" class="on">AFK</button>${botoesDe('pokeafk', BOLA)}<hr><button data-jogo="valoridle">VALOR</button>${botoesDe('valoridle', ESCUDO)}`;
+const BOLA_CHEIA = svg('<path d="M3 11a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z" fill="currentColor" stroke="none"/><path d="M3 13a9 9 0 0 0 18 0h-5a4 4 0 0 1-8 0Z" fill="currentColor" stroke="none" opacity=".6"/><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/>');
+const ESCUDO_CHEIO = svg('<path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6Z" fill="currentColor" stroke="none" opacity=".6"/><path d="M12 3l8 3v5c0 5-3.5 8.5-8 10Z" fill="currentColor" stroke="none"/>');
+const botoesDe = (jogo, icone) => `<div class="grupo">${[0, 1, 2, 3].map(i => `<button data-conta="${jogo}:${i}">${icone}<span class="ponto"></span></button>`).join('')}</div>`;
+barra.innerHTML = `<button data-jogo="pokeafk" class="on">${BOLA_CHEIA}</button>${botoesDe('pokeafk', BOLA)}<hr><button data-jogo="valoridle">${ESCUDO_CHEIO}</button>${botoesDe('valoridle', ESCUDO)}`;
 
 function marcarAtalhos() {
   const valor = !!window.valorIdle?.ativo();
@@ -833,7 +856,7 @@ function marcarAtalhos() {
       const p = lista.find(x => x.i === i);
       b.style.order = Math.max(0, ordem.indexOf(i));   // segue a ordem da grade (contas trocadas de lugar)
       b.classList.toggle('on', naTela && !!p && p === emFoco);
-      b.querySelector('.ponto').className = 'ponto' + (p?.online ? ' ok' : p?.el.classList.contains('warn') ? ' warn' : '');
+      b.querySelector('.ponto').className = 'ponto' + (p?.online ? ' ok' : !p?.wv || p.el.classList.contains('warn') ? ' off' : '');   // verde, vermelho ou cinza (carregando)
       b.title = `${nomeJogo}: ${p?.el.querySelector('input.name').value || 'Conta ' + (i + 1)} em tela cheia`;
     });
   }
@@ -1120,7 +1143,7 @@ window.monitorLateral?.aoMudar(estado => { estadoMonitor = estado; mostrarMonito
 function rotuloSimples() {
   const ligado = window.valorIdle?.ativo() ? window.valorIdle.emSimples() : modoSimples;
   simplesBtn.classList.toggle('active', ligado);
-  simplesBtn.textContent = ligado ? 'Ver os jogos' : 'Modo simples';
+  simplesBtn.querySelector('span').textContent = ligado ? 'Ver os jogos' : 'Modo simples';
   marcarAtalhos();
 }
 simplesBtn.onclick = () => {
@@ -1217,7 +1240,7 @@ const idDaConta = (p) => { try { return p.wv ? p.wv.getWebContentsId() : null; }
 limparBtn.onclick = async () => {
   if (!window.memoria || limparBtn.disabled) return;
   limparBtn.disabled = true;
-  limparBtn.textContent = 'Liberando…';
+  limparBtn.querySelector('span').textContent = 'Liberando…';
   ramPainel.hidden = true;
   try {
     const valor = window.valorIdle?.contas() || [];
@@ -1249,7 +1272,7 @@ limparBtn.onclick = async () => {
     ramPainel.style.top = r.bottom + 8 + 'px';
     ramPainel.hidden = false;
     medirMemoria();
-  } catch {} finally { limparBtn.disabled = false; limparBtn.textContent = 'Liberar RAM'; }
+  } catch {} finally { limparBtn.disabled = false; limparBtn.querySelector('span').textContent = 'Liberar RAM'; }
 };
 document.addEventListener('pointerdown', (e) => { if (!ramPainel.contains(e.target)) ramPainel.hidden = true; });
 window.addEventListener('blur', () => { ramPainel.hidden = true; });   // clique dentro de uma conta

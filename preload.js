@@ -69,16 +69,6 @@ contextBridge.exposeInMainWorld('conforto', {
   aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });
 
-// Otimizador do VALOR IDLE: lê o save de cada conta (só leitura).
-contextBridge.exposeInMainWorld('valorOtim', {
-  lerSaves: (ids, telas) => ipcRenderer.invoke('votim:lerSaves', ids, telas),
-  estado: () => ipcRenderer.invoke('votim:estado'),
-  otimizar: (conta, opc) => ipcRenderer.invoke('votim:otimizar', conta, opc),
-  cancelar: (conta) => ipcRenderer.invoke('votim:cancelar', conta),
-  analisar: (conta, modo) => ipcRenderer.invoke('votim:analisar', conta, modo),
-  aoOtim: (cb) => ipcRenderer.on('votim:otim', (_e, conta, o) => cb(conta, o)),
-});
-
 // Atualização automática pelo GitHub.
 contextBridge.exposeInMainWorld('atualizador', {
   versao: () => ipcRenderer.invoke('upd:versao'),

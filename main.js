@@ -27,8 +27,6 @@ require('./hunts')(monitor);
 require('./ferramentas')(monitor);
 // Atalhos de teclado.
 require('./conforto')();
-// Otimizador de time e builds do VALOR IDLE: só lê o save e recomenda.
-require('./valor-otimizador')();
 
 // ---- Credenciais: senha criptografada pelas Chaves (Keychain) do macOS, só abre neste usuário do Mac ----
 // Chave = "<idDoJogo>:<conta 0-3>"
@@ -118,7 +116,7 @@ function createWindow() {
       // macOS: vidro (vibrancy) e botões coloridos à esquerda
       vibrancy: 'under-window',
       visualEffectState: 'active',
-      trafficLightPosition: { x: 18, y: 19 },
+      trafficLightPosition: { x: 18, y: 14 },
     } : {
       // Windows 11: vidro (acrílico) e botões da janela à direita, sobre a barra do app
       backgroundMaterial: 'acrylic',
@@ -285,13 +283,13 @@ ipcMain.on('energia:tela', (_e, ligado) => {
   if (!ligado && bloqueioTela !== null) { powerSaveBlocker.stop(bloqueioTela); bloqueioTela = null; }
 });
 
-// Cor de destaque: citrus fixo (cor do MacBook), igual no Mac e no Windows.
-function corDestaque() { return '#B5D65A'; }
+// Cor de destaque: roxo neon fixo, igual no Mac e no Windows.
+function corDestaque() { return '#a03cff'; }
 
 // Windows: botões da janela (minimizar/maximizar/fechar) transparentes sobre a barra do app.
 function overlayWindows() {
   const escuro = nativeTheme.shouldUseDarkColors;
-  return { color: '#00000000', symbolColor: escuro ? '#eceef3' : '#1d1d1f', height: 52 };
+  return { color: '#00000000', symbolColor: escuro ? '#f0ecf8' : '#1d1627', height: 42 };
 }
 ipcMain.handle('cor:atual', () => corDestaque());
 
