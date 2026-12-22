@@ -25,7 +25,7 @@ const monitor = require('./monitor')();
 require('./hunts')(monitor);
 // Box, comparador e ginásios, numa janela própria.
 require('./ferramentas')(monitor);
-// Atalhos, bandeja e lives.
+// Atalhos de teclado.
 require('./conforto')();
 // Otimizador de time e builds do VALOR IDLE: só lê o save e recomenda.
 require('./valor-otimizador')();

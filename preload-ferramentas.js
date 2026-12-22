@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('fer', {
   especies: () => ipcRenderer.invoke('fer:especies'),
   montar: (p) => ipcRenderer.invoke('fer:montar', p),
   ginasios: () => ipcRenderer.invoke('fer:ginasios'),
-  lutar: (id, conta) => ipcRenderer.invoke('fer:lutar', id, conta),
+  lutar: (id, conta, todas) => ipcRenderer.invoke('fer:lutar', id, conta, todas),
+  nivel: (id, conta, todas) => ipcRenderer.invoke('fer:nivel', id, conta, todas),
+  compras: (id, conta, todas) => ipcRenderer.invoke('fer:compras', id, conta, todas),
   copiar: (r) => ipcRenderer.invoke('fer:copiar', r),
 });

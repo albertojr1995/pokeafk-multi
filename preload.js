@@ -65,7 +65,6 @@ contextBridge.exposeInMainWorld('huntsLateral', {
 contextBridge.exposeInMainWorld('ferramentas', { abrir: () => ipcRenderer.send('ferramentas:abrir') });
 
 contextBridge.exposeInMainWorld('conforto', {
-  esconder: () => ipcRenderer.send('janela:esconder'),
   aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });
 

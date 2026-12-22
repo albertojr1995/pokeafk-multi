@@ -1,7 +1,10 @@
 // Roda dentro da janela escondida com o código do jogo (sem login). Só chama as contas do próprio jogo.
+const criarLuta = require('./ginasio-luta');
+
 module.exports = `
 (() => {
   if (window.__fer) return true;
+  const luta = (${criarLuta.toString()})();
   const x = () => { if (!globalThis.__pkx) throw new Error('o cálculo do jogo mudou de formato'); return globalThis.__pkx; };
   const CHAVES = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const montar = (p) => {
@@ -19,7 +22,9 @@ module.exports = `
     };
   };
 
-  // Times dos líderes: vêm dos próprios arquivos do site.
+  // Times dos líderes, golpes, TMs e regras da arena: vêm dos próprios arquivos do site.
+  const ORDEM_REGIOES = ['kanto', 'johto', 'hoenn', 'outland', 'frontier'];   // a da janela GINÁSIOS do jogo
+  const ordemDe = (r) => { const i = ORDEM_REGIOES.indexOf(r.id); return i < 0 ? ORDEM_REGIOES.length : i; };
   let dados = null;
   async function carregar() {
     if (dados) return dados;
@@ -45,10 +50,182 @@ module.exports = `
       }
     }
     if (!times || !regioes) throw new Error('não achei os times dos líderes no jogo');
-    return (dados = { times, regioes });
+    regioes = [...regioes].sort((a, b) => ordemDe(a) - ordemDe(b));
+    // As demais tabelas são reconhecidas pelo formato, porque os nomes internos mudam a cada versão.
+    let golpes = null, taticas = null, tms = null, arena = null, forma = null;
+    for (const [a, fonte] of fontes) {
+      if (!/EARTHQUAKE|tm-fire-punch|npcPickMs|formMoves:/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
+      let mod; try { mod = await import(a); } catch { continue; }
+      for (const v of Object.values(mod)) {
+        if (typeof v === 'function') { if (!forma && v.length === 2 && String(v).includes('formMoves:')) forma = v; continue; }
+        if (!v || typeof v !== 'object') continue;
+        if (v[89]?.key === 'EARTHQUAKE') { if (v[89].category) golpes ??= v; else if (v[89].shape) taticas ??= v; }
+        if (v['tm-fire-punch']?.dex && Object.keys(v).length > Object.keys(tms || {}).length) tms = v;
+        if (v.arena?.npcPickMs && v.arena.limitMs) arena ??= v.arena;
+      }
+    }
+    return (dados = { times, regioes, golpes, taticas, tms, arena, forma });
   }
 
   const lider = (g, tipo) => ({ retrato: g.portrait || '', ace: g.ace?.dex, tipoPokemon: g.type || '', id: g.trainer, nome: g.name, tipo, cidade: g.city || '', insignia: g.badge || null });
+
+  // ---- Luta contra um líder ----
+  // conta: { teto: nível do treinador, faixa: uids com a Faixa do Sensei }
+  const SHINY_LIDER = 1.1;   // os shinies dos líderes têm bônus menor que os do jogador (guia do jogo)
+  const DESVIO = { gyms: [.1, .14, .18, .22, .26, .3, .34, .38], champion: .6 };
+  const TRAVA_LIVRE_MS = 48 * 3600000;   // trocado: 24 h parado no PC, dentro da trava de 72 h
+
+  async function preparar(id) {
+    const d = await carregar();
+    const time = d.times[id];
+    if (!time) throw new Error('líder sem time');
+    let desvio = 0;
+    const tabela = d.arena?.dodge?.gyms ? d.arena.dodge : DESVIO;
+    for (const r of d.regioes) {
+      const g = r.gyms.find(x => x.trainer === id), l = (r.league || []).findIndex(x => x.trainer === id);
+      if (g) desvio = tabela.gyms[g.badge - 1] ?? tabela.gyms.at(-1);
+      else if (l >= 0) desvio = l === r.league.length - 1 ? tabela.champion : tabela.gyms.at(-1);
+    }
+    const inimigos = time.party.map(e => {
+      const iv = e.iv > 31 ? Math.round(e.iv * 31 / 255) : e.iv, esp = x().especie(e.dex);
+      const ivs = [iv, iv, iv, iv, iv, iv];
+      const stats = x().atributos(esp, e.lv, ivs, 0, !!e.shiny, undefined, false, ivs, SHINY_LIDER);
+      return { dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: esp.types, hp: stats.hp, moves: e.moves?.length ? e.moves : golpesDoNivel(esp, e.lv), lutador: { lv: e.lv, types: esp.types, stats } };
+    });
+    return { d, inimigos, desvio, limite: (d.arena?.limitMs || 180000) / 1000 };
+  }
+  const golpesDoNivel = (esp, lv) => [...new Set(esp.learnset.filter(([n]) => n <= lv).map(([, m]) => m))].slice(-4);
+
+  // Dano por segundo, descontando a chance de o líder desviar dos golpes que dá para ver chegando.
+  function danoMeu(c, lutador, alvo, moves) {
+    const tudo = x().dano(lutador, alvo, moves, { blows: true });
+    if (!c.desvio || !c.d.taticas) return tudo;
+    const certos = moves.filter(m => !c.d.taticas[m]?.dodge);
+    return tudo * (1 - c.desvio) + (certos.length ? x().dano(lutador, alvo, certos, { blows: true }) : 0) * c.desvio;
+  }
+  function combatente(c, p, lv = p.lv, starSign = p.starSign) {
+    let esp = x().especie(p.dex);
+    if (!esp) return null;
+    if (p.form && c.d.forma) esp = c.d.forma(esp, p.form) || esp;
+    const stats = x().atributos(esp, lv, p.ivs, p.nature || 0, !!p.shiny, starSign);
+    const lutador = { lv, types: esp.types, stats }, moves = p.moves || [];
+    return { uid: p.uid, dex: p.dex, hp: stats.hp, contra: c.inimigos.map(e => ({
+      meu: danoMeu(c, lutador, e.lutador, moves), dele: x().dano(e.lutador, lutador, e.moves, { blows: true }),
+    })) };
+  }
+  // Quem pode entrar: até o nível do treinador (ou com a Faixa) e fora da trava de troca.
+  function separar(pokes, conta) {
+    const fora = { nivel: 0, trava: 0 }, podem = [];
+    for (const p of pokes) {
+      if (p.tradeHold && p.tradeHold - TRAVA_LIVRE_MS > Date.now()) { fora.trava++; continue; }
+      if (p.lv > conta.teto) {
+        if (conta.faixa.includes(p.uid)) podem.push({ ...p, lv: conta.teto, starSign: 0 }); else fora.nivel++;
+        continue;
+      }
+      podem.push(p);
+    }
+    return { podem, fora };
+  }
+
+  async function lutar(id, pokes, conta) {
+    const c = await preparar(id), { podem, fora } = separar(pokes, conta);
+    const meus = podem.map(p => combatente(c, p)).filter(Boolean);
+    const plano = luta.planejar(meus, c.inimigos, { limite: c.limite });
+    return { plano, fora, limite: c.limite, inimigos: c.inimigos.map((e, j) => ({ dex: e.dex, lv: e.lv, shiny: e.shiny, tipos: e.tipos,
+      contra: meus.map(m => {
+        const { meu, dele } = m.contra[j], vencer = meu > 0 ? e.hp / meu : Infinity, cair = dele > 0 ? m.hp / dele : Infinity;
+        return { uid: m.uid, nota: vencer === Infinity ? 0 : Math.min(99, cair / vencer) };
+      }).sort((a, b) => b.nota - a.nota).slice(0, 3) })) };
+  }
+
+  // As sugestões pedem uma folga de vida, porque a luta real varia; sem como ter folga, vale vencer.
+  const FOLGA = 0.15;
+  const comFolga = (r) => r.venceu && r.sobra >= FOLGA;
+  const nivelSeguro = (de, ate, tentar) => luta.menorNivel(de, ate, n => comFolga(tentar(n))) || luta.menorNivel(de, ate, n => tentar(n).venceu);
+
+  // A partir de que nível o time vence, com os golpes de hoje. Quem já passa do nível fica como está.
+  async function nivel(id, pokes, conta) {
+    const c = await preparar(id), { podem } = separar(pokes, conta);
+    const tentar = (lv) => luta.planejar(podem.map(p => combatente(c, p, Math.max(lv, p.lv))).filter(Boolean), c.inimigos, { limite: c.limite, largura: 60 });
+    if (!podem.length) return { lv: null };
+    const lv = nivelSeguro(Math.min(...podem.map(p => p.lv)), 1000, tentar);
+    return lv ? { lv, plano: tentar(lv) } : { lv: null, plano: tentar(1000) };
+  }
+
+  // ---- O que comprar ----
+  let arvore = null;
+  // Espécies que aparecem nas caçadas, mais as evoluções delas; e o nível mínimo de cada evolução.
+  function especies() {
+    if (arvore) return arvore;
+    const antes = new Map(), minimo = new Map(), lista = new Set();
+    for (let i = 1; i <= 1000; i++) for (const ev of x().especie(i)?.evolutions || []) if (!antes.has(ev.into)) antes.set(ev.into, { dex: i, lv: /^level/.test(ev.method) ? Number(ev.param) || 1 : 1 });
+    const nivelMinimo = (dex) => { if (!minimo.has(dex)) { minimo.set(dex, 1); const a = antes.get(dex); if (a) minimo.set(dex, Math.max(a.lv, nivelMinimo(a.dex))); } return minimo.get(dex); };
+    const juntar = (dex) => { if (lista.has(dex) || !x().especie(dex)) return; lista.add(dex); for (const ev of x().especie(dex).evolutions || []) juntar(ev.into); };
+    for (const h of window.__mapa.hunts) for (const s of h.slots || []) juntar(s.dex);
+    return (arvore = { lista: [...lista], antes, nivelMinimo });
+  }
+  const FORA = ['EFFECT_EXPLOSION', 'EFFECT_DREAM_EATER', 'EFFECT_SNORE', 'EFFECT_OHKO', 'EFFECT_FOCUS_PUNCH', 'EFFECT_FALSE_SWIPE'];
+  // Golpes que a espécie aprende por nível (contando as pré-evoluções) ou por TM: { golpe: nível mínimo }.
+  function aprende(c, dex) {
+    const sabe = new Map();
+    for (let d = dex, n = 0; d && n < 4; d = especies().antes.get(d)?.dex, n++) for (const [lv, m] of x().especie(d).learnset) sabe.set(m, Math.min(lv, sabe.get(m) ?? Infinity));
+    const porTm = new Set();
+    for (const t of Object.values(c.d.tms || {})) if (t.dex.includes(dex) && !sabe.has(t.move)) { sabe.set(t.move, 1); porTm.add(t.move); }
+    return { sabe, porTm };
+  }
+  // Pokémon de compra: IVs medianos e natureza neutra, para a sugestão valer para quase qualquer anúncio.
+  const IV_COMPRA = 15;
+  function deCompra(c, dex, shiny, teto) {
+    const esp = x().especie(dex), piso = especies().nivelMinimo(dex);
+    if (piso > teto) return null;
+    const ivs = Array(6).fill(IV_COMPRA), stats = x().atributos(esp, teto, ivs, 0, shiny, 0), lutador = { lv: teto, types: esp.types, stats };
+    const { sabe, porTm } = aprende(c, dex);
+    // Golpe de TM custa a mais: só entra quando ajuda de verdade.
+    const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.min(1, danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
+    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * (porTm.has(m) ? 0.85 : 1) }))
+      .filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, 9).map(o => o.m);
+    const moves = [];
+    while (moves.length < 4 && opcoes.length) {
+      const antes = moves.length ? peso(moves) : 0;
+      const { o: m, p } = opcoes.map(o => ({ o, p: antes + (peso([...moves, o]) - antes) * (porTm.has(o) ? 0.85 : 1) })).reduce((a, b) => (b.p > a.p ? b : a));
+      if (moves.length && p < antes * 1.01) break;
+      moves.push(m); opcoes = opcoes.filter(o => o !== m);
+    }
+    if (!moves.length) return null;
+    return { uid: 'compra:' + dex + (shiny ? 's' : ''), dex, shiny, ivs, nature: 0, starSign: 0, moves, lv: teto, piso: Math.max(piso, ...moves.map(m => sabe.get(m))), porTm };
+  }
+
+  async function compras(id, pokes, conta) {
+    const c = await preparar(id);
+    if (!c.d.golpes) throw new Error('não achei a tabela de golpes no jogo');
+    const { podem } = separar(pokes, conta), teto = conta.teto;
+    const base = luta.filtrar(podem.map(p => combatente(c, p)).filter(Boolean), c.inimigos, 9, 1);
+    const tentar = (novos) => luta.planejar([...base, ...novos], c.inimigos, { limite: c.limite, largura: 30 });
+    const melhor = (a, b) => b.r.venceu - a.r.venceu || b.r.progresso - a.r.progresso || b.r.sobra - a.r.sobra;
+    const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: !!r?.venceu, sobra: r?.sobra || 0, derrubados: r?.derrubados || 0,
+      golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.has(m) })), ordem: r ? r.passos.map(s => s.uid) : [] });
+    const grupo = (shiny) => {
+      const opcoes = especies().lista.map(dex => deCompra(c, dex, shiny, teto)).filter(Boolean).map(p => ({ p, m: combatente(c, p) }));
+      const provas = opcoes.map(o => ({ ...o, r: tentar([o.m]) })).sort(melhor);
+      const vencem = provas.filter(o => o.r.venceu).map(o => {
+        const lv = nivelSeguro(o.p.piso, teto, n => tentar([combatente(c, o.p, n)])) || teto;
+        return saida(o.p, lv, tentar([combatente(c, o.p, lv)]));
+      }).sort((a, b) => (b.sobra >= FOLGA) - (a.sobra >= FOLGA) || a.lv - b.lv || b.sobra - a.sobra);
+      if (vencem.length) return { itens: [...vencem.slice(0, 3), ...provas.filter(o => !o.r.venceu).slice(0, Math.max(0, 3 - vencem.length)).map(o => saida(o.p, teto, o.r))], juntos: null };
+      // Nenhum resolve sozinho: os três que, juntos, levam o time mais longe.
+      const trio = [];
+      while (trio.length < 3) {
+        const prox = opcoes.filter(o => !trio.some(t => t.p.dex === o.p.dex)).map(o => ({ ...o, r: tentar([...trio.map(t => t.m), o.m]) })).sort(melhor)[0];
+        if (!prox) break;
+        trio.push(prox);
+      }
+      if (!trio.length) return { itens: [], juntos: null };
+      const no = (n) => tentar(trio.map(t => combatente(c, t.p, Math.max(n, t.p.piso))));
+      const lv = nivelSeguro(1, teto, no) || teto, r = no(lv);
+      return { itens: trio.map(t => ({ ...saida(t.p, Math.max(lv, t.p.piso), null) })), juntos: { venceu: r.venceu, derrubados: r.derrubados, total: r.total, sobra: r.sobra, ordem: r.passos.map(s => s.uid) } };
+    };
+    return { normais: grupo(false), shinies: grupo(true), iv: IV_COMPRA, teto };
+  }
 
   window.__fer = {
     box: (pokes) => pokes.map(resumo).filter(Boolean),
@@ -60,26 +237,9 @@ module.exports = `
           .map(l => ({ ...l, time: times[l.id].party.map(e => ({ dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: x().especie(e.dex)?.types || [] })) })),
       })).filter(r => r.lideres.length);
     },
-    // Cada Pokémon seu contra cada um do líder, com a conta de dano do jogo.
-    async lutar(id, pokes) {
-      const { times } = await carregar();
-      const time = times[id];
-      if (!time) throw new Error('líder sem time');
-      const meus = pokes.map(p => ({ p, m: montar(p) })).filter(o => o.m);
-      return time.party.map(e => {
-        const iv = e.iv > 31 ? Math.round(e.iv * 31 / 255) : e.iv;
-        const inimigo = montar({ dex: e.dex, lv: e.lv, ivs: [iv, iv, iv, iv, iv, iv], shiny: e.shiny });
-        const contra = !inimigo ? [] : meus.map(({ p, m }) => {
-          const meu = x().dano(m.lutador, inimigo.lutador, p.moves || [], { blows: true });
-          const dele = x().dano(inimigo.lutador, m.lutador, e.moves || [], { blows: true });
-          const paraVencer = meu > 0 ? inimigo.stats.hp / meu : Infinity;
-          const paraCair = dele > 0 ? m.stats.hp / dele : Infinity;
-          const nota = paraVencer === Infinity ? 0 : paraCair === Infinity ? 99 : paraCair / paraVencer;
-          return { uid: p.uid, nota: Math.min(99, nota) };
-        }).sort((a, b) => b.nota - a.nota);
-        return { dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: inimigo?.lutador.types || [], contra };
-      });
-    },
+    lutar,
+    nivel,
+    compras,
   };
   return true;
 })()

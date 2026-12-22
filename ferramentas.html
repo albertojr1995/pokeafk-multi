@@ -43,8 +43,6 @@
   .lider.on { background: #B5D65A22; color: #eceef3; border-color: #B5D65A; }
   .lider img { height: 62px; max-width: 72px; object-fit: contain; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
   .lider small { display: block; font-weight: 400; opacity: .65; }
-  .time { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  .time div { text-align: center; min-width: 96px; background: #0004; border-radius: 12px; padding: 4px 8px; }
   .inimigos { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
   .inimigos .carta { text-align: left; }
   .contra { display: flex; align-items: center; gap: 6px; border-top: 1px solid #ffffff14; padding-top: 3px; margin-top: 3px; }
@@ -94,6 +92,15 @@
   .inimigos .contra { text-align: left; }
   .veredicto { display: flex; gap: 12px; align-items: center; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: color-mix(in srgb, var(--t) 20%, #1b1b26); border: 1px solid var(--t); }
   .veredicto b { font-size: 17px; color: var(--t); white-space: nowrap; }
+  .ordem { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .ordem .carta { padding-top: 24px; }
+  .ordem .reserva { opacity: .6; }
+  .passar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .passar button { padding: 8px 14px; font-weight: 600; color: #eceef3; }
+  .passar button.on { color: #1c2108; }
+  .seq { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+  .seq .novo { outline: 2px solid #B5D65A; border-radius: 8px; }
+  .tres { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .onde { border-radius: 5px; padding: 0 5px; font-size: 10px; font-weight: 700; color: #111; background: var(--t); margin-left: 3px; }
   [hidden] { display: none !important; }
 </style>
@@ -133,11 +140,11 @@
 </section>
 
 <section id="ginasios" hidden>
-  <div class="barra"><span class="pills" id="gModo"><button data-modo="uma" class="on">Esta conta</button><button data-modo="todas">Todas as contas</button></span><select id="gConta"></select><span class="pills" id="gRegiao"></span><span class="pills fim" id="gTipo"></span></div>
+  <div class="barra"><span class="fraco">Quem luta</span><select id="gConta"></select><span class="pills" id="gModo"><button data-modo="uma" class="on">Só os Pokémon dela</button><button data-modo="todas">Pokémon de todas as contas</button></span><span class="pills" id="gRegiao"></span><span class="pills fim" id="gTipo"></span></div>
   <div class="cartoes" id="gLideres"></div>
   <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo: atributos e golpes de cada lado. O veredito supõe a vida carregando de um inimigo para o outro e, a cada um, o seu melhor vivo. Não inclui itens, poções nem os bônus de laboratório. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Não inclui itens, golpes de cura e de status, nem os bônus de laboratório. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
 
 <script>
@@ -181,7 +188,7 @@ const VANTAGEM = {
 const contra = (ataque, defesa) => defesa.reduce((m, t) => m * (VANTAGEM[ataque][t] ?? 1), 1);
 const chipVezes = (t, m, extra = '') => `<span class="tipo" style="--t:${COR[t]}">${TIPOS[t]}${m >= 4 ? ' 4×' : ''}${extra}</span>`;
 
-let contas = [], especies = [], regioes = null, liderAtual = null, grupo = 'Ginásio', regiao = 'hoenn';
+let contas = [], especies = [], regioes = null, liderAtual = null, grupo = 'Ginásio', regiao = 'kanto';
 const novo = () => ({ fonte: 'box', uid: null, dex: 94, lv: 100, ivs: [31, 31, 31, 31, 31, 31], nature: 0, shiny: false, starSign: 0 });
 const lados = [novo(), novo()];
 const calc = { ...novo(), fonte: 'montar' };
@@ -430,10 +437,54 @@ function detalhar() {
 }
 const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
 let vezLuta = 0, todasContas = false;
+// ---- A ordem de entrada ----
+function ordemHtml(plano, inimigos) {
+  if (!plano.passos.length) return '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>';
+  const carta = (p, i, texto, classe = '') => `<div class="carta ${p.shiny ? 'shiny' : ''} ${classe}"><span class="selo dir">${i + 1}º</span><span class="selo esq">Nv. ${p.lv}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}${onde(p)}</h3>${texto}</div>`;
+  return `<div class="ordem">${plano.passos.map((p, i) => carta(p, i, (p.derruba.length
+      ? `<div class="fraqueza">Derruba</div><div class="seq">${p.derruba.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>`
+      : '<div class="fraqueza">Só desgasta</div>') + (p.vida > 0 ? `<div class="verde">termina com ${Math.max(1, Math.round(p.vida * 100))}% da vida</div>` : '<div class="fraco">desmaia</div>'))).join('')}
+    ${plano.reservas.map((p, i) => carta(p, plano.passos.length + i, '<div class="fraco">reserva, se algo der errado</div>', 'reserva')).join('')}</div>`;
+}
+
+// ---- Quando não dá para vencer ----
+const passarHtml = () => `<div class="caixa"><h2>Como passar</h2><div class="passar"><button data-passar="nivel">📈 Que nível o time precisa?</button><button data-passar="compras">🛒 O que comprar para vencer?</button><span class="fraco" id="gEspera"></span></div><div id="gPassar"></div></div>`;
+const sequencia = (l) => `<div class="seq">${l.map((p, i) => `${i ? '<span class="fraco">›</span>' : ''}<span class="${p.compra ? 'novo' : ''}" title="${esc(p.nome)}">${sprite(p.dex, p.shiny, 'mini')}</span>`).join('')}</div>`;
+function nivelHtml({ lv, teto, plano }, inimigos) {
+  if (!lv) return '<p class="vermelho" style="margin-top:10px">Só subir de nível não resolve com estes Pokémon e golpes. Veja o que comprar.</p>';
+  const alto = lv > teto;
+  return `<p style="margin:10px 0"><b class="ouro" style="font-size:17px">Com os Pokémon no Nv. ${lv} já dá para vencer</b>${alto ? ` <span class="vermelho">O seu treinador está no Nv. ${teto} e também precisa chegar ao ${lv}, porque Pokémon acima do nível dele não entra na luta.</span>` : ''}<br><span class="fraco">Suba os Pokémon abaixo, com os golpes que eles têm hoje. Quem já passa desse nível fica como está.</span></p>${ordemHtml({ ...plano, passos: plano.passos.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })), reservas: plano.reservas.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })) }, inimigos)}`;
+}
+function comprasHtml({ normais, shinies, iv, teto }, total) {
+  const grupo = (titulo, g) => {
+    if (!g.itens.length) return `<h2 style="margin-top:14px">${titulo}</h2><p class="fraco">Nenhuma opção até o Nv. ${teto}.</p>`;
+    const j = g.juntos;
+    const frase = j ? (j.venceu ? 'Nenhum resolve sozinho, mas os três juntos vencem. Ordem de entrada:' : `Nem os três juntos bastam no Nv. ${teto} do seu treinador: derrubam ${j.derrubados} de ${total}. Suba o treinador primeiro.`)
+      : g.itens.every(p => p.basta) ? 'Basta comprar um deles.' : 'Basta comprar um dos marcados em verde; os outros ajudam, mas não resolvem sozinhos.';
+    return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}
+      <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${esc(m.nome)}${m.tm ? ' · TM' : ''}</span>`).join('')}
+      ${j ? '' : `<div class="fraqueza">${p.basta ? `<span class="verde">vence, sobra ${Math.round(p.sobra * 100)}% da vida</span>` : `<span class="vermelho">derruba ${p.derrubados} de ${total}</span>`}<br>ordem de entrada</div>${sequencia(p.ordem)}`}</div>`).join('')}</div>`;
+  };
+  return `${grupo('Normais', normais)}${grupo('✨ Shiny', shinies)}<p class="fraco">Conta com IVs ${iv} em tudo e natureza neutra: IVs melhores ajudam. "TM" é golpe que se ensina com TM; os outros o Pokémon aprende por nível, mas confira no anúncio se ele ainda os tem. O app não vê os preços nem os anúncios do Mercado. Lendários ficam de fora.</p>`;
+}
+let inimigosAgora = [];
+$('gResultado').onclick = async (e) => {
+  const b = e.target.closest('[data-passar]');
+  if (!b) return;
+  const vez = vezLuta, qual = b.dataset.passar;
+  document.querySelectorAll('[data-passar]').forEach(x => { x.classList.toggle('on', x === b); x.disabled = true; });
+  $('gEspera').textContent = 'Calculando…';
+  const r = await window.fer[qual](liderAtual, Number($('gConta').value), todasContas);
+  if (vez !== vezLuta) return;
+  document.querySelectorAll('[data-passar]').forEach(x => { x.disabled = false; });
+  $('gEspera').textContent = '';
+  if (falhou(r)) return;
+  $('gPassar').innerHTML = qual === 'nivel' ? nivelHtml(r.dados, inimigosAgora) : comprasHtml(r.dados, inimigosAgora.length);
+};
 const CORES_CONTA = ['#8b8bff', '#34c8e8', '#3fd69a', '#ffc53d'];
 const onde = (p) => (todasContas ? `<span class="onde" style="--t:${CORES_CONTA[p.conta]}">C${p.conta + 1}</span>` : '');
 function veredito(l) {
-  if (!l.venceu) return ['#ff7b7b', 'Ainda é derrota', `o time sugerido derruba ${l.derrubados} de ${l.total}`];
+  if (!l.venceu) return ['#ff7b7b', 'Ainda é derrota', `a melhor ordem derruba ${l.derrubados} de ${l.total}${l.tempo ? ' e o tempo acaba' : ''}`];
   const sobra = Math.round(l.sobra * 100);
   return sobra >= 40 ? ['#4fd68a', 'Passa tranquilo', `vence os ${l.total} e sobra cerca de ${sobra}% da vida do time`]
     : ['#ffcb47', 'Parelho', `vence os ${l.total}, mas só sobra cerca de ${sobra}% da vida do time`];
@@ -443,16 +494,19 @@ async function lutar() {
   if ($('gConta').value === '') { $('gResultado').innerHTML = '<div class="caixa fraco">Nenhuma conta com dados ainda.</div>'; return; }
   const vez = ++vezLuta;
   $('gResultado').innerHTML = '<div class="caixa fraco">Calculando…</div>';
-  const r = await window.fer.lutar(liderAtual, todasContas ? 'todas' : Number($('gConta').value));
+  const r = await window.fer.lutar(liderAtual, Number($('gConta').value), todasContas);
   if (vez !== vezLuta) return;
   if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
-  const { time, inimigos, luta, contas: lidas } = r.dados;
-  const [tom, titulo, detalhe] = veredito(luta);
+  const { plano, inimigos, contas: lidas, teto, fora } = r.dados;
+  inimigosAgora = inimigos;
+  const [tom, titulo, detalhe] = veredito(plano);
+  const deFora = [fora.nivel && `${fora.nivel} acima do Nv. ${teto} do treinador`, fora.trava && `${fora.trava} na trava de troca`].filter(Boolean).join(' e ');
   const fontes = todasContas ? ` Contas lidas: ${lidas.map(i => 'C' + (i + 1)).join(', ')}.` : '';
   const fraco = (tipos) => Object.keys(VANTAGEM).map(t => [t, contra(t, tipos)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(([t, m]) => chipVezes(t, m)).join('');
-  $('gResultado').innerHTML = `<div class="veredicto" style="--t:${tom}"><b>${titulo}</b><span>${detalhe}.${fontes}</span></div>
-    <div class="caixa"><h2>🏆 Melhor time ${todasContas ? 'entre todas as contas' : 'desta conta'}</h2><div class="time">${time.length ? time.map((p, i) => `<div>${sprite(p.dex, p.shiny)}<br>${i + 1}. ${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}</div>`).join('') : '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>'}</div></div>
-    <h2>Quem mandar contra cada Pokémon</h2>
+  $('gResultado').innerHTML = `<div class="veredicto" style="--t:${tom}"><b>${titulo}</b><span>${detalhe}.${fontes}${deFora ? ` <span class="fraco">Ficaram de fora: ${deFora}.</span>` : ''}</span></div>
+    ${plano.venceu ? '' : passarHtml()}
+    <div class="caixa"><h2>🏆 ${plano.venceu ? 'Ordem para usar' : 'A melhor ordem de hoje'} ${todasContas ? '(entre todas as contas)' : ''}</h2>${ordemHtml(plano, inimigos)}</div>
+    <h2>Um contra um: quem se sai melhor contra cada Pokémon dele</h2>
     <div class="inimigos">${inimigos.map(e => `<div class="carta ${e.shiny ? 'shiny' : ''}" style="--t:${cor(e.tipos)}">${sprite(e.dex, e.shiny)}<h3>${nomeP(e)}</h3><div class="fraco">Nv. ${e.lv}</div>${chips(e.tipos)}
       <div class="fraqueza">Fraco contra</div>${fraco(e.tipos)}<div class="fraqueza">Seus melhores</div>
       ${e.contra.map(p => `<div class="contra">${sprite(p.dex, p.shiny, 'mini')}${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}<span class="pilula ${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}</div>`).join('')}</div>`;
@@ -462,7 +516,6 @@ $('gModo').onclick = (e) => {
   if (!b) return;
   todasContas = b.dataset.modo === 'todas';
   document.querySelectorAll('[data-modo]').forEach(x => x.classList.toggle('on', x === b));
-  $('gConta').hidden = todasContas;
   lutar();
 };
 $('gRegiao').onclick = (e) => { const b = e.target.closest('[data-regiao]'); if (b) { regiao = b.dataset.regiao; liderAtual = null; listarLideres(); } };

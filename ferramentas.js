@@ -50,60 +50,47 @@ function reunir(conta) {
   return { lista, contas };
 }
 
-// Luta corrida contra o time inteiro: a vida carrega de um inimigo para o outro e a cada um
-// entra quem está vivo e aguenta melhor. nota = quanto do inimigo um Pokémon com vida cheia derruba.
-function simular(time, inimigos) {
-  const vida = new Map(time.map(uid => [uid, 1]));
-  let derrubados = 0;
-  for (const e of inimigos) {
-    const nota = new Map(e.contra.map(o => [o.uid, o.nota]));
-    let resta = 1;
-    while (resta > 0) {
-      const vivos = time.filter(uid => vida.get(uid) > 0 && nota.get(uid) > 0);
-      if (!vivos.length) break;
-      const uid = vivos.reduce((m, u) => (vida.get(u) * nota.get(u) > vida.get(m) * nota.get(m) ? u : m));
-      const f = vida.get(uid), n = nota.get(uid);
-      if (f * n >= resta) { vida.set(uid, f - resta / n); resta = 0; }
-      else { resta -= f * n; vida.set(uid, 0); }
-    }
-    if (resta > 0) break;
-    derrubados++;
-  }
-  const sobra = time.length ? [...vida.values()].reduce((a, b) => a + b, 0) / time.length : 0;
-  const venceu = derrubados === inimigos.length;
-  return { venceu, derrubados, total: inimigos.length, sobra: venceu ? sobra : 0 };
+// Quem luta é uma conta: valem o nível do treinador e a Faixa do Sensei dela, mesmo com Pokémon das outras.
+function lutador(conta) {
+  const me = monitor.conta(Number(conta))?.me;
+  if (!me?.trainer?.lv) throw new Error('essa conta ainda não chegou ao jogo');
+  const faixas = me.bag?.['sensei-sash'] || 0;
+  return { teto: me.trainer.lv, faixa: (me.senseiSash || []).slice(0, faixas).map(uid => `${conta}:${uid}`) };
 }
 
-async function lutar(id, conta) {
-  const { lista, contas } = reunir(conta);
+// Chama uma conta de luta da janela do jogo com os Pokémon reunidos.
+async function naLuta(funcao, id, conta, todas) {
+  const { lista, contas } = reunir(todas ? 'todas' : conta);
+  const quem = lutador(conta);
   if (!lista.length) throw new Error('essa conta ainda não chegou ao jogo');
   const porUid = new Map(lista.map(p => [p.uid, p]));
-  const inimigos = await chamar(`window.__fer.lutar(${JSON.stringify(id)}, ${JSON.stringify(lista)})`);
-  const meu = (o) => { const p = porUid.get(o.uid); return { uid: o.uid, conta: p.conta, dex: p.dex, nota: o.nota, nome: nomeDe(p), lv: p.lv, shiny: !!p.shiny }; };
-  // Time sugerido: até 6, escolhendo quem mais acrescenta contra o time inteiro do líder;
-  // as vagas que sobram vão para os mais fortes contra ele, que também aguentam a luta.
-  const notas = new Map(lista.map(p => [p.uid, inimigos.map(e => Math.min(3, e.contra.find(o => o.uid === p.uid)?.nota || 0))]));
-  const soma = (n) => n.reduce((a, b) => a + b, 0);
-  const escolhidos = [], melhor = inimigos.map(() => 0);
-  while (escolhidos.length < 6) {
-    let vencedor = null, ganho = 0.05, desempate = 0;
-    for (const [uid, n] of notas) {
-      if (escolhidos.includes(uid)) continue;
-      const g = n.reduce((t, v, k) => t + Math.max(0, v - melhor[k]), 0);
-      if (g > ganho || (g === ganho && soma(n) > desempate)) { ganho = g; desempate = soma(n); vencedor = uid; }
-    }
-    if (!vencedor) break;
-    escolhidos.push(vencedor);
-    notas.get(vencedor).forEach((v, k) => { melhor[k] = Math.max(melhor[k], v); });
-  }
-  const reservas = [...notas].filter(([uid, n]) => !escolhidos.includes(uid) && soma(n) > 0).sort((x, y) => soma(y[1]) - soma(x[1]));
-  escolhidos.push(...reservas.slice(0, 6 - escolhidos.length).map(([uid]) => uid));
+  const r = await chamar(`window.__fer.${funcao}(${[id, lista, quem].map(v => JSON.stringify(v)).join(', ')})`);
+  const meu = (uid) => { const p = porUid.get(uid); return p && { uid, conta: p.conta, dex: p.dex, nome: nomeDe(p), lv: p.lv, shiny: !!p.shiny }; };
+  return { r, meu, contas, quem };
+}
+
+// O plano com nomes: a ordem de entrada, quem cada um derruba e as reservas.
+const comNomes = (plano, meu) => plano && { ...plano, passos: plano.passos.map(s => ({ ...s, ...meu(s.uid) })), reservas: plano.reservas.map(meu) };
+
+async function lutar(id, conta, todas) {
+  const { r, meu, contas, quem } = await naLuta('lutar', id, conta, todas);
   return {
-    contas,
-    luta: simular(escolhidos, inimigos),
-    time: escolhidos.map(uid => meu({ uid })),
-    inimigos: inimigos.map(e => ({ dex: e.dex, nome: especie(e.dex), lv: e.lv, shiny: e.shiny, tipos: e.tipos, contra: e.contra.slice(0, 3).map(meu) })),
+    contas, teto: quem.teto, fora: r.fora, limite: r.limite, plano: comNomes(r.plano, meu),
+    inimigos: r.inimigos.map(e => ({ ...e, nome: especie(e.dex), contra: e.contra.map(o => ({ ...meu(o.uid), nota: o.nota })) })),
   };
+}
+
+async function nivel(id, conta, todas) {
+  const { r, meu, quem } = await naLuta('nivel', id, conta, todas);
+  return { lv: r.lv, teto: quem.teto, plano: comNomes(r.plano, meu) };
+}
+
+async function compras(id, conta, todas) {
+  const { r, meu } = await naLuta('compras', id, conta, todas);
+  const novos = new Map([...r.normais.itens, ...r.shinies.itens].map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
+  const ordem = (uids) => uids.map(uid => novos.get(uid) || meu(uid));
+  const grupo = (g) => ({ itens: g.itens.map(p => ({ ...p, nome: especie(p.dex), ordem: ordem(p.ordem) })), juntos: g.juntos && { ...g.juntos, ordem: ordem(g.juntos.ordem) } });
+  return { iv: r.iv, teto: r.teto, normais: grupo(r.normais), shinies: grupo(r.shinies) };
 }
 
 const resposta = (f) => async (_e, ...args) => {
@@ -138,6 +125,8 @@ module.exports = function ferramentas(m) {
   }));
   ipcMain.handle('fer:ginasios', resposta(() => chamar('window.__fer.ginasios()')));
   ipcMain.handle('fer:lutar', resposta(lutar));
+  ipcMain.handle('fer:nivel', resposta(nivel));
+  ipcMain.handle('fer:compras', resposta(compras));
   ipcMain.handle('fer:copiar', async (e, r) => {
     if (e.sender !== janela?.webContents || !r) return false;
     const area = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
