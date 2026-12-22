@@ -23,6 +23,7 @@ O usuário não programa: rode os comandos você mesmo, explique só o que ele p
 ## Arquivos
 
 - `main.js`: processo principal (janela, vidro por sistema, credenciais, registro, memória, cache do jogo).
+- `memoria-win.js`: RAM no Windows pelo "conjunto de trabalho privado" (via `koffi`), o mesmo número do Gerenciador de Tarefas. Não voltar a somar o `workingSetSize` do Electron, que conta a memória compartilhada várias vezes.
 - `preload.js`: pontes seguras para a página (`creds`, `registro`, `energia`, `memoria`, `sistema`, `plataforma`).
 - `index.html`: toda a interface (CSS + JS). Classes `body.mac` / `body.win` para o que muda por sistema.
 - `valoridle.js`: barra lateral de jogos e aba do VALOR IDLE (https://valoridle.com.br): 4 contas (`persist:valor1`..`valor4`, limite do jogo por rede), em grade 2×2, como o PokeAFK; o botão de focar, ou o botão da conta na barra lateral, põe uma em tela cheia. Botão direito num jogo da barra lateral liga e desliga todas as contas dele (fecha as páginas). O jogo fora da tela fica escondido e sem desenhar. Os termos do jogo proíbem robôs: o app só faz o login, o "Jogar" da entrada e lê o que está na tela (o código do jogo é fechado numa função, sem estado global em memória; o save, porém, é JSON legível no `localStorage`). Uma conta joga em um lugar por vez: não clicar sozinho em "Jogar aqui". Login por e-mail e senha (o do Google não é suportado pelo login automático).

@@ -1,7 +1,7 @@
 {
   "name": "pokeafk-multi",
   "productName": "IDLEhub",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "description": "HUB de jogos idle: até 4 contas do PokeAFK e 4 do VALOR IDLE numa janela, cada uma com sessão isolada",
   "author": "IDLEhub",
   "main": "main.js",
@@ -23,6 +23,7 @@
     },
     "files": [
       "main.js",
+      "memoria-win.js",
       "preload.js",
       "diagnostico.js",
       "escuta.js",
@@ -95,5 +96,8 @@
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1"
   }
 }

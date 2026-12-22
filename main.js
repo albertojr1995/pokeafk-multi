@@ -222,9 +222,11 @@ const { execFile } = require('child_process');
 function sysctl(nome) {
   return new Promise(res => execFile('/usr/sbin/sysctl', ['-n', nome], { timeout: 2000 }, (err, out) => res(err ? '' : String(out).trim())));
 }
+const memoriaPrivada = require('./memoria-win')();   // só no Windows; no resto é null
 ipcMain.handle('mem:info', async (_e, ids) => {
   const metrics = app.getAppMetrics();
-  const porPid = new Map(metrics.map(m => [m.pid, (m.memory?.workingSetSize || 0) * 1024]));
+  // Bytes de cada processo. No Windows, a memória privada (igual ao Gerenciador de Tarefas).
+  const porPid = new Map(metrics.map(m => [m.pid, memoriaPrivada?.(m.pid) ?? (m.memory?.workingSetSize || 0) * 1024]));
   const contas = (Array.isArray(ids) ? ids : []).map(id => {
     if (!Number.isInteger(id)) return null;
     try {
