@@ -276,6 +276,12 @@
   @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
 
   .ram { height: 24px; padding: 0 9px; font-size: 11px; flex: none; font-variant-numeric: tabular-nums; cursor: default; color: var(--text-2); }
+  #ramPainel { position: fixed; z-index: 60; width: 340px; padding: 12px 14px; border-radius: 14px; background: #1d1d27; color: #eceef3; border: 1px solid #ffffff22; box-shadow: 0 14px 40px #0008; font-size: 12.5px; line-height: 1.45; }
+  #ramPainel[hidden] { display: none; }
+  #ramPainel .tit { font-size: 15px; font-weight: 700; color: #B5D65A; }
+  #ramPainel .sub { color: #b4b6c6; margin-top: 4px; }
+  #ramPainel .pesada { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  #ramPainel .btn { color: #eceef3; }
   .ram.warn, #ramChip.warn { color: var(--orange); }
   .ram.bad, #ramChip.bad { color: var(--red); }
 
@@ -405,6 +411,7 @@
     </div>
   </div>
   <span class="chip" id="ramChip" title="Memória"><svg class="i" viewBox="0 0 24 24"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M8 11V9"/><path d="M16 11V9"/><path d="M12 11V9"/><path d="M2 15h20"/><path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z"/></svg><span id="ramTxt">RAM …</span></span>
+  <button class="btn" id="limparRam" title="Joga fora a memória que as contas já não usam, sem recarregar nem desconectar">Liberar RAM</button>
   <div class="seg">
     <button data-layout="2x2" title="Grade 2×2"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="14" y="14" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/></svg></button>
     <button data-layout="1x4" title="Lado a lado"><svg class="i" viewBox="0 0 24 24"><rect width="4" height="18" x="2" y="3" rx="1.5"/><rect width="4" height="18" x="7.3" y="3" rx="1.5"/><rect width="4" height="18" x="12.6" y="3" rx="1.5"/><rect width="4" height="18" x="18" y="3" rx="1.5"/></svg></button>
@@ -421,6 +428,7 @@
   <button class="btn icon" id="reloadAll" title="Recarregar todas"></button>
 </header>
 
+<div id="ramPainel" hidden></div>
 <div id="menuJogo" hidden><button type="button"></button></div>
 
 <div class="corpo">
@@ -1177,7 +1185,7 @@ async function medirMemoria() {
   ramChip.title = `O app está usando ${fmtMem(m.app)} de ${fmtMem(m.total)}.` +
     (m.livrePct != null ? `\nMemória livre no ${ehMac ? 'Mac' : 'PC'}: ${m.livrePct}%.` : '') +
     (m.swap != null ? `\nSwap em uso: ${fmtMem(m.swap)} (memória que transbordou para o disco).` : '') +
-    `\nSe ficar amarelo ou vermelho, desligue uma conta pelo botão de energia.`;
+    `\nSe ficar amarelo ou vermelho, clique em "Liberar RAM" ou desligue uma conta pelo botão de energia.`;
   ramChip.classList.toggle('bad', m.livrePct != null && m.livrePct < 10);
   ramChip.classList.toggle('warn', m.livrePct != null && m.livrePct >= 10 && m.livrePct < 25);
 
@@ -1202,6 +1210,49 @@ async function medirMemoria() {
     }
   });
 }
+// ---- Botão "Liberar RAM" ----
+// Primeiro a limpeza, que não desconecta. Só o que continuar pesado ganha um botão para recarregar aquela conta.
+const limparBtn = document.getElementById('limparRam'), ramPainel = document.getElementById('ramPainel');
+const idDaConta = (p) => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } };
+limparBtn.onclick = async () => {
+  if (!window.memoria || limparBtn.disabled) return;
+  limparBtn.disabled = true;
+  limparBtn.textContent = 'Liberando…';
+  ramPainel.hidden = true;
+  try {
+    const valor = window.valorIdle?.contas() || [];
+    const contas = [...panes.map((p, i) => ({ p, jogo: 'PokeAFK', i })), ...valor.map((p, i) => ({ p, jogo: 'VALOR', i }))].filter(c => idDaConta(c.p) != null);
+    const ids = contas.map(c => idDaConta(c.p));
+    const antes = await window.memoria.info(ids);
+    const feitas = await window.memoria.limpar(ids);
+    await new Promise(r => setTimeout(r, 2500));   // o sistema leva um instante para receber a memória de volta
+    const depois = await window.memoria.info(ids);
+    const soma = (m) => m.contas.reduce((a, b) => a + (b || 0), 0);
+    const livre = Math.max(0, soma(antes) - soma(depois)), limite = (cfg.memLimit || 1) * GB;
+    const falhas = feitas.filter(f => !f).length;
+    const pesadas = contas.map((c, i) => ({ ...c, b: depois.contas[i] || 0 })).filter(c => c.b >= limite).sort((a, b) => b.b - a.b);
+    ramPainel.replaceChildren();
+    const linha = (texto, classe) => { const d = document.createElement('div'); d.className = classe || ''; d.textContent = texto; ramPainel.append(d); return d; };
+    linha(livre >= 20 * 1024 ** 2 ? `Liberou ${fmtMem(livre)}` : 'Quase nada para liberar agora', 'tit');
+    linha(`As contas usavam ${fmtMem(soma(antes))} e agora usam ${fmtMem(soma(depois))}. Nenhuma foi recarregada.`, 'sub');
+    if (falhas) linha(`${falhas} conta(s) não responderam à limpeza.`, 'sub');
+    if (pesadas.length) linha('Ainda pesadas. Recarregar libera mais, mas a conta desconecta por alguns segundos:', 'sub');
+    for (const c of pesadas) {
+      const d = linha(`${c.jogo} · ${c.p.el.querySelector('input.name')?.value || 'Conta ' + (c.i + 1)} · ${fmtMem(c.b)}`, 'pesada');
+      const b = document.createElement('button');
+      b.className = 'btn'; b.textContent = 'Recarregar';
+      b.onclick = () => { c.p.wv?.reload(); b.disabled = true; b.textContent = 'Recarregando…'; };
+      d.append(b);
+    }
+    const r = limparBtn.getBoundingClientRect();
+    ramPainel.style.left = Math.max(8, Math.min(r.left, innerWidth - 348)) + 'px';
+    ramPainel.style.top = r.bottom + 8 + 'px';
+    ramPainel.hidden = false;
+    medirMemoria();
+  } catch {} finally { limparBtn.disabled = false; limparBtn.textContent = 'Liberar RAM'; }
+};
+document.addEventListener('pointerdown', (e) => { if (!ramPainel.contains(e.target)) ramPainel.hidden = true; });
+window.addEventListener('blur', () => { ramPainel.hidden = true; });   // clique dentro de uma conta
 setInterval(medirMemoria, MEM_INTERVALO);
 setTimeout(medirMemoria, 3000);
 

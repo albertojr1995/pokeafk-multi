@@ -253,6 +253,31 @@ ipcMain.handle('mem:info', async (_e, ids) => {
   };
 });
 
+// "Liberar RAM": pede ao navegador que jogue fora o que cada conta já não usa. Não recarrega, não desconecta
+// e não toca no jogo. Aproveita o depurador da escuta, se ligado; senão, conecta só durante a limpeza.
+async function limparMemoria(id) {
+  const wc = Number.isInteger(id) ? webContents.fromId(id) : null;
+  if (!wc || wc.isDestroyed() || wc.getType() !== 'webview') return false;
+  const dbg = wc.debugger, meu = !dbg.isAttached();
+  let relogio;
+  try {
+    if (meu) dbg.attach('1.3');
+    const limpeza = (async () => {
+      await dbg.sendCommand('Memory.simulatePressureNotification', { level: 'critical' });
+      await dbg.sendCommand('HeapProfiler.collectGarbage');
+      return true;
+    })();
+    limpeza.catch(() => {});
+    return await Promise.race([limpeza, new Promise(res => { relogio = setTimeout(res, 8000, false); })]);
+  } catch { return false; }
+  finally { clearTimeout(relogio); if (meu) { try { dbg.detach(); } catch {} } }
+}
+ipcMain.handle('mem:limpar', async (_e, ids) => {
+  const feitas = [];
+  for (const id of (Array.isArray(ids) ? ids : []).slice(0, 8)) feitas.push(await limparMemoria(id));   // uma por vez, sem travar o computador
+  return feitas;
+});
+
 // "Manter a tela ligada" (Configurações): impede o Mac de apagar a tela. Desligado por padrão.
 let bloqueioTela = null;
 ipcMain.on('energia:tela', (_e, ligado) => {

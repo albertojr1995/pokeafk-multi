@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('aoMudarTelaCheia', (cb) => {
 // Monitor de memória: ids = webContentsId de cada conta (null se desligada).
 contextBridge.exposeInMainWorld('memoria', {
   info: (ids) => ipcRenderer.invoke('mem:info', ids),
+  limpar: (ids) => ipcRenderer.invoke('mem:limpar', ids),
 });
 
 // Cor de destaque do macOS (segue a cor do Mac).
