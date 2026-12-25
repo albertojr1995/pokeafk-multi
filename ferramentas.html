@@ -131,7 +131,7 @@
   <div class="barra"><select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
-  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas melhores caçadas que aguenta), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada, na média entre todos com TMs e todos sem). As notas vão de 0 a 100, e "Versátil" é a média das três. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos alvos o golpe em área pega e quanto o Pokémon apanha, na média entre com e sem TMs), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada, na média entre todos com TMs e todos sem). As notas vão de 0 a 100, e "Versátil" é a média das três. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -573,7 +573,7 @@ function mudou(p) {
 }
 const EXPLICA = {
   nota: 'Os melhores no conjunto: a média das notas de farm, ginásios e PvP.',
-  farm: 'Quem rende mais XP por hora nas melhores caçadas que aguenta.',
+  farm: 'Quem limpa os bandos mais rápido sem apanhar demais. Os golpes em área (💥) são os que mais contam.',
   ginasios: 'Quem derruba sozinho a maior parte dos times dos líderes, da Liga e dos Cérebros.',
   pvp: 'Quem tem mais chance de vencer um contra um, com o desvio da Arena Ranqueada.',
 };
@@ -590,7 +590,7 @@ function desenharMeta() {
   const barra = (t, v, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:11px"><span class="${mNota === k ? 'ouro' : 'fraco'}" style="width:54px;text-align:left">${t}</span><div class="trilho" style="flex:1"><i style="width:${v}%"></i></div><b style="width:24px;text-align:right">${v}</b></div>`;
   $('mLista').innerHTML = lista.slice(0, mTodos ? lista.length : 30).map(p => `<div class="carta shiny" style="--t:${cor(p.tipos)}"><span class="selo esq">nota ${mNota === 'nota' ? p.nota : p.notas[mNota]}</span><span class="selo dir">${p.posto}º</span>
     ${sprite(p.dex, true)}<h3>${esc(p.nome)}${mNota === 'nota' ? mudou(p) : ''}</h3>${chips(p.tipos)}<div style="margin-top:6px">${barra('Farm', p.notas.farm, 'farm')}${barra('Ginásios', p.notas.ginasios, 'ginasios')}${barra('PvP', p.notas.pvp, 'pvp')}</div>
-    <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${esc(m.nome)}${m.tm ? ' · TM' : ''}</span>`).join('')}
+    <div class="fraqueza">${mNota === 'farm' ? 'Golpes para caçar' : 'Golpes'}</div>${(mNota === 'farm' ? p.golpesFarm : p.golpes).map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${m.area ? '💥 ' : ''}${esc(m.nome)}${m.tm ? ' · TM' : ''}</span>`).join('')}
     ${donos.has(p.dex) ? `<div class="fraqueza">Você tem</div>${[...donos.get(p.dex)].map(([c, s]) => `<span class="onde" style="--t:${CORES_CONTA[c]}">C${c + 1}${s ? ' ✨' : ''}</span>`).join('')}` : ''}</div>`).join('') || '<span class="fraco">Nenhum Pokémon com esses filtros.</span>';
   $('mMais').hidden = lista.length <= 30;
   $('mMais').textContent = mTodos ? 'Mostrar só os 30 primeiros' : `Mostrar todos (${lista.length})`;
