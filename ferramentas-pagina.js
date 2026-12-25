@@ -189,7 +189,7 @@ module.exports = `
   }
   // Pokémon de compra: IVs medianos e natureza neutra, para a sugestão valer para quase qualquer anúncio.
   const IV_COMPRA = 15;
-  function deCompra(c, dex, shiny, teto, prontos) {
+  function deCompra(c, dex, shiny, teto, prontos, semTm) {
     const esp = x().especie(dex), piso = especies().nivelMinimo(dex);
     if (piso > teto) return null;
     const ivs = Array(6).fill(IV_COMPRA), stats = x().atributos(esp, teto, ivs, 0, shiny, 0), lutador = { lv: teto, types: esp.types, stats };
@@ -198,7 +198,7 @@ module.exports = `
     const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.min(1, danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
     // Golpes já escolhidos pelo ranking meta: servem para tudo, não só para este líder.
     if (prontos?.length && prontos.every(m => sabe.get(m) <= teto)) return { uid: 'meta:' + dex, dex, shiny, ivs, nature: 0, starSign: 0, moves: prontos, lv: teto, piso: Math.max(piso, ...prontos.map(m => sabe.get(m))), porTm };
-    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * (porTm.has(m) ? 0.85 : 1) }))
+    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && !(semTm && porTm.has(m)) && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * (porTm.has(m) ? 0.85 : 1) }))
       .filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, 9).map(o => o.m);
     const moves = [];
     while (moves.length < 4 && opcoes.length) {
@@ -233,12 +233,16 @@ module.exports = `
     }, 0) / lideres.length;
     // PvP: na segunda volta, vencer quem vence muito vale mais.
     const corpos = lista.map(o => noNivel(o.dex, NIVEL)), n = lista.length;
-    const dano = lista.map((o, i) => corpos.map(alvo => danoMeu({ d, desvio: DESVIO_PVP }, corpos[i], alvo, o.moves) / alvo.stats.hp));
-    const ganha = (i, j) => { const a = dano[i][j], b = dano[j][i]; return a + b > 0 ? a / (a + b) : 0.5; };
+    // Dois cenários, com peso igual: todos com os TMs ideais e todos só com golpes que aprendem por nível.
+    const naturais = lista.map(o => deCompra({ d, inimigos: alvos, desvio: 0.4 }, o.dex, true, NIVEL, null, true)?.moves || o.moves);
+    const danos = [lista.map(o => o.moves), naturais].map(golpes => golpes.map((moves, i) => corpos.map(alvo => danoMeu({ d, desvio: DESVIO_PVP }, corpos[i], alvo, moves) / alvo.stats.hp)));
+    // Chance de vencer: luta parelha vale perto de meio ponto, porque crítico e desvio decidem; vantagem grande vale quase um.
+    const chance = (dano, i, j) => { const a = dano[i][j] ** 3, b = dano[j][i] ** 3; return a + b > 0 ? a / (a + b) : 0.5; };
+    const ganha = lista.map((_, i) => lista.map((_, j) => (chance(danos[0], i, j) + chance(danos[1], i, j)) / 2));
     let peso = Array(n).fill(1);
     for (let volta = 0; volta < 2; volta++) {
       const soma = peso.reduce((a, b) => a + b, 0);
-      lista.forEach((o, i) => { o.pvp = peso.reduce((a, w, j) => a + (j === i ? 0 : w * (ganha(i, j) > 0.5 ? 1 : ganha(i, j) < 0.5 ? 0 : 0.5)), 0) / (soma - peso[i]); });
+      lista.forEach((o, i) => { o.pvp = peso.reduce((a, w, j) => a + (j === i ? 0 : w * ganha[i][j]), 0) / (soma - peso[i]); });
       peso = lista.map(o => o.pvp ** 2 + 0.01);
     }
     for (const o of lista) o.farm = 0;
