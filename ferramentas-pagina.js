@@ -252,7 +252,7 @@ module.exports = `
     const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
     return lista.map(({ dex, moves, ...o }) => {
       const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100) };
-      return { dex, moves, notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
+      return { dex, moves, tipos: x().especie(dex).types, golpes: moves.map(m => ({ nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.has(m) })), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
   }
   function noNivel(dex, lv) {

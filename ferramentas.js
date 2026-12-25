@@ -1,7 +1,9 @@
 // Janela "Ferramentas": Box das contas, comparador e ginásios. Só lê o que o Monitor escuta.
 // Nada é enviado ao jogo nem a servidor nenhum: as contas saem do próprio código do jogo, numa janela sem login.
 const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
+const fs = require('fs');
 const path = require('path');
+const { versaoDoJogo } = require('./coletar-dados');
 const calculo = require('./hunts-calculo');
 const { usarDados } = require('./calculos');
 const PAGINA = require('./ferramentas-pagina');
@@ -85,15 +87,45 @@ async function nivel(id, conta, todas) {
   return { lv: r.lv, teto: quem.teto, plano: comNomes(r.plano, meu) };
 }
 
-// O ranking dos mais fortes não depende da conta: é calculado uma vez e refeito a cada 6 h, para acompanhar o jogo.
-let ranking = null, rankingEm = 0;
+// O ranking dos mais fortes ("meta") não depende da conta. Fica guardado na pasta de dados e é refeito quando o jogo
+// publica outra versão (golpes, atributos, caçadas ou líderes novos), guardando a posição anterior de cada um.
+const REGRA_META = 1;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
+const CONFERIR_MS = 10 * 60000;
+const arquivoMeta = () => path.join(app.getPath('userData'), 'meta-ranking.json');
+let guardado = null, conferidoEm = 0, calculando = null;
+
+async function atualizarMeta() {
+  if (!guardado) { try { guardado = JSON.parse(fs.readFileSync(arquivoMeta(), 'utf8')); } catch {} }
+  if (guardado && (guardado.regra !== REGRA_META || !guardado.lista?.length)) guardado = null;
+  const versao = await versaoDoJogo().catch(() => null);
+  if (guardado && (!versao || versao === guardado.versao)) { if (versao) conferidoEm = Date.now(); return guardado; }
+  if (guardado) calculo.fechar();   // a janela aberta pode estar com o código antigo do jogo
+  try {
+    const lista = await chamar('window.__fer.meta()');
+    guardado = { regra: REGRA_META, versao, em: Date.now(), lista, antes: guardado ? guardado.lista.map(o => o.dex) : null };
+    conferidoEm = Date.now();
+  } catch (e) {
+    if (!guardado) throw e;
+    return { ...guardado, atrasado: true };   // o jogo mudou de formato: melhor o ranking anterior, com aviso
+  }
+  try { fs.writeFileSync(arquivoMeta(), JSON.stringify(guardado)); } catch {}
+  return guardado;
+}
 async function rankingMeta() {
-  if (!ranking || Date.now() - rankingEm > 6 * 3600000) { ranking = await chamar('window.__fer.meta()'); rankingEm = Date.now(); }
-  return ranking;
+  if (guardado && Date.now() - conferidoEm < CONFERIR_MS) return guardado;
+  calculando ??= atualizarMeta().finally(() => { calculando = null; });
+  return calculando;
+}
+
+async function meta() {
+  const r = await rankingMeta();
+  const antes = r.antes && new Map(r.antes.map((dex, i) => [dex, i + 1]));
+  return { em: r.em, atrasado: !!r.atrasado, comparado: !!antes, arte: calculo.arte(),
+    lista: r.lista.map((o, i) => ({ ...o, nome: especie(o.dex), lugar: i + 1, antes: antes?.get(o.dex) || null })) };
 }
 
 async function compras(id, conta, todas) {
-  const { r, meu } = await naLuta('compras', id, conta, todas, await rankingMeta());
+  const { r, meu } = await naLuta('compras', id, conta, todas, (await rankingMeta()).lista);
   const novos = new Map([...r.metas.itens, ...r.shinies.itens].map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
   const ordem = (uids) => uids.map(uid => novos.get(uid) || meu(uid));
   const grupo = (g) => ({ itens: g.itens.map(p => ({ ...p, nome: especie(p.dex), ordem: ordem(p.ordem) })), juntos: g.juntos && { ...g.juntos, ordem: ordem(g.juntos.ordem) } });
@@ -134,6 +166,7 @@ module.exports = function ferramentas(m) {
   ipcMain.handle('fer:lutar', resposta(lutar));
   ipcMain.handle('fer:nivel', resposta(nivel));
   ipcMain.handle('fer:compras', resposta(compras));
+  ipcMain.handle('fer:meta', resposta(meta));
   ipcMain.handle('fer:copiar', async (e, r) => {
     if (e.sender !== janela?.webContents || !r) return false;
     const area = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };

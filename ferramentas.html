@@ -113,6 +113,7 @@
   <button data-aba="calc">🧮 Calculadora</button>
   <button data-aba="comparar">⚔️ Comparador</button>
   <button data-aba="ginasios">🏛️ Ginásios e Liga</button>
+  <button data-aba="meta">🔥 Pokémon meta</button>
   <span class="fraco fim" id="aviso"></span>
   <button id="atualizar">Atualizar</button>
 </div>
@@ -120,6 +121,14 @@
 <section id="box">
   <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"><select id="bOrdem"><option value="poder">Mais fortes</option><option value="lv">Maior nível</option><option value="ivSoma">Melhores IVs</option></select><span class="fraco" id="bTotal"></span></div>
   <div class="grade" id="bLista"></div>
+</section>
+
+<section id="meta" hidden>
+  <div class="barra"><span class="fraco">Melhores em</span><span class="pills" id="mOrdem"><button data-nota="nota" class="on">Tudo</button><button data-nota="farm">Farm</button><button data-nota="ginasios">Ginásios</button><button data-nota="pvp">PvP</button></span>
+    <select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
+  <div class="tres" id="mLista"></div>
+  <div class="barra"><button id="mMais">Mostrar todos</button></div>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas melhores caçadas que aguenta), ginásios (quanto do time de cada líder derruba sozinho) e PvP (um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Tudo" é a média das três. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -541,13 +550,62 @@ $('gLideres').onclick = (e) => {
 };
 $('gConta').onchange = lutar;
 
+// ---- Pokémon meta ----
+let meta = null, mNota = 'nota', mFalta = false, mTodos = false, vezMeta = 0;
+async function abrirMeta() {
+  const vez = ++vezMeta;
+  if (!meta) $('mLista').innerHTML = '<span class="fraco">Calculando o ranking… na primeira vez leva uns 10 segundos.</span>';
+  const r = await window.fer.meta();
+  if (vez !== vezMeta) return;
+  if (falhou(r)) { if (!meta) $('mLista').innerHTML = ''; return; }
+  meta = r.dados;
+  ARTE = meta.arte || ARTE;
+  desenharMeta();
+}
+function mudou(p) {
+  if (!meta.comparado) return '';
+  if (!p.antes) return ' <span class="ouro">novo</span>';
+  const d = p.antes - p.lugar;
+  return d ? ` <span class="${d > 0 ? 'verde' : 'vermelho'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</span>` : '';
+}
+function desenharMeta() {
+  if (!meta) return;
+  $('mInfo').innerHTML = `${meta.atrasado ? '<span class="vermelho">O jogo mudou e não deu para recalcular.</span> ' : ''}Calculado em ${new Date(meta.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`;
+  if (!$('mTipo').options.length) $('mTipo').innerHTML = opcoes([['', 'Todos os tipos'], ...Object.entries(TIPOS)], '');
+  const donos = new Map();   // quem já tem cada espécie: conta e se é shiny
+  for (const p of todos()) { const d = donos.get(p.dex) || new Map(); d.set(p.conta, d.get(p.conta) || p.shiny); donos.set(p.dex, d); }
+  const busca = $('mBusca').value.trim().toLowerCase(), tipo = $('mTipo').value;
+  const lista = [...meta.lista].sort((a, b) => (mNota === 'nota' ? 0 : b.notas[mNota] - a.notas[mNota]) || a.lugar - b.lugar).map((p, i) => ({ ...p, posto: i + 1 }))
+    .filter(p => p.nome.toLowerCase().includes(busca) && (!tipo || p.tipos.includes(tipo)) && !(mFalta && [...(donos.get(p.dex)?.values() || [])].some(Boolean)));
+  const barra = (t, v, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:11px"><span class="${mNota === k ? 'ouro' : 'fraco'}" style="width:54px;text-align:left">${t}</span><div class="trilho" style="flex:1"><i style="width:${v}%"></i></div><b style="width:24px;text-align:right">${v}</b></div>`;
+  $('mLista').innerHTML = lista.slice(0, mTodos ? lista.length : 30).map(p => `<div class="carta shiny" style="--t:${cor(p.tipos)}"><span class="selo esq">nota ${p.nota}</span><span class="selo dir">${p.posto}º</span>
+    ${sprite(p.dex, true)}<h3>${esc(p.nome)}${mNota === 'nota' ? mudou(p) : ''}</h3>${chips(p.tipos)}<div style="margin-top:6px">${barra('Farm', p.notas.farm, 'farm')}${barra('Ginásios', p.notas.ginasios, 'ginasios')}${barra('PvP', p.notas.pvp, 'pvp')}</div>
+    <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${esc(m.nome)}${m.tm ? ' · TM' : ''}</span>`).join('')}
+    ${donos.has(p.dex) ? `<div class="fraqueza">Você tem</div>${[...donos.get(p.dex)].map(([c, s]) => `<span class="onde" style="--t:${CORES_CONTA[c]}">C${c + 1}${s ? ' ✨' : ''}</span>`).join('')}` : ''}</div>`).join('') || '<span class="fraco">Nenhum Pokémon com esses filtros.</span>';
+  $('mMais').hidden = lista.length <= 30;
+  $('mMais').textContent = mTodos ? 'Mostrar só os 30 primeiros' : `Mostrar todos (${lista.length})`;
+}
+$('mOrdem').onclick = (e) => {
+  const b = e.target.closest('[data-nota]');
+  if (!b) return;
+  mNota = b.dataset.nota;
+  $('mOrdem').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  desenharMeta();
+};
+$('mTipo').onchange = desenharMeta;
+$('mBusca').oninput = desenharMeta;
+$('mFalta').onclick = () => { mFalta = !mFalta; $('mFalta').classList.toggle('on', mFalta); desenharMeta(); };
+$('mMais').onclick = () => { mTodos = !mTodos; desenharMeta(); };
+setInterval(() => { if (!$('meta').hidden) abrirMeta(); }, 10 * 60000);   // o ranking só é refeito se o jogo mudou
+
 function aba(nome) {
   document.querySelectorAll('[data-aba]').forEach(x => x.classList.toggle('on', x.dataset.aba === nome));
   document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== nome; });
   if (nome === 'ginasios') abrirGinasios();
+  if (nome === 'meta') abrirMeta();
 }
 document.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => aba(b.dataset.aba));
-$('atualizar').onclick = () => carregar().then(() => { if (!$('ginasios').hidden) abrirGinasios(); });
+$('atualizar').onclick = () => carregar().then(() => { if (!$('ginasios').hidden) abrirGinasios(); if (!$('meta').hidden) abrirMeta(); });
 carregar();
 </script>
 </body>
