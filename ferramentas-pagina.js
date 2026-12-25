@@ -189,13 +189,15 @@ module.exports = `
   }
   // Pokémon de compra: IVs medianos e natureza neutra, para a sugestão valer para quase qualquer anúncio.
   const IV_COMPRA = 15;
-  function deCompra(c, dex, shiny, teto) {
+  function deCompra(c, dex, shiny, teto, prontos) {
     const esp = x().especie(dex), piso = especies().nivelMinimo(dex);
     if (piso > teto) return null;
     const ivs = Array(6).fill(IV_COMPRA), stats = x().atributos(esp, teto, ivs, 0, shiny, 0), lutador = { lv: teto, types: esp.types, stats };
     const { sabe, porTm } = aprende(c, dex);
     // Golpe de TM custa a mais: só entra quando ajuda de verdade.
     const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.min(1, danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
+    // Golpes já escolhidos pelo ranking meta: servem para tudo, não só para este líder.
+    if (prontos?.length && prontos.every(m => sabe.get(m) <= teto)) return { uid: 'meta:' + dex, dex, shiny, ivs, nature: 0, starSign: 0, moves: prontos, lv: teto, piso: Math.max(piso, ...prontos.map(m => sabe.get(m))), porTm };
     let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * (porTm.has(m) ? 0.85 : 1) }))
       .filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, 9).map(o => o.m);
     const moves = [];
@@ -209,7 +211,57 @@ module.exports = `
     return { uid: 'compra:' + dex + (shiny ? 's' : ''), dex, shiny, ivs, nature: 0, starSign: 0, moves, lv: teto, piso: Math.max(piso, ...moves.map(m => sabe.get(m))), porTm };
   }
 
-  async function compras(id, pokes, conta) {
+  // ---- Os mais fortes no geral ("meta") ----
+  // Três notas de 0 a 100, com as contas do próprio jogo e todos shiny, com os mesmos IVs e no mesmo nível do que enfrentam:
+  // farm (XP/h nas melhores caçadas que aguenta), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um entre eles).
+  const NIVEIS_FARM = [150, 250, 350, 450], DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
+  async function meta() {
+    const d = await carregar();
+    if (!d.golpes) throw new Error('não achei a tabela de golpes no jogo');
+    const lideres = [];
+    for (const r of d.regioes) for (const g of [...(r.gyms || []), ...(r.league || [])]) if (d.times[g.trainer]?.party) lideres.push(await preparar(g.trainer));
+    const todos = lideres.flatMap(l => l.inimigos);
+    // Uma amostra variada, no mesmo nível, para escolher golpes que servem para tudo.
+    const amostra = todos.filter((_, i) => i % Math.ceil(todos.length / 24) === 0);
+    const NIVEL = 500, finais = especies().lista.filter(dex => !(x().especie(dex).evolutions || []).some(ev => x().especie(ev.into)));
+    const alvos = amostra.map(e => { const l = noNivel(e.dex, NIVEL); return { hp: l.stats.hp, lutador: l }; });
+    const lista = finais.map(dex => deCompra({ d, inimigos: alvos, desvio: 0.4 }, dex, true, NIVEL)).filter(Boolean).map(p => ({ dex: p.dex, moves: p.moves, p }));
+    for (const o of lista) o.ginasios = lideres.reduce((a, c) => {
+      const lvs = c.inimigos.map(e => combatente({ ...c, inimigos: [e] }, o.p, e.lv));
+      const r = luta.planejar([{ uid: 'x', dex: o.dex, hp: 1, contra: lvs.map(m => ({ meu: m.contra[0].meu, dele: m.contra[0].dele / m.hp })) }], c.inimigos, { limite: c.limite });
+      return a + r.progresso / c.inimigos.length;
+    }, 0) / lideres.length;
+    // PvP: na segunda volta, vencer quem vence muito vale mais.
+    const corpos = lista.map(o => noNivel(o.dex, NIVEL)), n = lista.length;
+    const dano = lista.map((o, i) => corpos.map(alvo => danoMeu({ d, desvio: DESVIO_PVP }, corpos[i], alvo, o.moves) / alvo.stats.hp));
+    const ganha = (i, j) => { const a = dano[i][j], b = dano[j][i]; return a + b > 0 ? a / (a + b) : 0.5; };
+    let peso = Array(n).fill(1);
+    for (let volta = 0; volta < 2; volta++) {
+      const soma = peso.reduce((a, b) => a + b, 0);
+      lista.forEach((o, i) => { o.pvp = peso.reduce((a, w, j) => a + (j === i ? 0 : w * (ganha(i, j) > 0.5 ? 1 : ganha(i, j) < 0.5 ? 0 : 0.5)), 0) / (soma - peso[i]); });
+      peso = lista.map(o => o.pvp ** 2 + 0.01);
+    }
+    for (const o of lista) o.farm = 0;
+    for (const lv of NIVEIS_FARM) {
+      const hunts = window.__mapa.hunts.filter(h => h.recLv >= lv - 50 && h.recLv <= lv + 8);
+      const xp = lista.map(o => hunts.reduce((a, h) => { try { const r = globalThis.__pk.calcular({ ...o.p, lv }, h, lv, { xp: 1, drop: 1 }); return r.ttk <= 14 && r.hurt <= 0.25 ? Math.max(a, r.xpHour) : a; } catch { return a; } }, 0));
+      const maior = Math.max(1, ...xp);
+      lista.forEach((o, i) => { o.farm += xp[i] / maior / NIVEIS_FARM.length; });
+    }
+    const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
+    const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
+    return lista.map(({ dex, moves, ...o }) => {
+      const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100) };
+      return { dex, moves, notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
+    }).sort((a, b) => b.nota - a.nota);
+  }
+  function noNivel(dex, lv) {
+    const esp = x().especie(dex), ivs = Array(6).fill(IV_COMPRA);
+    return { lv, types: esp.types, stats: x().atributos(esp, lv, ivs, 0, true, 0) };
+  }
+  const META = 20;   // quantos do topo do ranking contam como meta
+
+  async function compras(id, pokes, conta, ranking) {
     const c = await preparar(id);
     if (!c.d.golpes) throw new Error('não achei a tabela de golpes no jogo');
     const { podem } = separar(pokes, conta), teto = conta.teto;
@@ -217,14 +269,16 @@ module.exports = `
     const tentar = (novos) => luta.planejar([...base, ...novos], c.inimigos, { limite: c.limite, largura: 30 });
     const melhor = (a, b) => b.r.venceu - a.r.venceu || b.r.progresso - a.r.progresso || b.r.sobra - a.r.sobra;
     const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: !!r?.venceu, sobra: r?.sobra || 0, derrubados: r?.derrubados || 0,
-      golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.has(m) })), ordem: r ? r.passos.map(s => s.uid) : [] });
-    const grupo = (shiny) => {
-      const opcoes = especies().lista.map(dex => deCompra(c, dex, shiny, teto)).filter(Boolean).map(p => ({ p, m: combatente(c, p) }));
+      meta: posicao.get(p.dex) || null, golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.has(m) })), ordem: r ? r.passos.map(s => s.uid) : [] });
+    const posicao = new Map(ranking.map((o, i) => [o.dex, { ...o, lugar: i + 1, meta: i < META }]));
+    const tenho = new Set(pokes.filter(p => p.shiny).map(p => p.dex));
+    const grupo = (candidatos, porMeta) => {
+      const opcoes = candidatos.filter(Boolean).map(p => ({ p, m: combatente(c, p) }));
       const provas = opcoes.map(o => ({ ...o, r: tentar([o.m]) })).sort(melhor);
       const vencem = provas.filter(o => o.r.venceu).map(o => {
         const lv = nivelSeguro(o.p.piso, teto, n => tentar([combatente(c, o.p, n)])) || teto;
         return saida(o.p, lv, tentar([combatente(c, o.p, lv)]));
-      }).sort((a, b) => (b.sobra >= FOLGA) - (a.sobra >= FOLGA) || a.lv - b.lv || b.sobra - a.sobra);
+      }).sort((a, b) => (b.sobra >= FOLGA) - (a.sobra >= FOLGA) || (porMeta ? posicao.get(a.dex).lugar - posicao.get(b.dex).lugar : a.lv - b.lv) || b.sobra - a.sobra);
       if (vencem.length) return { itens: [...vencem.slice(0, 3), ...provas.filter(o => !o.r.venceu).slice(0, Math.max(0, 3 - vencem.length)).map(o => saida(o.p, teto, o.r))], juntos: null };
       // Nenhum resolve sozinho: os três que, juntos, levam o time mais longe.
       const trio = [];
@@ -238,7 +292,10 @@ module.exports = `
       const lv = nivelSeguro(1, teto, no) || teto, r = no(lv);
       return { itens: trio.map(t => ({ ...saida(t.p, Math.max(lv, t.p.piso), null) })), juntos: { venceu: r.venceu, derrubados: r.derrubados, total: r.total, sobra: r.sobra, ordem: r.passos.map(s => s.uid) } };
     };
-    return { normais: grupo(false), shinies: grupo(true), iv: IV_COMPRA, teto };
+    return {
+      metas: grupo(ranking.slice(0, META).filter(o => !tenho.has(o.dex)).map(o => { const p = deCompra(c, o.dex, true, teto, o.moves); return p && { ...p, uid: 'meta:' + o.dex }; }), true),
+      shinies: grupo(ranking.map(o => deCompra(c, o.dex, true, teto)), false), iv: IV_COMPRA, teto,
+    };
   }
 
   window.__fer = {
@@ -254,6 +311,7 @@ module.exports = `
     lutar,
     nivel,
     compras,
+    meta,
   };
   return true;
 })()

@@ -59,12 +59,12 @@ function lutador(conta) {
 }
 
 // Chama uma conta de luta da janela do jogo com os Pokémon reunidos.
-async function naLuta(funcao, id, conta, todas) {
+async function naLuta(funcao, id, conta, todas, ...mais) {
   const { lista, contas } = reunir(todas ? 'todas' : conta);
   const quem = lutador(conta);
   if (!lista.length) throw new Error('essa conta ainda não chegou ao jogo');
   const porUid = new Map(lista.map(p => [p.uid, p]));
-  const r = await chamar(`window.__fer.${funcao}(${[id, lista, quem].map(v => JSON.stringify(v)).join(', ')})`);
+  const r = await chamar(`window.__fer.${funcao}(${[id, lista, quem, ...mais].map(v => JSON.stringify(v)).join(', ')})`);
   const meu = (uid) => { const p = porUid.get(uid); return p && { uid, conta: p.conta, dex: p.dex, nome: nomeDe(p), lv: p.lv, shiny: !!p.shiny }; };
   return { r, meu, contas, quem };
 }
@@ -85,12 +85,19 @@ async function nivel(id, conta, todas) {
   return { lv: r.lv, teto: quem.teto, plano: comNomes(r.plano, meu) };
 }
 
+// O ranking dos mais fortes não depende da conta: é calculado uma vez e refeito a cada 6 h, para acompanhar o jogo.
+let ranking = null, rankingEm = 0;
+async function rankingMeta() {
+  if (!ranking || Date.now() - rankingEm > 6 * 3600000) { ranking = await chamar('window.__fer.meta()'); rankingEm = Date.now(); }
+  return ranking;
+}
+
 async function compras(id, conta, todas) {
-  const { r, meu } = await naLuta('compras', id, conta, todas);
-  const novos = new Map([...r.normais.itens, ...r.shinies.itens].map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
+  const { r, meu } = await naLuta('compras', id, conta, todas, await rankingMeta());
+  const novos = new Map([...r.metas.itens, ...r.shinies.itens].map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
   const ordem = (uids) => uids.map(uid => novos.get(uid) || meu(uid));
   const grupo = (g) => ({ itens: g.itens.map(p => ({ ...p, nome: especie(p.dex), ordem: ordem(p.ordem) })), juntos: g.juntos && { ...g.juntos, ordem: ordem(g.juntos.ordem) } });
-  return { iv: r.iv, teto: r.teto, normais: grupo(r.normais), shinies: grupo(r.shinies) };
+  return { iv: r.iv, teto: r.teto, metas: grupo(r.metas), shinies: grupo(r.shinies) };
 }
 
 const resposta = (f) => async (_e, ...args) => {

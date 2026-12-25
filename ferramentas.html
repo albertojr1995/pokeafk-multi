@@ -465,17 +465,20 @@ function nivelHtml({ lv, teto, plano }, inimigos) {
   const alto = lv > teto;
   return `<p style="margin:10px 0"><b class="ouro" style="font-size:17px">Com os Pokémon no Nv. ${lv} já dá para vencer</b>${alto ? ` <span class="vermelho">O seu treinador está no Nv. ${teto} e também precisa chegar ao ${lv}, porque Pokémon acima do nível dele não entra na luta.</span>` : ''}<br><span class="fraco">Suba os Pokémon abaixo, com os golpes que eles têm hoje. Quem já passa desse nível fica como está.</span></p>${ordemHtml({ ...plano, passos: plano.passos.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })), reservas: plano.reservas.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })) }, inimigos)}`;
 }
-function comprasHtml({ normais, shinies, iv, teto }, total) {
+function comprasHtml({ metas, shinies, iv, teto }, total) {
+  const notas = (m) => !m ? '' : m.meta
+    ? `<div class="fraqueza"><span class="verde">Meta nº ${m.lugar}</span></div><div class="fraco">Farm ${m.notas.farm} · Ginásios ${m.notas.ginasios} · PvP ${m.notas.pvp}</div>`
+    : `<div class="fraqueza">Uso pontual (nº ${m.lugar} no geral)</div>`;
   const grupo = (titulo, g) => {
     if (!g.itens.length) return `<h2 style="margin-top:14px">${titulo}</h2><p class="fraco">Nenhuma opção até o Nv. ${teto}.</p>`;
     const j = g.juntos;
     const frase = j ? (j.venceu ? 'Nenhum resolve sozinho, mas os três juntos vencem. Ordem de entrada:' : `Nem os três juntos bastam no Nv. ${teto} do seu treinador: derrubam ${j.derrubados} de ${total}. Suba o treinador primeiro.`)
       : g.itens.every(p => p.basta) ? 'Basta comprar um deles.' : 'Basta comprar um dos marcados em verde; os outros ajudam, mas não resolvem sozinhos.';
-    return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}
+    return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}${notas(p.meta)}
       <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${esc(m.nome)}${m.tm ? ' · TM' : ''}</span>`).join('')}
       ${j ? '' : `<div class="fraqueza">${p.basta ? `<span class="verde">vence, sobra ${Math.round(p.sobra * 100)}% da vida</span>` : `<span class="vermelho">derruba ${p.derrubados} de ${total}</span>`}<br>ordem de entrada</div>${sequencia(p.ordem)}`}</div>`).join('')}</div>`;
   };
-  return `${grupo('Normais', normais)}${grupo('✨ Shiny', shinies)}<p class="fraco">Conta com IVs ${iv} em tudo e natureza neutra: IVs melhores ajudam. "TM" é golpe que se ensina com TM; os outros o Pokémon aprende por nível, mas confira no anúncio se ele ainda os tem. O app não vê os preços nem os anúncios do Mercado. Lendários ficam de fora.</p>`;
+  return `${grupo('🔥 Meta: fortes em tudo (shiny)', metas)}${grupo('✨ Shiny: os melhores contra este líder', shinies)}<p class="fraco">"Meta" são os 20 primeiros de um ranking calculado com as contas do jogo, com todos shiny e no mesmo nível: farm (XP/h nas caçadas), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e ficam de fora os que você já tem shiny. "Uso pontual" é quem resolve aqui, mas não está entre eles. Conta com IVs ${iv} em tudo e natureza neutra: IVs melhores ajudam. "TM" é golpe que se ensina com TM; os outros o Pokémon aprende por nível, mas confira no anúncio se ele ainda os tem. O app não vê os preços nem os anúncios do Mercado. Lendários ficam de fora.</p>`;
 }
 let inimigosAgora = [];
 $('gResultado').onclick = async (e) => {
