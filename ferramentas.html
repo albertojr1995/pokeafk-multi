@@ -146,7 +146,7 @@
   <div class="cartoes" id="gLideres"></div>
   <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Não inclui itens, golpes de cura e de status, nem os bônus de laboratório. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens nem golpes de cura e de status. O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
 
 <script>
@@ -191,12 +191,12 @@ const contra = (ataque, defesa) => defesa.reduce((m, t) => m * (VANTAGEM[ataque]
 const chipVezes = (t, m, extra = '') => `<span class="tipo" style="--t:${COR[t]}">${TIPOS[t]}${m >= 4 ? ' 4×' : ''}${extra}</span>`;
 
 let contas = [], especies = [], regioes = null, liderAtual = null, grupo = 'Ginásio', regiao = 'kanto';
-const novo = () => ({ fonte: 'box', uid: null, dex: 94, lv: 100, ivs: [31, 31, 31, 31, 31, 31], nature: 0, shiny: false, starSign: 0 });
+const novo = () => ({ fonte: 'box', uid: null, dex: 94, lv: 100, ivs: [31, 31, 31, 31, 31, 31], nature: 0, shiny: false, starSign: 0, labLevel: 0, form: null });
 const lados = [novo(), novo()];
 const calc = { ...novo(), fonte: 'montar' };
 const nomeEspecie = (dex) => especies.find(e => e[0] === dex)?.[1] || `#${dex}`;
 const montar = async (l) => {
-  const r = await window.fer.montar({ uid: 'x', dex: l.dex, lv: l.lv, ivs: l.ivs, shiny: l.shiny, nature: l.nature, starSign: l.starSign });
+  const r = await window.fer.montar({ uid: 'x', dex: l.dex, lv: l.lv, ivs: l.ivs, shiny: l.shiny, nature: l.nature, starSign: l.starSign, labLevel: l.labLevel, form: l.form });
   return falhou(r) ? null : r.dados;
 };
 const estrelas = (n) => `<div class="pills">${[0, 1, 2, 3].map(s => `<button data-estrela="${s}" class="${(n || 0) === s ? 'on' : ''}">${s ? '★'.repeat(s) : '0★'}</button>`).join('')}</div>`;
@@ -231,7 +231,7 @@ function desenharBox() {
     <span class="selo esq">Nv. ${p.lv}</span>${p.equipe ? '<span class="selo dir">equipe</span>' : ''}
     ${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3><div>${chips(p.tipos)}</div>
     <div class="trilho" title="IVs"><i style="width:${p.ivSoma / 186 * 100}%"></i></div>
-    <div class="fraco">IVs ${p.ivSoma}/186 · total ${num(p.poder)}</div>
+    <div class="fraco">IVs ${p.ivSoma}/186${p.labLevel ? ` · Boost +${p.labLevel}` : ''} · total ${num(p.poder)}</div>
     <div class="acoes"><button data-calcular data-uid="${esc(p.uid)}">Calcular</button><button data-comparar="0" data-uid="${esc(p.uid)}">Comparar A</button><button data-comparar="1" data-uid="${esc(p.uid)}">B</button></div></div>`).join('');
 }
 $('bConta').onchange = desenharBox;
@@ -248,7 +248,7 @@ $('bLista').onclick = (e) => {
 };
 
 const todos = () => contas.flatMap(c => c.pokes.map(p => ({ ...p, conta: c.conta })));
-const copiar = (l, p) => { if (p) Object.assign(l, { fonte: 'montar', dex: p.dex, lv: p.lv, ivs: [...p.ivs], nature: p.nature || 0, shiny: !!p.shiny, starSign: p.starSign || 0 }); };
+const copiar = (l, p) => { if (p) Object.assign(l, { fonte: 'montar', dex: p.dex, lv: p.lv, ivs: [...p.ivs], nature: p.nature || 0, shiny: !!p.shiny, starSign: p.starSign || 0, labLevel: p.labLevel || 0, form: p.form || null }); };
 
 // ---- Calculadora ----
 function desenharCalc() {
@@ -258,6 +258,7 @@ function desenharCalc() {
     <div id="kFicha"></div>
     <div class="campo"><span>Shiny</span><div class="pills"><button data-shiny="0" class="${calc.shiny ? '' : 'on'}">Normal</button><button data-shiny="1" class="${calc.shiny ? 'on' : ''}">✨ Shiny</button></div></div>
     <div class="campo"><span>Ascensão (estrelas)</span>${estrelas(calc.starSign)}</div>
+    <div class="campo"><span>Boost do Laboratório (0 a 20)</span><input type="number" id="kLab" min="0" max="20" value="${calc.labLevel}"></div>
     <div class="campo"><span>Nível</span><div class="barra" style="margin:0"><input type="number" id="kLv" min="1" max="1000" value="${calc.lv}"><input type="range" id="kLvR" min="1" max="1000" value="${calc.lv}"></div>
       <div class="pills">${[100, 250, 500, 1000].map(v => `<button data-lv="${v}">${v}</button>`).join('')}</div></div>
     <div class="campo"><span>Natureza</span><select id="kNat">${naturezas(calc.nature)}</select></div>`;
@@ -301,12 +302,13 @@ const limite = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v)) || a))
 $('calc').oninput = (e) => {
   const t = e.target;
   if (t.dataset.ivr ?? t.dataset.ivn) calc.ivs[t.dataset.ivr ?? t.dataset.ivn] = limite(t.value, 0, 31);
+  else if (t.id === 'kLab') calc.labLevel = limite(t.value, 0, 20);
   else if (t.id === 'kLv' || t.id === 'kLvR') { calc.lv = limite(t.value, 1, 1000); $(t.id === 'kLv' ? 'kLvR' : 'kLv').value = calc.lv; }
   else return;
   calcularCalc();
 };
 $('calc').onchange = (e) => {
-  if (e.target.id === 'kDex') calc.dex = Number(e.target.value);
+  if (e.target.id === 'kDex') { calc.dex = Number(e.target.value); calc.form = null; }
   else if (e.target.id === 'kNat') calc.nature = Number(e.target.value);
   else return;
   calcularCalc();
@@ -335,7 +337,7 @@ function desenharEscolhas() {
       : `<div class="barra"><select data-campo="dex">${opcoes(especies, l.dex)}</select> Nv. <input type="number" data-campo="lv" min="1" max="1000" value="${l.lv}">
          <label><input type="checkbox" data-campo="shiny" ${l.shiny ? 'checked' : ''}> shiny</label></div>
          <div class="barra">IVs ${l.ivs.map((v, k) => `<input type="number" data-ivc="${k}" min="0" max="31" value="${v}" title="${ATRIBUTOS[k]}" style="width:52px">`).join('')}</div>
-         <div class="barra" style="margin:0"><select data-campo="nature">${naturezas(l.nature)}</select>${estrelas(l.starSign)}</div>`}
+         <div class="barra" style="margin:0"><select data-campo="nature">${naturezas(l.nature)}</select>${estrelas(l.starSign)}<label title="Boost do Laboratório">Boost <input type="number" data-campo="labLevel" min="0" max="20" value="${l.labLevel}" style="width:52px"></label></div>`}
   </div>`).join('');
   calcular();
 }
@@ -351,7 +353,8 @@ $('escolhas').onclick = (e) => {
 $('escolhas').onchange = (e) => {
   const t = e.target, campo = t.dataset.campo, l = lados[t.closest('[data-lado]').dataset.lado];
   if (t.dataset.ivc) l.ivs[t.dataset.ivc] = limite(t.value, 0, 31);
-  else l[campo] = campo === 'shiny' ? t.checked : campo === 'uid' ? t.value : campo === 'lv' ? limite(t.value, 1, 1000) : Number(t.value);
+  else l[campo] = campo === 'shiny' ? t.checked : campo === 'uid' ? t.value : campo === 'lv' ? limite(t.value, 1, 1000) : campo === 'labLevel' ? limite(t.value, 0, 20) : Number(t.value);
+  if (campo === 'dex') l.form = null;
   calcular();
 };
 // Tudo que as ações rápidas fazem é sobre uma cópia "montada": os Pokémon da Box não mudam.
@@ -386,7 +389,7 @@ async function calcular() {
     return `<span class="${d > 0 ? 'verde' : d < 0 ? 'vermelho' : 'fraco'}">${d > 0 ? '+' : ''}${num(d)} (${p > 0 ? '+' : ''}${p.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>`;
   };
   const lado = (p, c) => `<div class="lado ${c}">${sprite(p.dex, p.shiny)}<div><span class="tipo" style="--t:${c === 'a' ? '#7b5cd6' : '#1f8ea6'}">BUILD ${c.toUpperCase()}</span><h3>${nomeP(p)}</h3>
-    <div class="poder">${num(p.poder)}</div><div class="fraco">Nv. ${p.lv}${p.starSign ? ' · ' + '★'.repeat(p.starSign) : ''} · ${NATUREZAS[p.nature || 0]} · IV ${pctIv(p)}</div><div>${chips(p.tipos)}</div></div></div>`;
+    <div class="poder">${num(p.poder)}</div><div class="fraco">Nv. ${p.lv}${p.starSign ? ' · ' + '★'.repeat(p.starSign) : ''}${p.labLevel ? ' · Boost +' + p.labLevel : ''} · ${NATUREZAS[p.nature || 0]} · IV ${pctIv(p)}</div><div>${chips(p.tipos)}</div></div></div>`;
   const maximo = Math.max(1, ...a.stats, ...b.stats);
   const linha = (t, i) => { const x = a.stats[i], y = b.stats[i]; return `<div class="atr"><span><b>${num(x)}</b> <span class="fraco">IV ${a.ivs[i]}</span></span><div class="trilho a"><i style="width:${x / maximo * 100}%"></i></div>
     <div class="meio"><span class="ponto" style="background:${PONTOS[i]}"></span>${t}<br>${dif(x, y)}</div><div class="trilho b"><i style="width:${y / maximo * 100}%"></i></div><span style="text-align:right"><span class="fraco">IV ${b.ivs[i]}</span> <b>${num(y)}</b></span></div>`; };
@@ -407,23 +410,28 @@ async function abrirGinasios() {
     $('gResultado').innerHTML = '<div class="caixa fraco">Buscando os líderes no jogo…</div>';
     const r = await window.fer.ginasios();
     if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
-    regioes = r.dados;
+    regioes = r.dados.filter(x => x.lideres.length);
+    const falta = r.dados.filter(x => x.lideres.length < x.total).map(x => x.nome);
+    if (falta.length) $('aviso').textContent = `O jogo mudou e faltam times de: ${falta.join(', ')}.`;
     listarLideres();
   } else lutar();
 }
+const NOMES_GRUPO = { frontier: ['Cérebros'], outland: ['Ginásios', 'Sala dos Mestres'] };
 function listarLideres() {
   const reg = regioes.find(x => x.id === regiao) || regioes[0];
   regiao = reg.id;
   $('gRegiao').innerHTML = regioes.map(r => `<button data-regiao="${esc(r.id)}" class="${r.id === regiao ? 'on' : ''}">${esc(r.nome)}</button>`).join('');
   const conta = (t) => reg.lideres.filter(l => l.tipo === t).length;
-  $('gTipo').innerHTML = [['Ginásio', 'Ginásios'], ['Liga', 'Elite 4 e Campeão']].map(([v, t]) => `<button data-grupo="${v}" class="${grupo === v ? 'on' : ''}">${t} (${conta(v)})</button>`).join('');
+  if (!conta(grupo)) grupo = 'Ginásio';   // a Fronteira não tem Liga
+  const nomes = NOMES_GRUPO[reg.id] || ['Ginásios', 'Elite 4 e Campeão'];
+  $('gTipo').innerHTML = [['Ginásio', nomes[0]], ['Liga', nomes[1]]].filter(([v]) => conta(v)).map(([v, t]) => `<button data-grupo="${v}" class="${grupo === v ? 'on' : ''}">${t} (${conta(v)})</button>`).join('');
   const lista = reg.lideres.filter(l => l.tipo === grupo);
   if (!lista.some(l => l.id === liderAtual)) liderAtual = lista[0]?.id;
   $('gLideres').innerHTML = lista.map((l, i) => {
     const ace = l.time.find(e => e.dex === l.ace) || l.time[l.time.length - 1];
     const tipo = (l.tipoPokemon || ace.tipos[0] || '').toLowerCase();
     return `<button class="lider ${l.id === liderAtual ? 'on' : ''}" data-lider="${esc(l.id)}" style="--t:${COR[tipo] || '#8b8bff'}">
-      <div class="topo"><span>${grupo === 'Liga' ? 'Liga ' + (i + 1) : 'Insígnia ' + (i + 1)}</span>${COR[tipo] ? chips([tipo]) : ''}</div>
+      <div class="topo"><span>${grupo === 'Liga' ? 'Liga ' : reg.id === 'frontier' ? 'Símbolo ' : 'Insígnia '}${i + 1}</span>${COR[tipo] ? chips([tipo]) : ''}</div>
       <div class="quem">${l.retrato ? `<img src="https://pokeafk.io${esc(l.retrato)}" alt="">` : ''}${sprite(ace.dex, ace.shiny, 'mini')}<div><b>${esc(l.nome)}</b><div class="fraco">${esc(nomeEspecie(ace.dex))} · Nv. ${ace.lv}</div></div></div></button>`;
   }).join('');
   detalhar();
@@ -434,7 +442,7 @@ function detalhar() {
   if (!l) { $('gDetalhe').innerHTML = ''; return; }
   const melhores = Object.keys(VANTAGEM).map(t => ({ t, n: l.time.filter(e => contra(t, e.tipos) > 1).length, q: l.time.filter(e => contra(t, e.tipos) >= 4).length }))
     .filter(x => x.n).sort((a, b) => b.n - a.n || b.q - a.q).slice(0, 6);
-  $('gDetalhe').innerHTML = `<div class="caixa"><div class="cabeca">${l.retrato ? `<img src="https://pokeafk.io${esc(l.retrato)}" alt="">` : ''}<div><div class="ouro">${l.tipo === 'Liga' ? 'LIGA' : 'GINÁSIO'}${l.cidade ? ' · ' + esc(l.cidade).toUpperCase() : ''}</div><h3>${esc(l.nome)}</h3><div class="fraco">${l.time.length} Pokémon</div></div></div>
+  $('gDetalhe').innerHTML = `<div class="caixa"><div class="cabeca">${l.retrato ? `<img src="https://pokeafk.io${esc(l.retrato)}" alt="">` : ''}<div><div class="ouro">${l.tipo === 'Liga' ? 'LIGA' : regiao === 'frontier' ? 'CÉREBRO DA FRONTEIRA' : 'GINÁSIO'}${l.cidade ? ' · ' + esc(l.cidade).toUpperCase() : ''}</div><h3>${esc(l.nome)}</h3><div class="fraco">${l.time.length} Pokémon</div></div></div>
     <div class="fraco">Melhores tipos de ataque contra este time:</div>${melhores.map(x => chipVezes(x.t, x.q ? 4 : 2, ` ${x.n}/${l.time.length}`)).join('')}</div>`;
 }
 const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];

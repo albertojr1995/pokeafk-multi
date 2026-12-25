@@ -33,7 +33,48 @@ function exportarLuta(fonte, calcular) {
   const atributos = /stats:([\w$]+)\([\w$]+,[\w$]+\.lv,[\w$]+\.ivs,/.exec(corpo)?.[1];
   const especie = /const ([\w$]+)=([\w$]+)\([\w$]+\.dex\);if\(!\1\)continue/.exec(corpo)?.[2];
   const dano = /=([\w$]+)\([\w$]+,[\w$]+,[\w$]+\.moves,\{blows:!0\}\)/.exec(corpo)?.[1];
-  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}};` : '';
+  const comForma = /\{const [\w$]+=([\w$]+)\([\w$]+\),[\w$]+=\{lv:/.exec(corpo)?.[1];   // a espécie já na forma dele (Mega etc.)
+  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${comForma ? `,comForma:${comForma}` : ''}};` : '';
+}
+
+// Os times dos ginásios e da Liga de Sinnoh ficam guardados dentro de um arquivo do jogo, sem serem exportados.
+function exportarTimes(fonte) {
+  const times = /\([\w$]+=([\w$]+)\[[\w$]+\.key\]\)==null\?void 0:[\w$]+\.at\(-1\)/.exec(fonte)?.[1];
+  const id = /\{trainer:([\w$]+)\([\w$]+\.key\),name:/.exec(fonte)?.[1];
+  const liga = /league:([\w$]+)\.map\([\w$]+=>\(\{trainer:[\w$]+\.trainer,name:[\w$]+\.name\.toUpperCase\(\)/.exec(fonte)?.[1];
+  return times && id && liga ? `\n;globalThis.__timesSinnoh=()=>({...Object.fromEntries(Object.entries(${times}).map(([k,t])=>[${id}(k),t])),...Object.fromEntries(${liga}.map(l=>[l.trainer,l.team]))});` : '';
+}
+
+// A conta do saldo do Analisador, usada por coletar-dados.js para tirar os preços.
+function exportarSaldo(fonte) {
+  const fim = fonte.search(/capValue:[\w$]+,ballValue:/);
+  const nome = fim > 0 && [...fonte.slice(Math.max(0, fim - 3000), fim).matchAll(/function ([\w$]+)\(/g)].pop()?.[1];
+  return nome ? `\n;globalThis.__saldo=${nome};` : '';
+}
+
+// Acrescenta código aos arquivos do jogo quando eles são baixados: `acrescentar(fonte, caminho)` devolve o trecho, ou nada.
+async function interceptar(win, acrescentar) {
+  const dbg = win.webContents.debugger;
+  dbg.attach('1.3');
+  dbg.on('message', async (_e, metodo, p) => {
+    if (metodo !== 'Fetch.requestPaused') return;
+    try {
+      const r = await dbg.sendCommand('Fetch.getResponseBody', { requestId: p.requestId });
+      const fonte = Buffer.from(r.body, r.base64Encoded ? 'base64' : 'utf8').toString('utf8');
+      const extra = acrescentar(fonte, new URL(p.request.url).pathname);
+      if (!extra) return await dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId });
+      await dbg.sendCommand('Fetch.fulfillRequest', {
+        requestId: p.requestId, responseCode: 200,
+        responseHeaders: [{ name: 'content-type', value: 'application/javascript; charset=utf-8' }, { name: 'cache-control', value: 'no-store' }],
+        body: Buffer.from(fonte + extra).toString('base64'),
+      });
+    } catch {
+      dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
+    }
+  });
+  await dbg.sendCommand('Network.enable');
+  await dbg.sendCommand('Network.setCacheDisabled', { cacheDisabled: true });
+  await dbg.sendCommand('Fetch.enable', { patterns: [{ urlPattern: 'https://pokeafk.io/assets/*.js', requestStage: 'Response' }] });
 }
 
 // Roda na página: calcula cada caçada liberada para o Pokémon, uma por vez.
@@ -68,29 +109,12 @@ async function abrir() {
   win.webContents.setAudioMuted(true);
   win.on('closed', () => { if (janela === win) { janela = null; pronta = null; } });
   await win.loadURL('about:blank');
-  const dbg = win.webContents.debugger;
-  dbg.attach('1.3');
   let modulo = null;
-  dbg.on('message', async (_e, metodo, p) => {
-    if (metodo !== 'Fetch.requestPaused') return;
-    try {
-      const r = await dbg.sendCommand('Fetch.getResponseBody', { requestId: p.requestId });
-      const fonte = Buffer.from(r.body, r.base64Encoded ? 'base64' : 'utf8').toString('utf8');
-      const extra = exportarFuncoes(fonte);
-      if (!extra) return await dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId });
-      modulo = new URL(p.request.url).pathname;
-      await dbg.sendCommand('Fetch.fulfillRequest', {
-        requestId: p.requestId, responseCode: 200,
-        responseHeaders: [{ name: 'content-type', value: 'application/javascript; charset=utf-8' }, { name: 'cache-control', value: 'no-store' }],
-        body: Buffer.from(fonte + extra).toString('base64'),
-      });
-    } catch {
-      dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
-    }
+  await interceptar(win, (fonte, caminho) => {
+    const extra = exportarFuncoes(fonte);
+    if (extra) modulo = caminho;
+    return (extra || '') + exportarTimes(fonte);
   });
-  await dbg.sendCommand('Network.enable');
-  await dbg.sendCommand('Network.setCacheDisabled', { cacheDisabled: true });
-  await dbg.sendCommand('Fetch.enable', { patterns: [{ urlPattern: 'https://pokeafk.io/assets/*.js', requestStage: 'Response' }] });
   await win.loadURL('https://pokeafk.io/');
 
   // O arquivo do jogo só é baixado depois do login; aqui ele é importado direto, para ter as funções.
@@ -105,7 +129,7 @@ async function abrir() {
       const pasta = /\\/v\\/[0-9a-f]+\\/assets\\/mon\\/front\\//.exec(fonte);
       if (pasta) window.__arte = pasta[0];
       if (fonte.includes('return{ttk:')) { try { await import(a); } catch {} }
-      for (const m of fonte.matchAll(/(?:from|import\\()"\\.\\/([^"]+\\.js)"/g)) fila.push('/assets/' + m[1]);
+      for (const m of fonte.matchAll(/(?:from|import\\()"\\.\\/([^"]+\\.js)"/g)) if (!/^(de|en|es|fr|it|zh-CN)-/.test(m[1])) fila.push('/assets/' + m[1]);
     }
     if (!globalThis.__pk) return false;
     window.__mapa = await globalThis.__pk.mapa({ maps: {} });
@@ -195,4 +219,4 @@ function ajuste(lista, sessao) {
 
 const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: h.lootHora * f.abates, abatesHora: h.abatesHora * f.abates };
 
-module.exports = { arte: () => arte, rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes };
+module.exports = { arte: () => arte, rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes, exportarSaldo, interceptar };

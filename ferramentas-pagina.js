@@ -7,23 +7,29 @@ module.exports = `
   const luta = (${criarLuta.toString()})();
   const x = () => { if (!globalThis.__pkx) throw new Error('o cálculo do jogo mudou de formato'); return globalThis.__pkx; };
   const CHAVES = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  const especieDe = (p) => { const esp = x().especie(p.dex); return (esp && p.form && x().comForma?.(p)) || esp; };
+  // Boost do Laboratório: +1 IV por etapa até a 10 e meio IV por etapa da 11 à 20 (guia do jogo). Não muda a classe de IV.
+  const boost = (n) => { const e = Number.isInteger(n) && n > 0 && n <= 20 ? n : 0; return Math.min(e, 10) + Math.max(0, e - 10) / 2; };
+  const comBoost = (esp, lv, p, starSign, multShiny) =>
+    x().atributos(esp, lv, p.ivs.map(v => v + boost(p.labLevel)), p.nature || 0, !!p.shiny, starSign, false, p.ivs, ...(multShiny ? [multShiny] : []));
   const montar = (p) => {
-    const esp = x().especie(p.dex);
+    const esp = especieDe(p);
     if (!esp) return null;
-    const stats = x().atributos(esp, p.lv, p.ivs, p.nature || 0, !!p.shiny, p.starSign);
+    const stats = comBoost(esp, p.lv, p, p.starSign);
     return { esp, lutador: { lv: p.lv, types: esp.types, stats }, stats };
   };
   const resumo = (p) => {
     const m = montar(p);
     if (!m) return null;
     return {
-      uid: p.uid, dex: p.dex, lv: p.lv, shiny: !!p.shiny, ivs: p.ivs, nature: p.nature, starSign: p.starSign || 0, base: CHAVES.map(k => m.esp.base?.[k] ?? 0), ivSoma: (p.ivs || []).reduce((a, b) => a + b, 0),
+      uid: p.uid, dex: p.dex, lv: p.lv, shiny: !!p.shiny, ivs: p.ivs, nature: p.nature, starSign: p.starSign || 0, labLevel: p.labLevel || 0, form: p.form || null, base: CHAVES.map(k => m.esp.base?.[k] ?? 0), ivSoma: (p.ivs || []).reduce((a, b) => a + b, 0),
       tipos: m.lutador.types, stats: CHAVES.map(k => m.stats[k] ?? 0), poder: CHAVES.reduce((a, k) => a + (m.stats[k] || 0), 0),
     };
   };
 
   // Times dos líderes, golpes, TMs e regras da arena: vêm dos próprios arquivos do site.
-  const ORDEM_REGIOES = ['kanto', 'johto', 'hoenn', 'outland', 'frontier'];   // a da janela GINÁSIOS do jogo
+  const ORDEM_REGIOES = ['kanto', 'johto', 'hoenn', 'frontier', 'outland', 'boreal'];   // a do MAPA do jogo; 'boreal' é Sinnoh
+  const NOME_REGIAO = { frontier: 'Batalha da Fronteira' };   // no jogo: 'Arquipélago da Batalha da Fronteira'
   const ordemDe = (r) => { const i = ORDEM_REGIOES.indexOf(r.id); return i < 0 ? ORDEM_REGIOES.length : i; };
   let dados = null;
   async function carregar() {
@@ -35,9 +41,9 @@ module.exports = `
       vistos.add(a);
       const fonte = await (await fetch(a)).text();
       fontes.set(a, fonte);
-      for (const m of fonte.matchAll(/(?:from|import\\()\\s*"\\.\\/([^"]+\\.js)"/g)) fila.push('/assets/' + m[1]);
+      for (const m of fonte.matchAll(/(?:from|import\\()\\s*"\\.\\/([^"]+\\.js)"/g)) if (!/^(de|en|es|fr|it|zh-CN)-/.test(m[1])) fila.push('/assets/' + m[1]);
     }
-    let times = null, regioes = null;
+    let times = null, regioes = null, desvioSinnoh = null;
     for (const [a, fonte] of fontes) {
       // Os arquivos de tradução também citam os treinadores: vale o que traz o time de cada um.
       if (!times && fonte.includes('as TRAINER_SIDNEY')) {
@@ -46,25 +52,31 @@ module.exports = `
       }
       if (!regioes && fonte.includes('gyms:[{trainer:"TRAINER_')) {
         const mod = await import(a);
-        regioes = Object.values(mod).find(v => Array.isArray(v) && v[0]?.gyms?.[0]?.trainer);
+        regioes = Object.values(mod).filter(v => Array.isArray(v) && v[0]?.gyms?.[0]?.trainer).sort((a, b) => b.length - a.length)[0];
       }
+      // Desvio dos líderes de Sinnoh: o guia do jogo traz os oito ginásios e, logo depois, a Elite.
+      const d = /=\\[(0?\\.\\d+(?:,0?\\.\\d+){7})\\],[\\w$]+=(0?\\.\\d+)[,;]/.exec(fonte);
+      if (d) desvioSinnoh = { gyms: d[1].split(',').map(Number), elite: Number(d[2]) };
     }
     if (!times || !regioes) throw new Error('não achei os times dos líderes no jogo');
     regioes = [...regioes].sort((a, b) => ordemDe(a) - ordemDe(b));
     // As demais tabelas são reconhecidas pelo formato, porque os nomes internos mudam a cada versão.
-    let golpes = null, taticas = null, tms = null, arena = null, forma = null;
+    let golpes = null, taticas = null, tms = null, arena = null;
+    const outros = {};   // times da Outland, da Fronteira e de Sinnoh, que ficam fora do arquivo de treinadores
+    const guardar = (id, team) => { if (id && team?.[0]?.dex && (!outros[id] || team[0].moves)) outros[id] = { party: team }; };
     for (const [a, fonte] of fontes) {
-      if (!/EARTHQUAKE|tm-fire-punch|npcPickMs|formMoves:/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
+      if (!/EARTHQUAKE|tm-fire-punch|npcPickMs/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
       let mod; try { mod = await import(a); } catch { continue; }
       for (const v of Object.values(mod)) {
-        if (typeof v === 'function') { if (!forma && v.length === 2 && String(v).includes('formMoves:')) forma = v; continue; }
         if (!v || typeof v !== 'object') continue;
+        if (Array.isArray(v) && Array.isArray(v[0]?.team)) for (const l of v) guardar(l.trainer || l.id, l.team);
         if (v[89]?.key === 'EARTHQUAKE') { if (v[89].category) golpes ??= v; else if (v[89].shape) taticas ??= v; }
         if (v['tm-fire-punch']?.dex && Object.keys(v).length > Object.keys(tms || {}).length) tms = v;
         if (v.arena?.npcPickMs && v.arena.limitMs) arena ??= v.arena;
       }
     }
-    return (dados = { times, regioes, golpes, taticas, tms, arena, forma });
+    for (const [id, team] of Object.entries(globalThis.__timesSinnoh?.() || {})) guardar(id, team);
+    return (dados = { times: { ...outros, ...times }, regioes, golpes, taticas, tms, arena, desvioSinnoh });
   }
 
   const lider = (g, tipo) => ({ retrato: g.portrait || '', ace: g.ace?.dex, tipoPokemon: g.type || '', id: g.trainer, nome: g.name, tipo, cidade: g.city || '', insignia: g.badge || null });
@@ -72,7 +84,9 @@ module.exports = `
   // ---- Luta contra um líder ----
   // conta: { teto: nível do treinador, faixa: uids com a Faixa do Sensei }
   const SHINY_LIDER = 1.1;   // os shinies dos líderes têm bônus menor que os do jogador (guia do jogo)
-  const DESVIO = { gyms: [.1, .14, .18, .22, .26, .3, .34, .38], champion: .6 };
+  const DESVIO = { gyms: [.1, .14, .18, .22, .26, .3, .34, .38], champion: .6, frontierBrain: .5 };
+  const DESVIO_SINNOH = { gyms: [.38, .4, .42, .44, .46, .48, .5, .52], elite: .55 };
+  const CEREBRO_FORTE = 4;   // a partir da Lucy, os Cérebros da Fronteira desviam mais
   const TRAVA_LIVRE_MS = 48 * 3600000;   // trocado: 24 h parado no PC, dentro da trava de 72 h
 
   async function preparar(id) {
@@ -83,13 +97,14 @@ module.exports = `
     const tabela = d.arena?.dodge?.gyms ? d.arena.dodge : DESVIO;
     for (const r of d.regioes) {
       const g = r.gyms.find(x => x.trainer === id), l = (r.league || []).findIndex(x => x.trainer === id);
-      if (g) desvio = tabela.gyms[g.badge - 1] ?? tabela.gyms.at(-1);
-      else if (l >= 0) desvio = l === r.league.length - 1 ? tabela.champion : tabela.gyms.at(-1);
+      const daRegiao = r.id === 'boreal' ? d.desvioSinnoh || DESVIO_SINNOH : { gyms: tabela.gyms, elite: tabela.gyms.at(-1) };
+      if (g) desvio = r.id === 'frontier' && g.badge >= CEREBRO_FORTE ? tabela.frontierBrain ?? DESVIO.frontierBrain : daRegiao.gyms[g.badge - 1] ?? daRegiao.gyms.at(-1);
+      else if (l >= 0) desvio = l === r.league.length - 1 ? tabela.champion : daRegiao.elite;
     }
     const inimigos = time.party.map(e => {
-      const iv = e.iv > 31 ? Math.round(e.iv * 31 / 255) : e.iv, esp = x().especie(e.dex);
-      const ivs = [iv, iv, iv, iv, iv, iv];
-      const stats = x().atributos(esp, e.lv, ivs, 0, !!e.shiny, undefined, false, ivs, SHINY_LIDER);
+      // Quem tem Boost tem IV no máximo (guia do jogo). O jogo não diz o IV dos times da Outland e dos três primeiros Cérebros: vale o máximo.
+      const iv = e.lab || e.iv == null ? 31 : e.iv > 31 ? Math.round(e.iv * 31 / 255) : e.iv, esp = especieDe(e);
+      const stats = comBoost(esp, e.lv, { ivs: Array(6).fill(iv), shiny: e.shiny, labLevel: e.lab }, e.starSign, SHINY_LIDER);
       return { dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: esp.types, hp: stats.hp, moves: e.moves?.length ? e.moves : golpesDoNivel(esp, e.lv), lutador: { lv: e.lv, types: esp.types, stats } };
     });
     return { d, inimigos, desvio, limite: (d.arena?.limitMs || 180000) / 1000 };
@@ -104,10 +119,9 @@ module.exports = `
     return tudo * (1 - c.desvio) + (certos.length ? x().dano(lutador, alvo, certos, { blows: true }) : 0) * c.desvio;
   }
   function combatente(c, p, lv = p.lv, starSign = p.starSign) {
-    let esp = x().especie(p.dex);
+    const esp = especieDe(p);
     if (!esp) return null;
-    if (p.form && c.d.forma) esp = c.d.forma(esp, p.form) || esp;
-    const stats = x().atributos(esp, lv, p.ivs, p.nature || 0, !!p.shiny, starSign);
+    const stats = comBoost(esp, lv, p, starSign);
     const lutador = { lv, types: esp.types, stats }, moves = p.moves || [];
     return { uid: p.uid, dex: p.dex, hp: stats.hp, contra: c.inimigos.map(e => ({
       meu: danoMeu(c, lutador, e.lutador, moves), dele: x().dano(e.lutador, lutador, e.moves, { blows: true }),
@@ -232,10 +246,10 @@ module.exports = `
     async ginasios() {
       const { times, regioes } = await carregar();
       return regioes.map(r => ({
-        id: r.id, nome: r.name,
-        lideres: [...(r.gyms || []).map(g => lider(g, 'Ginásio')), ...(r.league || []).map(g => lider(g, 'Liga'))].filter(l => times[l.id]?.party)
-          .map(l => ({ ...l, time: times[l.id].party.map(e => ({ dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: x().especie(e.dex)?.types || [] })) })),
-      })).filter(r => r.lideres.length);
+        id: r.id, nome: NOME_REGIAO[r.id] || r.name, total: (r.gyms || []).length + (r.league || []).length,
+        lideres: [...(r.gyms || []).map(g => lider(r.id === 'frontier' ? { ...g, type: '' } : g, 'Ginásio')), ...(r.league || []).map(g => lider(g, 'Liga'))].filter(l => times[l.id]?.party)
+          .map(l => ({ ...l, time: times[l.id].party.map(e => ({ dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: especieDe(e)?.types || [] })) })),
+      }));
     },
     lutar,
     nivel,

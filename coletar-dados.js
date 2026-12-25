@@ -1,6 +1,7 @@
 // Tira do jogo as tabelas do Monitor (preços, nomes, curva de XP, rotas e incubadoras), a partir da tela de
 // login numa janela escondida, sem conta. Usado pelo app (quando o jogo muda) e por scripts/dados-jogo.js.
 const { BrowserWindow, net } = require('electron');
+const { interceptar, exportarSaldo } = require('./hunts-calculo');
 
 // Roda dentro da página do jogo. Os nomes internos mudam a cada versão, então cada tabela é reconhecida pelo formato.
 const COLETAR = `(async () => {
@@ -11,7 +12,7 @@ const COLETAR = `(async () => {
     const a = fila.shift();
     if (arquivos.has(a)) continue;
     arquivos.add(a);
-    for (const m of (await texto(a)).matchAll(/(?:from|import\\()"\\.\\/([^"]+\\.js)"/g)) fila.push('/assets/' + m[1]);
+    for (const m of (await texto(a)).matchAll(/(?:from|import\\()"\\.\\/([^"]+\\.js)"/g)) if (!/^(de|en|es|fr|it|zh-CN)-/.test(m[1])) fila.push('/assets/' + m[1]);
   }
   const exportados = [];
   for (const a of arquivos) { try { exportados.push(...Object.values(await import(a))); } catch {} }
@@ -33,7 +34,7 @@ const COLETAR = `(async () => {
   };
   objetos.forEach(o => procurar(o, 0));
   const incubadoras = objetos.map(o => o.incubators).find(i => i?.['egg-incubator']?.ms);
-  const calculo = funcoes.find(f => { const s = String(f); return s.includes('capValue') && s.includes('balance'); });
+  const calculo = globalThis.__saldo;   // posto por exportarSaldo: o jogo não exporta essa conta
   // Há a curva antiga e a que o jogo usa hoje (com os acréscimos acima do nível 100): vale a que mais pede.
   const xpDoNivel = funcoes.filter(f => f.length === 2).map(f => {
     try {
@@ -72,6 +73,8 @@ async function coletar() {
   const versao = await versaoDoJogo();
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'dados-do-jogo' } });
   try {
+    await win.loadURL('about:blank');
+    await interceptar(win, exportarSaldo);
     await win.loadURL('https://pokeafk.io/');
     return { versao, ...(await win.webContents.executeJavaScript(COLETAR)) };
   } finally {
