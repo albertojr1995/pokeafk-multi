@@ -104,7 +104,10 @@
   .seq .novo { outline: 2px solid #b05cff; border-radius: 8px; }
   .tres { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .onde { border-radius: 5px; padding: 0 5px; font-size: 10px; font-weight: 700; color: #111; background: var(--t); margin-left: 3px; }
-  #mLista .carta { cursor: pointer; } #mLista .carta:hover { border-color: #ffcb47; }
+  #mLista .carta, #bLista .carta { cursor: pointer; } #mLista .carta:hover, #bLista .carta:hover { border-color: #ffcb47; }
+  .status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+  .status div { background: #0004; border-radius: 9px; padding: 5px 9px; } .status b { font-size: 15px; }
+  @media (max-width: 600px) { .golpe { grid-template-columns: 1fr; gap: 3px; } }
   dialog { margin: auto; width: min(760px, 94vw); max-height: 90vh; overflow: auto; color: #eceef3; background: #1b1b26; border: 1px solid #ffcb47aa; border-radius: 16px; padding: 16px; }
   dialog::backdrop { background: #000a; }
   dialog h2 { margin: 0 0 4px; } dialog .caixa { margin: 10px 0 0; }
@@ -128,7 +131,7 @@
 </div>
 
 <section id="box">
-  <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"><select id="bOrdem"><option value="poder">Mais fortes</option><option value="lv">Maior nível</option><option value="ivSoma">Melhores IVs</option></select><span class="fraco" id="bTotal"></span></div>
+  <div class="barra"><select id="bConta"></select><input id="bBusca" placeholder="Buscar pelo nome"><select id="bOrdem"><option value="poder">Mais fortes</option><option value="lv">Maior nível</option><option value="ivSoma">Melhores IVs</option></select><span class="fraco" id="bTotal"></span><span class="fraco fim">Clique num Pokémon para ver os status e os melhores golpes</span></div>
   <div class="grade" id="bLista"></div>
 </section>
 
@@ -138,7 +141,6 @@
   <div class="barra"><select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mTm">💿 Permitir TM</button><button id="mHm">🌊 Permitir HM</button><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
-  <dialog id="mGolpes"></dialog>
   <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. A explosão amarela marca golpe físico, que usa o ataque; os anéis brancos marcam golpe especial, que usa o ataque especial. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
@@ -168,6 +170,8 @@
   <div id="gResultado"></div>
   <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens nem golpes de cura e de status. O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
+
+<dialog id="mGolpes"></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -247,7 +251,7 @@ function desenharBox() {
   const busca = $('bBusca').value.trim().toLowerCase(), ordem = $('bOrdem').value;
   const lista = c.pokes.filter(p => p.nome.toLowerCase().includes(busca)).sort((a, b) => b[ordem] - a[ordem]);
   $('bTotal').textContent = `${lista.length} Pokémon`;
-  $('bLista').innerHTML = lista.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}">
+  $('bLista').innerHTML = lista.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" data-poke="${esc(p.uid)}" title="Ver os status e os melhores golpes" style="--t:${cor(p.tipos)}">
     <span class="selo esq">Nv. ${p.lv}</span>${p.equipe ? '<span class="selo dir">equipe</span>' : ''}
     ${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3><div>${chips(p.tipos)}</div>
     <div class="trilho" title="IVs"><i style="width:${p.ivSoma / 186 * 100}%"></i></div>
@@ -261,11 +265,47 @@ $('bLista').onclick = (e) => {
   const c = e.target.closest('[data-calcular]');
   if (c) { copiar(calc, todos().find(p => p.uid === c.dataset.uid)); desenharCalc(); aba('calc'); return; }
   const b = e.target.closest('[data-comparar]');
-  if (!b) return;
+  if (!b) { const p = e.target.closest('[data-poke]'); if (p) abrirPoke(Number($('bConta').value), p.dataset.poke); return; }
   Object.assign(lados[b.dataset.comparar], { fonte: 'box', uid: b.dataset.uid });
   b.classList.add('on');
   desenharEscolhas();
 };
+
+// Janela do Pokémon: status, golpes de hoje e os ideais no nível dele, para caçar e para ginásio.
+let pTm = false, pHm = false, vezPoke = 0;
+function abrirPoke(conta, uid) {
+  const p = contas.find(c => c.conta === conta)?.pokes.find(p => p.uid === uid);
+  if (!p) return;
+  $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, p.shiny)}</span><div><h3 style="font-size:20px">${nomeP(p)}</h3>${chips(p.tipos)}
+      <div class="fraco">Nv. ${p.lv}${p.starSign ? ' · ' + '★'.repeat(p.starSign) : ''}${p.labLevel ? ' · Boost +' + p.labLevel : ''} · ${NATUREZAS[p.nature || 0]} · IVs ${p.ivSoma}/186 (${pctIv(p)}) · total ${num(p.poder)}</div><div id="pAtaque"></div></div><button class="fim" id="mFechar">Fechar</button></div>
+    <div class="status">${ATRIBUTOS.map((t, i) => `<div><span class="ponto" style="background:${PONTOS[i]}"></span>${t}${efeito(p.nature, CHAVES[i])}<br><b>${num(p.stats[i])}</b> <span class="fraco">IV ${p.ivs[i]}</span></div>`).join('')}</div>
+    <div id="pAtuais"></div>
+    <div class="barra" style="margin:12px 0 0"><b>Golpes ideais no Nv. ${p.lv}</b><button id="pTm">💿 Permitir TM</button><button id="pHm">🌊 Permitir HM</button><span class="fraco" id="pEspera"></span></div>
+    <div id="pIdeais"></div>`;
+  $('mFechar').onclick = () => $('mGolpes').close();
+  const pedir = async () => {
+    const vez = ++vezPoke;
+    $('pTm').classList.toggle('on', pTm); $('pHm').classList.toggle('on', pHm);
+    $('pEspera').textContent = 'Calculando…';
+    const r = await window.fer.golpes(conta, uid, (pTm ? 'tm' : '') + (pHm ? 'hm' : ''));
+    if (vez !== vezPoke) return;
+    $('pEspera').textContent = r.ok ? '' : 'Não deu: ' + r.erro;
+    if (!r.ok) { $('pIdeais').innerHTML = ''; return; }
+    const d = r.dados, iguais = (l) => l.length === d.atuais.length && l.every(m => m.tem);
+    const ganho = (l, g, oque) => !l.length || !d.atuais.length ? '' : iguais(l) ? '<span class="verde">Já está com os golpes ideais.</span>' : g == null ? 'Os golpes de hoje não causam dano.'
+      : g < 0.01 ? `Na estimativa, ${oque} praticamente igual aos golpes de hoje.` : `<span class="verde">+${num(g * 100)}% de ${oque}</span> em relação aos golpes de hoje, na estimativa.`;
+    const lista = (l) => l.length ? l.map(m => golpeHtml(m, origemMeu)).join('') : '<span class="fraco">Nenhum golpe de dano disponível neste nível.</span>';
+    $('pAtaque').innerHTML = atacante(d);
+    $('pAtuais').innerHTML = `<div class="caixa"><h2>🎒 Golpes de hoje</h2>${d.atuais.length ? d.atuais.map(m => golpeHtml(m, () => '')).join('') : '<span class="fraco">O jogo não informou os golpes dele.</span>'}</div>`;
+    $('pIdeais').innerHTML = `${blocoGolpes('🌾 Para farmar', ganho(d.farm, d.ganhoFarm, 'XP/h'), lista(d.farm))}${blocoGolpes('🏛️ Para batalha de ginásio', ganho(d.batalha, d.ganhoBatalha, 'dano'), lista(d.batalha))}
+      <p class="fraco" style="margin-top:10px">Usa os status reais deste Pokémon. "Relembrar" custa 1 Escama Coração no jogo. Golpes de TM ou HM que ele já sabe, ou já soube, entram mesmo com os botões desligados, porque não gastam outro item. Não conta golpes de cura e de status.</p>`;
+  };
+  $('pTm').onclick = () => { pTm = !pTm; pedir(); };
+  $('pHm').onclick = () => { pHm = !pHm; pedir(); };
+  $('mGolpes').showModal();
+  pedir();
+}
+const origemMeu = (m) => m.tem ? '<span class="verde">✓ já tem</span>' : m.sabia ? `relembrar (já soube, ${m.tm || 'TM'})` : m.tm ? `<span class="ouro">ensinar com ${m.tm}</span>` : `relembrar (nível ${Math.max(1, m.nv)}${m.antes ? ', antes de evoluir' : ''})`;
 
 const todos = () => contas.flatMap(c => c.pokes.map(p => ({ ...p, conta: c.conta })));
 const copiar = (l, p) => { if (p) Object.assign(l, { fonte: 'montar', dex: p.dex, lv: p.lv, ivs: [...p.ivs], nature: p.nature || 0, shiny: !!p.shiny, starSign: p.starSign || 0, labLevel: p.labLevel || 0, form: p.form || null }); };
@@ -629,17 +669,17 @@ function permitir() {
 }
 $('mTm').onclick = () => { mTm = !mTm; permitir(); };
 $('mHm').onclick = () => { mHm = !mHm; permitir(); };
+const origemMeta = (m) => `<span class="${m.tm ? 'ouro' : 'fraco'}">${m.tm || (m.nv <= 1 ? 'nível 1 ou relembrar' : `nível ${m.nv}`) + (m.antes ? ', antes de evoluir' : '')}</span>`;
+const golpeHtml = (m, origem) => `<div class="golpe"><span class="tipo" style="--t:${COR[m.tipo] || '#666'};margin:0;text-align:center">${m.status ? '' : cat(m.fisico)}${m.area ? AREA : ''}${esc(m.nome)}</span>
+    ${m.status ? '<span class="fraco">golpe de status, sem dano</span>' : `<span>poder ${m.poder > 1 ? m.poder : 'variável'} · ${m.fisico ? 'físico' : 'especial'}${m.recarga ? ` · recarga ${String(m.recarga).replace('.', ',')} s` : ''}<br><span class="fraco">${m.area ? `em área, pega uns ${m.bando}% dos outros em volta` : 'um alvo por vez'}${m.fraco ? ` · fora do ataque mais forte dele${m.tem ? '' : ', mas compensa'}` : ''}</span></span>`}
+    <span>${origem(m)}</span></div>`;
+const blocoGolpes = (titulo, notas, corpo) => `<div class="caixa"><h2>${titulo}</h2><div class="fraco" style="margin-bottom:6px">${notas}</div>${corpo}</div>`;
 // Clicar num Pokémon abre os melhores golpes dele para caçar e para batalha.
 $('mLista').onclick = (e) => {
   const c = e.target.closest('[data-meta]'), p = c && meta?.lista.find(o => o.dex === +c.dataset.meta);
   if (!p) return;
-  const origem = (m) => m.tm || (m.nv <= 1 ? 'nível 1 ou relembrar' : `nível ${m.nv}`) + (m.antes ? ', antes de evoluir' : '');
-  const golpe = (m) => `<div class="golpe"><span class="tipo" style="--t:${COR[m.tipo] || '#666'};margin:0;text-align:center">${cat(m.fisico)}${m.area ? AREA : ''}${esc(m.nome)}</span>
-    <span>poder ${m.poder} · ${m.fisico ? 'físico' : 'especial'}${m.recarga ? ` · recarga ${String(m.recarga).replace('.', ',')} s` : ''}<br><span class="fraco">${m.area ? `em área, pega uns ${m.bando}% dos outros em volta` : 'um alvo por vez'}${m.fraco ? ' · fora do ataque mais forte dele, mas compensa' : ''}</span></span>
-    <span class="${m.tm ? 'ouro' : 'fraco'}">${origem(m)}</span></div>`;
-  const bloco = (titulo, notas, golpes) => `<div class="caixa"><h2>${titulo}</h2><div class="fraco" style="margin-bottom:6px">${notas}</div>${golpes.map(golpe).join('')}</div>`;
   $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, true)}</span><div><h3 style="font-size:20px">${esc(p.nome)}</h3>${chips(p.tipos)}${atacante(p)}<div class="fraco">${p.lugar}º no Versátil, nota ${p.nota} · ${mTm || mHm ? `com ${[mTm && 'TM', mHm && 'HM'].filter(Boolean).join(' e ')}` : 'sem TM nem HM'}</div></div><button class="fim" id="mFechar">Fechar</button></div>
-    ${bloco('🌾 Farm', `nota ${p.notas.farm}`, p.golpesFarm)}${bloco('⚔️ Batalha: ginásios e PvP', `ginásios ${p.notas.ginasios} · PvP ${p.notas.pvp}`, p.golpes)}`;
+    ${blocoGolpes('🌾 Farm', `nota ${p.notas.farm}`, p.golpesFarm.map(m => golpeHtml(m, origemMeta)).join(''))}${blocoGolpes('⚔️ Batalha: ginásios e PvP', `ginásios ${p.notas.ginasios} · PvP ${p.notas.pvp}`, p.golpes.map(m => golpeHtml(m, origemMeta)).join(''))}`;
   $('mFechar').onclick = () => $('mGolpes').close();
   $('mGolpes').showModal();
 };

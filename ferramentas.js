@@ -40,6 +40,14 @@ async function box() {
   return { contas, arte: calculo.arte() };
 }
 
+// Golpes de hoje e os ideais (farm e ginásio) de um Pokémon da conta, com ou sem TM e HM.
+async function golpes(conta, uid, modo) {
+  if (!Object.hasOwn(PERMITE, modo)) throw new Error('filtro de golpes desconhecido');
+  const p = pokesDe(Number(conta))?.lista.find(p => p.uid === uid);
+  if (!p) throw new Error('esse Pokémon não está mais nesta conta: clique em Atualizar');
+  return chamar(`window.__fer.golpesDe(${JSON.stringify(p)}, ${JSON.stringify(PERMITE[modo])})`);
+}
+
 // Pokémon de uma conta ou das quatro. O uid ganha o número da conta para não haver dois iguais.
 function reunir(conta) {
   const lista = [], contas = [];
@@ -89,7 +97,7 @@ async function nivel(id, conta, todas) {
 
 // O ranking dos mais fortes ("meta") não depende da conta. Fica guardado na pasta de dados e é refeito quando o jogo
 // publica outra versão (golpes, atributos, caçadas ou líderes novos), guardando a posição anterior de cada um.
-const REGRA_META = 7;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
+const REGRA_META = 8;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
 const CONFERIR_MS = 10 * 60000;
 const arquivoMeta = () => path.join(app.getPath('userData'), 'meta-ranking.json');
 const PERMITE = { '': [], tm: ['TM'], hm: ['HM'], tmhm: ['TM', 'HM'] };   // quais golpes de item valem em cada ranking
@@ -167,6 +175,7 @@ module.exports = function ferramentas(m) {
   monitor = m;
   ipcMain.on('ferramentas:abrir', abrir);
   ipcMain.handle('fer:box', resposta(box));
+  ipcMain.handle('fer:golpes', resposta(golpes));
   ipcMain.handle('fer:especies', resposta(() => Object.entries(usarDados().especies).map(([dex, v]) => [Number(dex), v[0]])));
   ipcMain.handle('fer:montar', resposta(async (p) => {
     const [r] = await chamar(`window.__fer.box(${JSON.stringify([p])})`);
