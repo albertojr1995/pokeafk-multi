@@ -532,6 +532,12 @@
       </div>
       <div class="group">
         <div class="row">
+          <span class="tl"><b>Controle pelo celular</b><span>Ver o Monitor e desligar ou religar as contas pelo celular</span></span>
+          <button type="button" class="btn" id="celBtn">Configurar</button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="row">
           <span class="tl"><b>Versão <span id="verAtual">…</span></b><span id="verInfo">O app confere atualizações sozinho a cada hora</span></span>
           <button type="button" class="btn" id="verBtn">Verificar agora</button>
         </div>
@@ -542,6 +548,27 @@
       <button type="button" class="btn" id="setCancel">Cancelar</button>
       <button type="submit" class="btn primary">Salvar</button>
     </div>
+  </form>
+</dialog>
+
+<!-- Controle pelo celular -->
+<dialog id="celDlg">
+  <form method="dialog">
+    <div class="dhead">
+      <div class="logo" id="celIcon"></div>
+      <div><h2>Controle pelo celular</h2><small>Monitor e botões de desligar e religar as contas do PokeAFK</small></div>
+    </div>
+    <div class="dbody">
+      <div class="group">
+        <label class="row toggle"><span class="tl"><b>Permitir o celular</b><span id="celInfo"></span></span><input type="checkbox" id="celOn"></label>
+        <div class="row" id="celCodigoLinha">
+          <span class="tl"><b id="celCodigo"></b><span id="celCodigoInfo"></span></span>
+          <button type="button" class="btn" id="celGerar">Gerar código</button>
+        </div>
+      </div>
+      <div class="group" id="celAparelhos"></div>
+    </div>
+    <div class="dfoot"><span class="spacer"></span><button type="submit" class="btn primary">Fechar</button></div>
   </form>
 </dialog>
 
@@ -810,6 +837,23 @@ function ligarConta(p) {
   else p.mount();
 }
 
+// ---------------- Controle pelo celular ----------------
+// Desligar = fechar a página da conta (não clica em nada no jogo); religar = abrir de novo, e o login automático entra.
+window.controleCelular?.aoComando((acao, contas) => {
+  const alvo = panes.filter(p => contas.includes(p.i));
+  window.registro?.add(`celular: ${acao} conta ${contas.map(i => i + 1).join(', ')}`);
+  if (acao === 'desligar') {
+    for (const p of alvo) { store.set(key('on' + p.i), false); if (p.wv) p.unmount(); }
+    return;
+  }
+  // Com o jogo todo desligado no PC, religa só as contas pedidas (outra pode estar em uso no celular).
+  if (store.get('desligado:pokeafk', false)) panes.forEach(p => store.set(key('on' + p.i), alvo.includes(p)));
+  for (const p of alvo) {
+    p.fails = 0; p.lastTry = 0;
+    if (p.wv) p.wv.reload(); else ligarConta(p);
+  }
+});
+
 // ---------------- Cabeçalho ----------------
 const muteAllBtn = document.getElementById('muteAll');
 document.getElementById('reloadAll').innerHTML = IC.reload;
@@ -904,6 +948,7 @@ function setSt(p, text, cls = '') {
   p.st.title = text;
   p.online = cls === 'ok';
   p.el.classList.toggle('online', p.online);
+  window.controleCelular?.situacao(p.i, { texto: text, classe: cls, ligada: !!p.wv, nome: p.el.querySelector('input.name').value });
   p.el.classList.toggle('warn', cls === 'warn');
   refreshHeader();
 }
@@ -1111,6 +1156,36 @@ document.getElementById('setForm').addEventListener('submit', (e) => {
   panes.forEach(p => { p.fast = 2; schedule(p, 500); });
 });
 document.getElementById('setCancel').onclick = () => setDlg.close();
+
+// ---------------- Diálogo: controle pelo celular ----------------
+const celDlg = document.getElementById('celDlg');
+document.getElementById('celIcon').innerHTML = svg('<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>');
+function mostrarCelular(d) {
+  const $ = (id) => document.getElementById(id);
+  $('celOn').checked = d.ligado;
+  const casa = d.enderecos.filter(e => !e.rua).map(e => e.url), rua = d.enderecos.filter(e => e.rua).map(e => e.url);
+  $('celInfo').textContent = d.erro || (!d.ligado ? 'Desligado: nenhum aparelho consegue acessar'
+    : [casa.length ? `No Wi-Fi de casa, abra no celular: ${casa.join(' ou ')}` : 'O PC está sem rede', rua.length ? `Na rua (Tailscale): ${rua.join(' ou ')}` : ''].filter(Boolean).join(' · '));
+  $('celInfo').style.userSelect = 'text';
+  $('celCodigoLinha').hidden = !d.no_ar;
+  $('celCodigoLinha').style.display = d.no_ar ? '' : 'none';
+  $('celCodigo').textContent = d.codigo ? `Código: ${d.codigo.valor}` : 'Conectar um celular';
+  $('celCodigoInfo').textContent = d.codigo ? 'Digite no celular. Vale por 5 minutos e só uma vez' : 'Gera um código de 6 números para digitar no celular';
+  const lista = $('celAparelhos');
+  lista.style.display = d.aparelhos.length ? '' : 'none';
+  lista.replaceChildren(...d.aparelhos.map(a => {
+    const linha = document.createElement('div'); linha.className = 'row';
+    linha.innerHTML = '<span class="tl"><b></b><span></span></span><button type="button" class="btn">Remover</button>';
+    linha.querySelector('b').textContent = a.nome;
+    linha.querySelector('.tl span').textContent = 'Conectado em ' + new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    linha.querySelector('button').onclick = async () => mostrarCelular(await window.controleCelular.remover(a.id));
+    return linha;
+  }));
+}
+document.getElementById('celBtn').onclick = async () => { mostrarCelular(await window.controleCelular.ver()); setDlg.close(); celDlg.showModal(); };
+document.getElementById('celOn').onchange = async (e) => mostrarCelular(await window.controleCelular.ligar(e.target.checked));
+document.getElementById('celGerar').onclick = async () => mostrarCelular(await window.controleCelular.codigo());
+window.controleCelular?.aoMudar(mostrarCelular);
 
 // ---------------- Início ----------------
 // macOS: tela cheia nativa tira o recuo dos botões da janela

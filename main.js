@@ -25,6 +25,8 @@ const monitor = require('./monitor')();
 require('./hunts')(monitor);
 // Box, comparador e ginásios, numa janela própria.
 require('./ferramentas')(monitor);
+// Controle pelo celular (rede de casa ou privada; vem desligado).
+require('./celular')(monitor);
 // Atalhos de teclado.
 require('./conforto')();
 

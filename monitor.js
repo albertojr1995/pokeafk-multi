@@ -142,7 +142,7 @@ function passo() {
 }
 
 // O que o painel de hunts usa: o que a escuta já recebeu de cada conta.
-const api = { ligar, conta: (i) => (ler().ligado && vivas[i] ? contas[i] : null), aoDesligar: (f) => aoDesligar.push(f) };
+const api = { ligar, estado: () => ({ ligado: ler().ligado, contas: retratos(), arte: require('./hunts-calculo').arte() }), conta: (i) => (ler().ligado && vivas[i] ? contas[i] : null), aoDesligar: (f) => aoDesligar.push(f) };
 
 module.exports = function monitor() {
   ler();

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14141b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IDLEhub">
+<link rel="apple-touch-icon" href="/icone.png">
+<link rel="icon" href="/icone.png">
+<link rel="manifest" href="/manifest.json">
+<title>IDLEhub</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body { background: #14141b; color: #eceef3; font: 15px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums;
+    padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 20px); max-width: 620px; margin: auto; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  header img { width: 30px; height: 30px; }
+  h1 { font-size: 20px; flex: 1; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 14px; padding: 13px 14px; margin-bottom: 11px; }
+  .linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .linha + .linha { margin-top: 8px; }
+  .fim { margin-left: auto; }
+  .fraco { color: #9a9cab; font-size: 13px; }
+  .verde { color: #4fd68a; } .vermelho { color: #ff7a85; } .azul { color: #a9b4ff; } .ouro { color: #ffcb47; }
+  .selo { border-radius: 7px; padding: 2px 9px; font-size: 13px; background: #2a2a36; color: #b9bbc9; }
+  .selo.verde { background: #4fd68a22; color: #4fd68a; } .selo.vermelho { background: #ff7a8522; color: #ff7a85; }
+  .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .numeros b { display: block; font-size: 17px; }
+  .numeros span { color: #9a9cab; font-size: 12px; }
+  .spr { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; margin: -6px 0; }
+  .nome { font-weight: 600; font-size: 17px; overflow-wrap: anywhere; }
+  .botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+  button, .botao { min-height: 46px; border-radius: 11px; border: 1px solid #3a3a49; background: #262631; color: #eceef3; font: 600 15px/1.2 inherit; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; text-decoration: none; padding: 0 10px; width: 100%; }
+  button.forte { background: linear-gradient(135deg, #8a2bff, #c02fb0); border-color: transparent; color: #fff; }
+  button:disabled { opacity: .4; }
+  button:active { filter: brightness(1.25); }
+  #aviso { background: #3a2024; border: 1px solid #6b3038; border-radius: 11px; padding: 10px 13px; margin-bottom: 11px; }
+  input { width: 100%; min-height: 58px; border-radius: 11px; border: 1px solid #3a3a49; background: #14141b; color: #fff; text-align: center; font: 600 28px/1 inherit; font-family: inherit; letter-spacing: 8px; margin: 14px 0 10px; }
+  input:focus { outline: 2px solid #a03cff; }
+</style>
+</head>
+<body>
+<header><img src="/icone.png" alt=""><h1>IDLEhub</h1><span id="online" class="selo"></span></header>
+<div id="aviso" role="status" hidden></div>
+
+<form id="parear" class="caixa" hidden>
+  <p class="nome">Conectar este celular</p>
+  <p class="fraco">No PC: Configurações → Controle pelo celular → Gerar código.</p>
+  <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Código de 6 números" placeholder="000000">
+  <button class="forte">Conectar</button>
+</form>
+
+<main id="painel" hidden>
+  <div class="caixa">
+    <div class="linha"><span class="nome">As 4 contas</span><span id="cacando" class="fim fraco"></span></div>
+    <div id="total" class="numeros"></div>
+    <div class="botoes">
+      <button data-acao="desligar" data-conta="todas">Desligar todas</button>
+      <button data-acao="religar" data-conta="todas" class="forte">Religar todas</button>
+    </div>
+  </div>
+  <div id="contas"></div>
+  <a class="botao" href="https://pokeafk.io/" target="_blank" rel="noreferrer">Abrir o jogo neste celular</a>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const n = (v) => {
+  const a = Math.abs(v), s = v < 0 ? '−' : '';
+  for (const [lim, suf] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']])
+    if (a >= lim) return s + (a / lim).toLocaleString('pt-BR', { maximumFractionDigits: a / lim < 10 ? 2 : a / lim < 100 ? 1 : 0 }) + suf;
+  return s + Math.round(a);
+};
+const dinheiro = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₽${n(Math.abs(v))}`;
+const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
+const tempo = (ms) => { const m = Math.floor(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+
+let relogio = null, falhas = 0;
+const avisar = (t) => { $('aviso').hidden = !t; $('aviso').textContent = t || ''; };
+async function pedir(rota, dados) {
+  const r = await fetch(rota, {
+    ...(dados ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idlehub': '1' }, body: JSON.stringify(dados) } : {}),
+    signal: AbortSignal.timeout(6000),
+  });
+  const corpo = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(corpo.erro || 'Erro no PC.'), { status: r.status });
+  return corpo;
+}
+function tela(pareado) { $('parear').hidden = pareado; $('painel').hidden = !pareado; $('online').hidden = !pareado; }
+
+// Situação da conta no PC: vem da página do app; "caçando" ou "parada" vem do Monitor.
+function selo(c) {
+  const s = c.situacao;
+  if (!s) return ['', 'Abrindo…'];
+  if (!s.ligada) return ['', 'Desligada no PC'];
+  if (s.classe === 'warn' || c.estado === 'caiu') return ['vermelho', s.classe === 'warn' ? s.texto : 'Caiu'];
+  if (s.classe !== 'ok') return ['', s.texto];
+  return c.estado === 'cacando' ? ['verde', 'Caçando'] : ['verde', c.pronto ? 'Online, parada' : 'Online'];
+}
+function cartao(c, i, arte) {
+  const [classe, texto] = selo(c), ligada = !!c.situacao?.ligada, p = c.lider;
+  const nome = c.nome || c.situacao?.nome || `Conta ${i + 1}`;
+  return `<section class="caixa">
+    <div class="linha"><span class="nome">${i + 1} · ${esc(nome)}</span><span class="selo fim ${classe}">${esc(texto)}</span></div>
+    ${ligada && c.pronto ? `
+    ${p ? `<div class="linha"><img class="spr" src="${esc(arte)}${Number(p.dex)}${p.shiny ? 's' : ''}.png" alt=""><span><b>${p.shiny ? '★ ' : ''}${esc(p.nome)}</b> Nv. ${p.lv}<br><span class="fraco">${c.local ? esc(c.local) + ' · ' + tempo(c.ms) : 'Sem sessão de caça'}</span></span></div>` : ''}
+    <div class="numeros">
+      <div><span>Saldo/h</span><b class="${cor(c.saldoHora)}">${dinheiro(c.saldoHora)}</b></div>
+      <div><span>XP/h</span><b class="azul">${n(c.xpHora)}</b></div>
+      <div><span>Shinies</span><b class="ouro">★ ${c.shiniesCapturados}/${c.shinies}</b></div>
+    </div>` : ''}
+    <div class="botoes">
+      <button data-acao="desligar" data-conta="${i}" ${ligada ? '' : 'disabled'}>Desligar</button>
+      <button data-acao="religar" data-conta="${i}" class="${ligada ? '' : 'forte'}">Religar</button>
+    </div>
+  </section>`;
+}
+let desenhado = '';
+function desenhar({ contas, arte, monitorLigado }) {
+  const vivas = contas.filter(c => c.situacao?.ligada && c.pronto), soma = (k) => vivas.reduce((t, c) => t + c[k], 0);
+  $('online').textContent = `${contas.filter(c => c.situacao?.ligada && c.situacao.classe === 'ok').length}/4 online`;
+  $('cacando').textContent = `${vivas.filter(c => c.estado === 'cacando').length}/4 caçando`;
+  $('total').innerHTML = `<div><span>Saldo/h</span><b class="${cor(soma('saldoHora'))}">${dinheiro(soma('saldoHora'))}</b></div>
+    <div><span>XP/h</span><b class="azul">${n(soma('xpHora'))}</b></div><div><span>Shinies</span><b class="ouro">★ ${soma('shiniesCapturados')}/${soma('shinies')}</b></div>`;
+  const html = contas.map((c, i) => cartao(c, i, arte)).join('');
+  if (html !== desenhado) { $('contas').innerHTML = html; desenhado = html; }   // não troca o botão debaixo do dedo à toa
+  avisar(monitorLigado ? '' : 'O Monitor está desligado no PC: os números não aparecem, mas os botões funcionam.');
+}
+
+async function atualizar() {
+  clearTimeout(relogio);
+  try {
+    const e = await pedir('/api/estado');
+    falhas = 0; tela(true); desenhar(e);
+  } catch (e) {
+    if (e.status === 401) { tela(false); avisar(''); return; }
+    if (++falhas >= 2) { $('online').textContent = 'sem conexão'; avisar('Sem conexão com o PC. Veja se ele está ligado, com o IDLEhub aberto, e se o celular está na mesma rede.'); }
+  }
+  if (!document.hidden) relogio = setTimeout(atualizar, 2000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('parear').hidden) atualizar(); });
+
+$('painel').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-acao]');
+  if (!b) return;
+  const conta = b.dataset.conta === 'todas' ? 'todas' : Number(b.dataset.conta);
+  b.disabled = true;
+  try { await pedir('/api/comando', { acao: b.dataset.acao, conta }); }
+  catch (err) { avisar(err.status ? err.message : 'O comando não chegou ao PC. Tente de novo.'); b.disabled = false; return; }
+  setTimeout(() => { b.disabled = false; desenhado = ''; atualizar(); }, 700);
+});
+$('parear').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { await pedir('/api/parear', { codigo: $('codigo').value }); $('codigo').value = ''; avisar(''); atualizar(); }
+  catch (err) { avisar(err.status ? err.message : 'Sem conexão com o PC.'); }
+});
+atualizar();
+</script>
+</body>
+</html>

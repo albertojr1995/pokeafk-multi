@@ -69,6 +69,17 @@ contextBridge.exposeInMainWorld('conforto', {
   aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });
 
+// Controle pelo celular: comandos que chegam dele, a situação de cada conta e a tela de Configurações.
+contextBridge.exposeInMainWorld('controleCelular', {
+  aoComando: (cb) => ipcRenderer.on('celular:comando', (_e, acao, contas) => cb(acao, contas)),
+  situacao: (i, s) => ipcRenderer.send('celular:situacao', i, s),
+  aoMudar: (cb) => ipcRenderer.on('celular:pc', (_e, d) => cb(d)),
+  ver: () => ipcRenderer.invoke('celular:ver'),
+  ligar: (ligado) => ipcRenderer.invoke('celular:ligar', !!ligado),
+  codigo: () => ipcRenderer.invoke('celular:codigo'),
+  remover: (id) => ipcRenderer.invoke('celular:remover', id),
+});
+
 // Atualização automática pelo GitHub.
 contextBridge.exposeInMainWorld('atualizador', {
   versao: () => ipcRenderer.invoke('upd:versao'),
