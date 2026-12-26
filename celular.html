@@ -32,6 +32,18 @@
   .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
   .numeros b { display: block; font-size: 17px; }
   .numeros span { color: #9a9cab; font-size: 12px; }
+  .numeros .verde { color: #4fd68a; } .numeros .vermelho { color: #ff7a85; }
+  .selo.ouro { background: #ffcb4722; color: #ffcb47; }
+  .poke { flex: 1; min-width: 0; }
+  .trilho { height: 5px; background: #2c2c38; border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .trilho i { display: block; height: 100%; background: #8b8bff; }
+  .bloco { margin-top: 11px; }
+  .par { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 14px; }
+  .par span:last-child { color: #9a9cab; text-align: right; }
+  .mini { width: 26px; height: 26px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin: -5px 4px -5px 0; }
+  details { margin-top: 11px; border-top: 1px solid #2c2c38; }
+  summary { padding: 11px 0 3px; color: #a9b4ff; font-size: 14px; }
+  .rotulo { color: #9a9cab; font-size: 12px; margin-top: 11px; }
   .spr { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; margin: -6px 0; }
   .nome { font-weight: 600; font-size: 17px; overflow-wrap: anywhere; }
   .botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
@@ -104,33 +116,76 @@ function selo(c) {
   if (s.classe !== 'ok') return ['', s.texto];
   return c.estado === 'cacando' ? ['verde', 'Caçando'] : ['verde', c.pronto ? 'Online, parada' : 'Online'];
 }
-function cartao(c, i, arte) {
-  const [classe, texto] = selo(c), ligada = !!c.situacao?.ligada, p = c.lider;
-  const nome = c.nome || c.situacao?.nome || `Conta ${i + 1}`;
-  return `<section class="caixa">
-    <div class="linha"><span class="nome">${i + 1} · ${esc(nome)}</span><span class="selo fim ${classe}">${esc(texto)}</span></div>
-    ${ligada && c.pronto ? `
-    ${p ? `<div class="linha"><img class="spr" src="${esc(arte)}${Number(p.dex)}${p.shiny ? 's' : ''}.png" alt=""><span><b>${p.shiny ? '★ ' : ''}${esc(p.nome)}</b> Nv. ${p.lv}<br><span class="fraco">${c.local ? esc(c.local) + ' · ' + tempo(c.ms) : 'Sem sessão de caça'}</span></span></div>` : ''}
+const pct = (v) => Math.floor(v * 100) + '%';
+const falta = (em) => (em <= Date.now() ? 'pronto' : tempo(em - Date.now()));
+const cel = (rotulo, valor, classe, baixo) => `<div><span>${rotulo}</span><b class="${classe}">${valor}</b><span class="${classe === 'verde' || classe === 'vermelho' ? classe : ''}">${baixo}</span></div>`;
+const par = (a, b) => `<div class="par"><span>${a}</span><span>${b}</span></div>`;
+const barra = (v) => `<div class="trilho"><i style="width:${pct(v)}"></i></div>`;
+const foto = (arte, p, classe) => (p.dex ? `<img class="${classe}" src="${esc(arte)}${Number(p.dex)}${p.shiny ? 's' : ''}.png" alt="">` : '');
+
+// Os mesmos números do Monitor do PC: o que importa fica à vista; equipe, loot e gastos, em "Mais detalhes".
+function resumo(c, i, arte) {
+  const [classe, texto] = selo(c), p = c.lider, t = c.treinador;
+  const titulo = `<div class="linha"><span class="nome">${i + 1} · ${esc(c.nome || c.situacao?.nome || `Conta ${i + 1}`)}</span><span class="selo fim ${classe}">${esc(texto)}</span></div>`;
+  if (!c.situacao?.ligada || !c.pronto) return titulo;
+  const selos = [
+    ...c.expShare.map(x => `Exp. Share ${esc(x.nome)} Nv. ${x.lv} · +${n(x.xp)} (${x.xpHora == null ? '—' : n(x.xpHora)}/h) · ${pct(x.pct)}`),
+    c.casalEm ? `Casal ${falta(c.casalEm)}` : '',
+    c.ovos.length ? `Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}` : '',
+    c.ovosParados ? `${c.ovosParados} ovo(s) sem incubadora` : '',
+    `AFK Ball: ${c.afkBall.toLocaleString('pt-BR')}`,
+    c.voto && !c.voto.liberado ? `Voto em ${falta(c.voto.em)}` : '',
+  ].filter(Boolean).map(x => `<span class="selo">${x}</span>`).join('') + (c.voto?.liberado ? '<span class="selo ouro">Voto liberado</span>' : '');
+  return `${titulo}
+    <p class="fraco">${c.local ? `${esc(c.local)} · ${tempo(c.ms)}` : 'Sem sessão de caça'}</p>
     <div class="numeros">
-      <div><span>Saldo/h</span><b class="${cor(c.saldoHora)}">${dinheiro(c.saldoHora)}</b></div>
-      <div><span>XP/h</span><b class="azul">${n(c.xpHora)}</b></div>
-      <div><span>Shinies</span><b class="ouro">★ ${c.shiniesCapturados}/${c.shinies}</b></div>
-    </div>` : ''}
-    <div class="botoes">
-      <button data-acao="desligar" data-conta="${i}" ${ligada ? '' : 'disabled'}>Desligar</button>
-      <button data-acao="religar" data-conta="${i}" class="${ligada ? '' : 'forte'}">Religar</button>
+      ${cel('Dinheiro/h', dinheiro(c.saldoHora), cor(c.saldoHora), `${dinheiro(c.saldo)} total`)}
+      ${cel('XP Pokémon/h', n(c.xpHora), 'azul', `+${n(c.xp)} total`)}
+      ${cel('XP Treinador/h', n(c.treinadorXpHora), 'azul', `+${n(c.treinadorXp)} total`)}
+      ${cel('Abates/h', n(c.abatesHora), '', `${n(c.abates)} total`)}
+      ${cel('Capturas', n(c.capturas), '', 'na sessão')}
+      ${cel('Shinies', `★ ${c.shinies}`, 'ouro', `${c.shiniesCapturados} capturado(s)`)}
     </div>
-  </section>`;
+    ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${barra(p.pct)}</div></div>` : ''}
+    ${t ? `<div class="bloco"><div class="par" style="margin:0"><b>Treinador Nv. ${t.lv}</b><span>${pct(t.pct)}</span></div>${barra(t.pct)}</div>` : ''}
+    <div class="linha bloco">${selos}</div>`;
 }
-let desenhado = '';
+function detalhes(c, arte) {
+  const bloco = (titulo, linhas) => (linhas ? `<p class="rotulo">${titulo}</p>${linhas}` : '');
+  return bloco('EQUIPE', c.equipe.map(p => par(`${foto(arte, p, 'mini')}${p.shiny ? '★ ' : ''}${esc(p.nome)}`, `Nv. ${p.lv} · ${pct(p.pct)}`)).join(''))
+    + bloco('LOOT MAIS VALIOSO', c.loot.map(x => par(`${esc(x.item.replace(/-/g, ' '))} × ${n(x.n)}`, '₽' + n(x.valor))).join(''))
+    + bloco('GASTOS DA SESSÃO', par('Bolas, poções e outros', '₽' + n(c.gasto)))
+    + bloco('OVOS', c.ovos.map(o => par(esc(o.nome), falta(o.prontoEm))).join(''));
+}
+// Cada cartão é criado uma vez e só os números mudam: os botões não somem debaixo do dedo nem os detalhes fecham.
+const cartoes = [0, 1, 2, 3].map(i => {
+  const el = document.createElement('section');
+  el.className = 'caixa';
+  el.innerHTML = `<div class="info"></div><details hidden><summary>Mais detalhes</summary><div class="mais"></div></details>
+    <div class="botoes"><button data-acao="desligar" data-conta="${i}">Desligar</button><button data-acao="religar" data-conta="${i}">Religar</button></div>`;
+  $('contas').append(el);
+  return el;
+});
+const por = (el, html) => { if (el.ultimo !== html) { el.innerHTML = html; el.ultimo = html; } };
 function desenhar({ contas, arte, monitorLigado }) {
   const vivas = contas.filter(c => c.situacao?.ligada && c.pronto), soma = (k) => vivas.reduce((t, c) => t + c[k], 0);
   $('online').textContent = `${contas.filter(c => c.situacao?.ligada && c.situacao.classe === 'ok').length}/4 online`;
   $('cacando').textContent = `${vivas.filter(c => c.estado === 'cacando').length}/4 caçando`;
-  $('total').innerHTML = `<div><span>Saldo/h</span><b class="${cor(soma('saldoHora'))}">${dinheiro(soma('saldoHora'))}</b></div>
-    <div><span>XP/h</span><b class="azul">${n(soma('xpHora'))}</b></div><div><span>Shinies</span><b class="ouro">★ ${soma('shiniesCapturados')}/${soma('shinies')}</b></div>`;
-  const html = contas.map((c, i) => cartao(c, i, arte)).join('');
-  if (html !== desenhado) { $('contas').innerHTML = html; desenhado = html; }   // não troca o botão debaixo do dedo à toa
+  por($('total'), cel('Dinheiro/h', dinheiro(soma('saldoHora')), cor(soma('saldoHora')), `${dinheiro(soma('saldo'))} total`)
+    + cel('XP Pokémon/h', n(soma('xpHora')), 'azul', `+${n(soma('xp'))} total`)
+    + cel('XP Treinador/h', n(soma('treinadorXpHora')), 'azul', `+${n(soma('treinadorXp'))} total`)
+    + cel('Abates/h', n(soma('abatesHora')), '', `${n(soma('abates'))} total`)
+    + cel('Capturas', n(soma('capturas')), '', 'na sessão')
+    + cel('Shinies', `★ ${soma('shinies')}`, 'ouro', `${soma('shiniesCapturados')} capturado(s)`));
+  contas.forEach((c, i) => {
+    const el = cartoes[i], ligada = !!c.situacao?.ligada, cheio = ligada && c.pronto;
+    por(el.querySelector('.info'), resumo(c, i, arte));
+    el.querySelector('details').hidden = !cheio;
+    if (cheio) por(el.querySelector('.mais'), detalhes(c, arte));
+    el.querySelector('[data-acao=desligar]').disabled = !ligada || !!el.mandando;
+    el.querySelector('[data-acao=religar]').disabled = !!el.mandando;
+    el.querySelector('[data-acao=religar]').classList.toggle('forte', !ligada);
+  });
   avisar(monitorLigado ? '' : 'O Monitor está desligado no PC: os números não aparecem, mas os botões funcionam.');
 }
 
@@ -151,10 +206,12 @@ $('painel').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-acao]');
   if (!b) return;
   const conta = b.dataset.conta === 'todas' ? 'todas' : Number(b.dataset.conta);
-  b.disabled = true;
+  const el = conta === 'todas' ? {} : cartoes[conta];
+  b.disabled = true; el.mandando = true;
+  const soltar = () => { el.mandando = false; b.disabled = false; };
   try { await pedir('/api/comando', { acao: b.dataset.acao, conta }); }
-  catch (err) { avisar(err.status ? err.message : 'O comando não chegou ao PC. Tente de novo.'); b.disabled = false; return; }
-  setTimeout(() => { b.disabled = false; desenhado = ''; atualizar(); }, 700);
+  catch (err) { soltar(); avisar(err.status ? err.message : 'O comando não chegou ao PC. Tente de novo.'); return; }
+  setTimeout(() => { soltar(); atualizar(); }, 700);
 });
 $('parear').addEventListener('submit', async (e) => {
   e.preventDefault();
