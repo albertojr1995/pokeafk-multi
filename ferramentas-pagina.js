@@ -185,27 +185,28 @@ module.exports = `
   function aprende(c, dex) {
     const sabe = new Map();
     for (let d = dex, n = 0; d && n < 4; d = especies().antes.get(d)?.dex, n++) for (const [lv, m] of x().especie(d).learnset) sabe.set(m, Math.min(lv, sabe.get(m) ?? Infinity));
-    const porTm = new Set();
-    for (const t of Object.values(c.d.tms || {})) if (t.dex.includes(dex) && !sabe.has(t.move)) { sabe.set(t.move, 1); porTm.add(t.move); }
+    const porTm = new Map();   // golpe que só vem por item: 'TM' ou 'HM'
+    for (const [item, t] of Object.entries(c.d.tms || {})) if (t.dex.includes(dex) && (!sabe.has(t.move) || porTm.has(t.move))) { sabe.set(t.move, 1); porTm.set(t.move, item.startsWith('hm-') ? 'HM' : 'TM'); }
     return { sabe, porTm };
   }
   // Pokémon de compra: IVs medianos e natureza neutra, para a sugestão valer para quase qualquer anúncio.
   const IV_COMPRA = 15;
-  function deCompra(c, dex, shiny, teto, prontos, semTm) {
+  function deCompra(c, dex, shiny, teto, prontos, permite) {
     const esp = x().especie(dex), piso = especies().nivelMinimo(dex);
     if (piso > teto) return null;
     const ivs = Array(6).fill(IV_COMPRA), stats = x().atributos(esp, teto, ivs, 0, shiny, 0), lutador = { lv: teto, types: esp.types, stats };
     const { sabe, porTm } = aprende(c, dex);
-    // Golpe de TM custa a mais: só entra quando ajuda de verdade.
+    // Golpe de TM ou HM custa a mais: nas compras, só entra quando ajuda de verdade. No ranking, "permite" diz quais valem.
+    const extra = (m) => (porTm.has(m) && !permite ? 0.85 : 1);
     const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.min(1, danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
     // Golpes já escolhidos pelo ranking meta: servem para tudo, não só para este líder.
     if (prontos?.length && prontos.every(m => sabe.get(m) <= teto)) return { uid: 'meta:' + dex, dex, shiny, ivs, nature: 0, starSign: 0, moves: prontos, lv: teto, piso: Math.max(piso, ...prontos.map(m => sabe.get(m))), porTm };
-    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && !(semTm && porTm.has(m)) && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * (porTm.has(m) ? 0.85 : 1) }))
+    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && !(permite && porTm.has(m) && !permite.includes(porTm.get(m))) && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * extra(m) }))
       .filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, 9).map(o => o.m);
     const moves = [];
     while (moves.length < 4 && opcoes.length) {
       const antes = moves.length ? peso(moves) : 0;
-      const { o: m, p } = opcoes.map(o => ({ o, p: antes + (peso([...moves, o]) - antes) * (porTm.has(o) ? 0.85 : 1) })).reduce((a, b) => (b.p > a.p ? b : a));
+      const { o: m, p } = opcoes.map(o => ({ o, p: antes + (peso([...moves, o]) - antes) * extra(o) })).reduce((a, b) => (b.p > a.p ? b : a));
       if (moves.length && p < antes * 1.01) break;
       moves.push(m); opcoes = opcoes.filter(o => o !== m);
     }
@@ -217,7 +218,7 @@ module.exports = `
   // Três notas de 0 a 100, com as contas do próprio jogo e todos shiny, com os mesmos IVs e no mesmo nível do que enfrentam:
   // farm (XP/h nas caçadas do nível, com golpes de caça, descontando quem apanha demais), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um entre eles).
   const NIVEIS_FARM = [150, 250, 350, 450], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
-  async function meta() {
+  async function meta(permite) {
     const d = await carregar();
     if (!d.golpes) throw new Error('não achei a tabela de golpes no jogo');
     const lideres = [];
@@ -227,9 +228,8 @@ module.exports = `
     const amostra = todos.filter((_, i) => i % Math.ceil(todos.length / 24) === 0);
     const NIVEL = 500, finais = especies().lista.filter(dex => !(x().especie(dex).evolutions || []).some(ev => x().especie(ev.into)));
     const alvos = amostra.map(e => { const l = noNivel(e.dex, NIVEL); return { hp: l.stats.hp, lutador: l }; });
-    // Dois rankings completos: "sem" (padrão) só com golpes que cada um aprende por nível, e "com" também com os de TM.
-    const montar = (semTm) => {
-    const lista = finais.map(dex => deCompra({ d, inimigos: alvos, desvio: 0.4 }, dex, true, NIVEL, null, semTm)).filter(Boolean).map(p => ({ dex: p.dex, moves: p.moves, p }));
+    // "permite" são os golpes de item que valem: [] (padrão, só os aprendidos por nível), ['TM'], ['HM'] ou os dois.
+    const lista = finais.map(dex => deCompra({ d, inimigos: alvos, desvio: 0.4 }, dex, true, NIVEL, null, permite)).filter(Boolean).map(p => ({ dex: p.dex, moves: p.moves, p }));
     for (const o of lista) o.ginasios = lideres.reduce((a, c) => {
       const lvs = c.inimigos.map(e => combatente({ ...c, inimigos: [e] }, o.p, e.lv));
       const r = luta.planejar([{ uid: 'x', dex: o.dex, hp: 1, contra: lvs.map(m => ({ meu: m.contra[0].meu, dele: m.contra[0].dele / m.hp })) }], c.inimigos, { limite: c.limite });
@@ -261,7 +261,7 @@ module.exports = `
         const eu = noNivel(o.dex, lv);
         let melhor = null, soma = 0;
         for (const area of [true, false]) {
-          const moves = golpesDeCaca(d, o, eu, presas, lv, area, semTm);
+          const moves = golpesDeCaca(d, o, eu, presas, lv, area, permite);
           if (!moves.length) continue;
           const rende = hunts.map(h => { try {
             const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.round(lv * APERTO) }, h, lv, { xp: 1, drop: 1 });
@@ -280,15 +280,16 @@ module.exports = `
         lista.forEach((o, i) => { o.farm += xp[i][k] / maior / hunts.length / NIVEIS_FARM.length; });
       });
     }
+    // Tudo o que a tela mostra de um golpe: de onde vem, força, recarga e quanto do bando ele pega.
+    const ficha = (dex, o, m) => ({ id: m, nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.get(m) || null, area: pegaArea(m), poder: d.golpes[m].power, fisico: d.golpes[m].category === 'physical',
+      recarga: d.taticas?.[m]?.cd ?? null, bando: pegaArea(m) ? Math.round(cobertura(d, m) * 100) : null, nv: o.sabe.get(m), antes: !o.p.porTm.has(m) && !x().especie(dex).learnset.some(l => l[1] === m) });
     const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
     const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
     return lista.map(({ dex, moves, ...o }) => {
       const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100) };
-      return { dex, moves, tipos: x().especie(dex).types, golpes: moves.map(m => ({ nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.has(m) })),
-        golpesFarm: (o.caca || moves).map(m => ({ id: m, nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.has(m), area: pegaArea(m) })), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
+      return { dex, moves, tipos: x().especie(dex).types, golpes: moves.map(m => ficha(dex, o, m)),
+        golpesFarm: (o.caca || moves).map(m => ficha(dex, o, m)), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
-    };
-    return { sem: montar(true), com: montar(false) };
   }
   // O jogo só devolve dano "em área" para os golpes que acertam vários alvos (cone, círculo, área e feixe).
   const areas = new Map();
@@ -323,15 +324,14 @@ module.exports = `
     return sem ? com / sem : 1;
   }
   // Até quatro golpes que derrubam mais rápido, em média, os selvagens da amostra.
-  function golpesDeCaca(d, o, eu, presas, lv, area, semTm) {
+  function golpesDeCaca(d, o, eu, presas, lv, area, permite) {
     const ritmo = (moves) => (area ? alcance(d, eu, presas, moves) : 1) / presas.reduce((a, p) => a + Math.min(100, p.stats.hp / Math.max(1e-6, x().dano(eu, p, moves, { blows: true, area }))), 0);
-    const peso = (m) => (o.p.porTm.has(m) ? 0.85 : 1);
-    let opcoes = [...o.sabe].filter(([m, n]) => n <= lv && !(semTm && o.p.porTm.has(m)) && d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect) && (!area || pegaArea(m))).map(([m]) => ({ m, p: ritmo([m]) * peso(m) }))
+    let opcoes = [...o.sabe].filter(([m, n]) => n <= lv && !(o.p.porTm.has(m) && !permite.includes(o.p.porTm.get(m))) && d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect) && (!area || pegaArea(m))).map(([m]) => ({ m, p: ritmo([m]) }))
       .sort((a, b) => b.p - a.p).slice(0, 7).map(q => q.m);
     const moves = [];
     while (moves.length < 4 && opcoes.length) {
       const antes = moves.length ? ritmo(moves) : 0;
-      const { m, p } = opcoes.map(q => ({ m: q, p: antes + (ritmo([...moves, q]) - antes) * peso(q) })).reduce((a, b) => (b.p > a.p ? b : a));
+      const { m, p } = opcoes.map(q => ({ m: q, p: ritmo([...moves, q]) })).reduce((a, b) => (b.p > a.p ? b : a));
       if (moves.length && p < antes * 1.01) break;
       moves.push(m); opcoes = opcoes.filter(q => q !== m);
     }
@@ -351,7 +351,7 @@ module.exports = `
     const tentar = (novos) => luta.planejar([...base, ...novos], c.inimigos, { limite: c.limite, largura: 30 });
     const melhor = (a, b) => b.r.venceu - a.r.venceu || b.r.progresso - a.r.progresso || b.r.sobra - a.r.sobra;
     const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: !!r?.venceu, sobra: r?.sobra || 0, derrubados: r?.derrubados || 0,
-      meta: posicao.get(p.dex) || null, golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.has(m) })), ordem: r ? r.passos.map(s => s.uid) : [] });
+      meta: posicao.get(p.dex) || null, golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.get(m) || null })), ordem: r ? r.passos.map(s => s.uid) : [] });
     const posicao = new Map(ranking.map((o, i) => [o.dex, { ...o, lugar: i + 1, meta: i < META }]));
     const tenho = new Set(pokes.filter(p => p.shiny).map(p => p.dex));
     const grupo = (candidatos, porMeta) => {
