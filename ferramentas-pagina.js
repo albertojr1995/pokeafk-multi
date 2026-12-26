@@ -61,13 +61,15 @@ module.exports = `
     if (!times || !regioes) throw new Error('não achei os times dos líderes no jogo');
     regioes = [...regioes].sort((a, b) => ordemDe(a) - ordemDe(b));
     // As demais tabelas são reconhecidas pelo formato, porque os nomes internos mudam a cada versão.
-    let golpes = null, taticas = null, tms = null, arena = null;
+    let golpes = null, taticas = null, tms = null, arena = null, casas = null;
     const outros = {};   // times da Outland, da Fronteira e de Sinnoh, que ficam fora do arquivo de treinadores
     const guardar = (id, team) => { if (id && team?.[0]?.dex && (!outros[id] || team[0].moves)) outros[id] = { party: team }; };
     for (const [a, fonte] of fontes) {
-      if (!/EARTHQUAKE|tm-fire-punch|npcPickMs/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
+      if (!/EARTHQUAKE|tm-fire-punch|npcPickMs|case"rampage"/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
       let mod; try { mod = await import(a); } catch { continue; }
       for (const v of Object.values(mod)) {
+        // A função que diz quais casas um golpe acerta, pelo formato dele.
+        if (typeof v === 'function' && !casas) { const s = String(v); if (s.includes('"rampage"') && s.includes('"cone"') && s.includes('"homing"') && s.includes('meleeReach')) casas = v; }
         if (!v || typeof v !== 'object') continue;
         if (Array.isArray(v) && Array.isArray(v[0]?.team)) for (const l of v) guardar(l.trainer || l.id, l.team);
         if (v[89]?.key === 'EARTHQUAKE') { if (v[89].category) golpes ??= v; else if (v[89].shape) taticas ??= v; }
@@ -76,7 +78,7 @@ module.exports = `
       }
     }
     for (const [id, team] of Object.entries(globalThis.__timesSinnoh?.() || {})) guardar(id, team);
-    return (dados = { times: { ...outros, ...times }, regioes, golpes, taticas, tms, arena, desvioSinnoh });
+    return (dados = { times: { ...outros, ...times }, regioes, golpes, taticas, tms, arena, casas, desvioSinnoh });
   }
 
   const lider = (g, tipo) => ({ retrato: g.portrait || '', ace: g.ace?.dex, tipoPokemon: g.type || '', id: g.trainer, nome: g.name, tipo, cidade: g.city || '', insignia: g.badge || null });
@@ -214,7 +216,7 @@ module.exports = `
   // ---- Os mais fortes no geral ("meta") ----
   // Três notas de 0 a 100, com as contas do próprio jogo e todos shiny, com os mesmos IVs e no mesmo nível do que enfrentam:
   // farm (XP/h nas caçadas do nível, com golpes de caça, descontando quem apanha demais), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um entre eles).
-  const NIVEIS_FARM = [150, 250, 350, 450], APERTO = 0.7, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
+  const NIVEIS_FARM = [150, 250, 350, 450], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
   async function meta() {
     const d = await carregar();
     if (!d.golpes) throw new Error('não achei a tabela de golpes no jogo');
@@ -225,7 +227,9 @@ module.exports = `
     const amostra = todos.filter((_, i) => i % Math.ceil(todos.length / 24) === 0);
     const NIVEL = 500, finais = especies().lista.filter(dex => !(x().especie(dex).evolutions || []).some(ev => x().especie(ev.into)));
     const alvos = amostra.map(e => { const l = noNivel(e.dex, NIVEL); return { hp: l.stats.hp, lutador: l }; });
-    const lista = finais.map(dex => deCompra({ d, inimigos: alvos, desvio: 0.4 }, dex, true, NIVEL)).filter(Boolean).map(p => ({ dex: p.dex, moves: p.moves, p }));
+    // Dois rankings completos: "sem" (padrão) só com golpes que cada um aprende por nível, e "com" também com os de TM.
+    const montar = (semTm) => {
+    const lista = finais.map(dex => deCompra({ d, inimigos: alvos, desvio: 0.4 }, dex, true, NIVEL, null, semTm)).filter(Boolean).map(p => ({ dex: p.dex, moves: p.moves, p }));
     for (const o of lista) o.ginasios = lideres.reduce((a, c) => {
       const lvs = c.inimigos.map(e => combatente({ ...c, inimigos: [e] }, o.p, e.lv));
       const r = luta.planejar([{ uid: 'x', dex: o.dex, hp: 1, contra: lvs.map(m => ({ meu: m.contra[0].meu, dele: m.contra[0].dele / m.hp })) }], c.inimigos, { limite: c.limite });
@@ -233,12 +237,10 @@ module.exports = `
     }, 0) / lideres.length;
     // PvP: na segunda volta, vencer quem vence muito vale mais.
     const corpos = lista.map(o => noNivel(o.dex, NIVEL)), n = lista.length;
-    // Dois cenários, com peso igual: todos com os TMs ideais e todos só com golpes que aprendem por nível.
-    const naturais = lista.map(o => deCompra({ d, inimigos: alvos, desvio: 0.4 }, o.dex, true, NIVEL, null, true)?.moves || o.moves);
-    const danos = [lista.map(o => o.moves), naturais].map(golpes => golpes.map((moves, i) => corpos.map(alvo => danoMeu({ d, desvio: DESVIO_PVP }, corpos[i], alvo, moves) / alvo.stats.hp)));
+    const dano = lista.map((o, i) => corpos.map(alvo => danoMeu({ d, desvio: DESVIO_PVP }, corpos[i], alvo, o.moves) / alvo.stats.hp));
     // Chance de vencer: luta parelha vale perto de meio ponto, porque crítico e desvio decidem; vantagem grande vale quase um.
-    const chance = (dano, i, j) => { const a = dano[i][j] ** 3, b = dano[j][i] ** 3; return a + b > 0 ? a / (a + b) : 0.5; };
-    const ganha = lista.map((_, i) => lista.map((_, j) => (chance(danos[0], i, j) + chance(danos[1], i, j)) / 2));
+    const chance = (i, j) => { const a = dano[i][j] ** 3, b = dano[j][i] ** 3; return a + b > 0 ? a / (a + b) : 0.5; };
+    const ganha = lista.map((_, i) => lista.map((_, j) => chance(i, j)));
     let peso = Array(n).fill(1);
     for (let volta = 0; volta < 2; volta++) {
       const soma = peso.reduce((a, b) => a + b, 0);
@@ -247,34 +249,36 @@ module.exports = `
     }
     // Farm: cada um com os golpes que matam mais rápido nas caçadas do nível, e não com os de duelo. Nos bandos, quem
     // decide é o golpe em área, que o jogo soma por alvo atingido; por isso testa um conjunto de área e um de alvo único.
-    // Metade da nota é com TMs e metade só com golpes que aprende por nível: há quem só tenha área comprando TM.
     // No próprio nível quase todos batem no limite de nascimento dos selvagens e empatam: a conta é feita com o Pokémon
-    // a 70% do nível da caçada (APERTO), onde a diferença aparece.
+    // a 55% do nível da caçada (APERTO), onde a diferença aparece.
     for (const o of lista) { o.farm = 0; o.sabe = aprende({ d }, o.dex).sabe; }
     for (const lv of NIVEIS_FARM) {
       const doNivel = window.__mapa.hunts.filter(h => h.recLv >= lv - 50 && h.recLv <= lv + 8);
       const hunts = doNivel.filter((_, i) => i % Math.ceil(doNivel.length / 25) === 0);   // amostra, para não demorar
       const bichos = [...new Set(hunts.flatMap(h => h.slots.filter(s => s.on === h.table).map(s => s.dex)))].filter(dex => x().especie(dex));
       const presas = bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv));
-      for (const semTm of [false, true]) {
       const xp = lista.map(o => {
         const eu = noNivel(o.dex, lv);
         let melhor = null, soma = 0;
         for (const area of [true, false]) {
           const moves = golpesDeCaca(d, o, eu, presas, lv, area, semTm);
           if (!moves.length) continue;
-          const rende = hunts.map(h => { try { const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.round(lv * APERTO) }, h, lv, { xp: 1, drop: 1 }); return r.xpHour * Math.min(1, 0.25 / r.hurt) || 0; } catch { return 0; } });
+          const rende = hunts.map(h => { try {
+            const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.round(lv * APERTO) }, h, lv, { xp: 1, drop: 1 });
+            // O jogo dá o mesmo alcance a toda área; aqui o tempo por selvagem é refeito com as casas que cada golpe pega.
+            const ttk = area ? Math.max(2.6, 1.4 + (r.ttk - 1.4) / alcance(d, eu, presas, moves)) : r.ttk;
+            return r.xpHour * r.ttk / ttk * Math.min(1, 0.5 / (r.hurt * ttk / r.ttk)) || 0;
+          } catch { return 0; } });
           const total = rende.reduce((a, b) => a + b, 0);
-          if (total > soma) { soma = total; melhor = rende; if (!semTm) o.caca = moves; }
+          if (total > soma) { soma = total; melhor = rende; o.caca = moves; }
         }
         return melhor || hunts.map(() => 0);
       });
       // Cada caçada vale o mesmo: a nota é o quanto rende perto do melhor Pokémon para ela.
       hunts.forEach((_, k) => {
         const maior = Math.max(1, ...xp.map(r => r[k]));
-        lista.forEach((o, i) => { o.farm += xp[i][k] / maior / hunts.length / NIVEIS_FARM.length / 2; });
+        lista.forEach((o, i) => { o.farm += xp[i][k] / maior / hunts.length / NIVEIS_FARM.length; });
       });
-      }
     }
     const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
     const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
@@ -283,6 +287,8 @@ module.exports = `
       return { dex, moves, tipos: x().especie(dex).types, golpes: moves.map(m => ({ nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.has(m) })),
         golpesFarm: (o.caca || moves).map(m => ({ id: m, nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.has(m), area: pegaArea(m) })), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
+    };
+    return { sem: montar(true), com: montar(false) };
   }
   // O jogo só devolve dano "em área" para os golpes que acertam vários alvos (cone, círculo, área e feixe).
   const areas = new Map();
@@ -290,9 +296,35 @@ module.exports = `
     if (!areas.has(m)) areas.set(m, [143, 94, 6, 376].some(dex => x().dano(noNivel(149, 100), noNivel(dex, 100), [m], { blows: true, area: true }) > 0));
     return areas.get(m);
   }
+  // Chance de o golpe pegar cada um dos outros selvagens do bando, pelas casas que ele acerta no próprio jogo.
+  // Supõe o bando em volta do Pokémon, quase todo encostado (peso por distância), com a mira num deles.
+  const cobertos = new Map();
+  function cobertura(d, m) {
+    if (cobertos.has(m)) return cobertos.get(m);
+    const PESO = [0, 0.6 / 8, 0.25 / 16, 0.15 / 24], lugares = [];
+    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (a || b) lugares.push([a, b, PESO[Math.max(Math.abs(a), Math.abs(b))]]);
+    let pega = 0, total = 0;
+    try {
+      for (const [a, b, w] of lugares) {
+        const acerta = new Set(d.casas(d.taticas[m], 50, 50, 50 + a, 50 + b).map(c => c[0] + ',' + c[1]));
+        if (!acerta.size) continue;   // fora do alcance: ele anda antes de usar
+        total += w;
+        pega += w * lugares.reduce((s, [p, q, v]) => s + (acerta.has((50 + p) + ',' + (50 + q)) ? v : 0), 0);
+      }
+    } catch { total = 0; }
+    const r = total ? pega / total : 0.65;   // 0.65 é o valor fixo do jogo
+    cobertos.set(m, r);
+    return r;
+  }
+  // Quanto o conjunto rende a mais ou a menos do que o jogo estima, que supõe 0.65 para qualquer área.
+  function alcance(d, eu, presas, moves) {
+    let com = 0, sem = 0;
+    for (const m of moves) { const f = presas.reduce((a, p) => a + x().dano(eu, p, [m], { blows: true, area: true }) / p.stats.hp, 0); com += f * (1 + cobertura(d, m) * (BANDO - 1)); sem += f * (1 + 0.65 * (BANDO - 1)); }
+    return sem ? com / sem : 1;
+  }
   // Até quatro golpes que derrubam mais rápido, em média, os selvagens da amostra.
   function golpesDeCaca(d, o, eu, presas, lv, area, semTm) {
-    const ritmo = (moves) => 1 / presas.reduce((a, p) => a + Math.min(100, p.stats.hp / Math.max(1e-6, x().dano(eu, p, moves, { blows: true, area }))), 0);
+    const ritmo = (moves) => (area ? alcance(d, eu, presas, moves) : 1) / presas.reduce((a, p) => a + Math.min(100, p.stats.hp / Math.max(1e-6, x().dano(eu, p, moves, { blows: true, area }))), 0);
     const peso = (m) => (o.p.porTm.has(m) ? 0.85 : 1);
     let opcoes = [...o.sabe].filter(([m, n]) => n <= lv && !(semTm && o.p.porTm.has(m)) && d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect) && (!area || pegaArea(m))).map(([m]) => ({ m, p: ritmo([m]) * peso(m) }))
       .sort((a, b) => b.p - a.p).slice(0, 7).map(q => q.m);

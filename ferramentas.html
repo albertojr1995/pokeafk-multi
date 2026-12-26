@@ -128,10 +128,10 @@
 <section id="meta" hidden>
   <div class="abas" id="mOrdem"><button data-nota="nota" class="on">🌟 Versátil</button><button data-nota="farm">🌾 Farm</button><button data-nota="ginasios">🏛️ Ginásios</button><button data-nota="pvp">⚔️ PvP</button></div>
   <p class="fraco" id="mExplica" style="margin-bottom:10px"></p>
-  <div class="barra"><select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
+  <div class="barra"><select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mTm">💿 Permitir golpes de TM</button><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
-  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos alvos o golpe em área pega e quanto o Pokémon apanha, na média entre com e sem TMs), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada, na média entre todos com TMs e todos sem). As notas vão de 0 a 100, e "Versátil" é a média das três. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. Golpes que só vêm por TM ficam de fora, a não ser que você ligue "Permitir golpes de TM", que refaz as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -554,7 +554,7 @@ $('gLideres').onclick = (e) => {
 $('gConta').onchange = lutar;
 
 // ---- Pokémon meta ----
-let meta = null, mNota = 'nota', mFalta = false, mTodos = false, vezMeta = 0;
+let meta = null, mNota = 'nota', mFalta = false, mTodos = false, mTm = false, vezMeta = 0;
 async function abrirMeta() {
   const vez = ++vezMeta;
   if (!meta) $('mLista').innerHTML = '<span class="fraco">Calculando o ranking… na primeira vez leva uns 10 segundos.</span>';
@@ -579,13 +579,13 @@ const EXPLICA = {
 };
 function desenharMeta() {
   if (!meta) return;
-  $('mExplica').textContent = EXPLICA[mNota];
+  $('mExplica').textContent = EXPLICA[mNota] + (mTm ? ' Todos podem usar golpes de TM.' : ' Só com golpes que cada um aprende por nível, sem TM.');
   $('mInfo').innerHTML = `${meta.atrasado ? '<span class="vermelho">O jogo mudou e não deu para recalcular.</span> ' : ''}Calculado em ${new Date(meta.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`;
   if (!$('mTipo').options.length) $('mTipo').innerHTML = opcoes([['', 'Todos os tipos'], ...Object.entries(TIPOS)], '');
   const donos = new Map();   // quem já tem cada espécie: conta e se é shiny
   for (const p of todos()) { const d = donos.get(p.dex) || new Map(); d.set(p.conta, d.get(p.conta) || p.shiny); donos.set(p.dex, d); }
   const busca = $('mBusca').value.trim().toLowerCase(), tipo = $('mTipo').value;
-  const lista = [...meta.lista].sort((a, b) => (mNota === 'nota' ? 0 : b.notas[mNota] - a.notas[mNota]) || a.lugar - b.lugar).map((p, i) => ({ ...p, posto: i + 1 }))
+  const lista = [...(mTm ? meta.com : meta.sem)].sort((a, b) => (mNota === 'nota' ? 0 : b.notas[mNota] - a.notas[mNota]) || a.lugar - b.lugar).map((p, i) => ({ ...p, posto: i + 1 }))
     .filter(p => p.nome.toLowerCase().includes(busca) && (!tipo || p.tipos.includes(tipo)) && !(mFalta && [...(donos.get(p.dex)?.values() || [])].some(Boolean)));
   const barra = (t, v, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:11px"><span class="${mNota === k ? 'ouro' : 'fraco'}" style="width:54px;text-align:left">${t}</span><div class="trilho" style="flex:1"><i style="width:${v}%"></i></div><b style="width:24px;text-align:right">${v}</b></div>`;
   $('mLista').innerHTML = lista.slice(0, mTodos ? lista.length : 30).map(p => `<div class="carta shiny" style="--t:${cor(p.tipos)}"><span class="selo esq">nota ${mNota === 'nota' ? p.nota : p.notas[mNota]}</span><span class="selo dir">${p.posto}º</span>
@@ -605,6 +605,7 @@ $('mOrdem').onclick = (e) => {
 $('mTipo').onchange = desenharMeta;
 $('mBusca').oninput = desenharMeta;
 $('mFalta').onclick = () => { mFalta = !mFalta; $('mFalta').classList.toggle('on', mFalta); desenharMeta(); };
+$('mTm').onclick = () => { mTm = !mTm; $('mTm').classList.toggle('on', mTm); desenharMeta(); };
 $('mMais').onclick = () => { mTodos = !mTodos; desenharMeta(); };
 setInterval(() => { if (!$('meta').hidden) abrirMeta(); }, 10 * 60000);   // o ranking só é refeito se o jogo mudou
 
