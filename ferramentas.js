@@ -89,7 +89,7 @@ async function nivel(id, conta, todas) {
 
 // O ranking dos mais fortes ("meta") não depende da conta. Fica guardado na pasta de dados e é refeito quando o jogo
 // publica outra versão (golpes, atributos, caçadas ou líderes novos), guardando a posição anterior de cada um.
-const REGRA_META = 5;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
+const REGRA_META = 6;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
 const CONFERIR_MS = 10 * 60000;
 const arquivoMeta = () => path.join(app.getPath('userData'), 'meta-ranking.json');
 const PERMITE = { '': [], tm: ['TM'], hm: ['HM'], tmhm: ['TM', 'HM'] };   // quais golpes de item valem em cada ranking

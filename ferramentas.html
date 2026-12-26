@@ -137,7 +137,7 @@
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
   <dialog id="mGolpes"></dialog>
-  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -625,7 +625,7 @@ $('mLista').onclick = (e) => {
   if (!p) return;
   const origem = (m) => m.tm || (m.nv <= 1 ? 'nível 1 ou relembrar' : `nível ${m.nv}`) + (m.antes ? ', antes de evoluir' : '');
   const golpe = (m) => `<div class="golpe"><span class="tipo" style="--t:${COR[m.tipo] || '#666'};margin:0;text-align:center">${m.area ? '💥 ' : ''}${esc(m.nome)}</span>
-    <span>poder ${m.poder} · ${m.fisico ? 'físico' : 'especial'}${m.recarga ? ` · recarga ${String(m.recarga).replace('.', ',')} s` : ''}<br><span class="fraco">${m.area ? `em área, pega uns ${m.bando}% dos outros em volta` : 'um alvo por vez'}</span></span>
+    <span>poder ${m.poder} · ${m.fisico ? 'físico' : 'especial'}${m.recarga ? ` · recarga ${String(m.recarga).replace('.', ',')} s` : ''}<br><span class="fraco">${m.area ? `em área, pega uns ${m.bando}% dos outros em volta` : 'um alvo por vez'}${m.fraco ? ' · fora do ataque mais forte dele, mas compensa' : ''}</span></span>
     <span class="${m.tm ? 'ouro' : 'fraco'}">${origem(m)}</span></div>`;
   const bloco = (titulo, notas, golpes) => `<div class="caixa"><h2>${titulo}</h2><div class="fraco" style="margin-bottom:6px">${notas}</div>${golpes.map(golpe).join('')}</div>`;
   $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, true)}</span><div><h3 style="font-size:20px">${esc(p.nome)}</h3>${chips(p.tipos)}<div class="fraco">${p.lugar}º no Versátil, nota ${p.nota} · ${mTm || mHm ? `com ${[mTm && 'TM', mHm && 'HM'].filter(Boolean).join(' e ')}` : 'sem TM nem HM'}</div></div><button class="fim" id="mFechar">Fechar</button></div>

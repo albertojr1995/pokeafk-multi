@@ -191,6 +191,31 @@ module.exports = `
   }
   // Pokémon de compra: IVs medianos e natureza neutra, para a sugestão valer para quase qualquer anúncio.
   const IV_COMPRA = 15;
+  // Até quatro golpes, um por vez, sempre o que mais melhora a nota do conjunto.
+  function escolher(nota, lista, quantos, extra = () => 1) {
+    let opcoes = lista.map(m => ({ m, p: nota([m]) * extra(m) })).filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, quantos).map(o => o.m);
+    const moves = [];
+    while (moves.length < 4 && opcoes.length) {
+      const antes = moves.length ? nota(moves) : 0;
+      const { m, p } = opcoes.map(o => ({ m: o, p: antes + (nota([...moves, o]) - antes) * extra(o) })).reduce((a, b) => (b.p > a.p ? b : a));
+      if (moves.length && p < antes * 1.003) break;
+      moves.push(m); opcoes = opcoes.filter(o => o !== m);
+    }
+    return moves;
+  }
+  // Atacante físico ou especial, pelos atributos da espécie; parecido nos dois (menos de 15%) é misto e usa qualquer um.
+  function ladoForte(dex) {
+    const { atk, spa } = x().especie(dex).base;
+    return atk >= spa * 1.15 ? 'physical' : spa >= atk * 1.15 ? 'special' : null;
+  }
+  // O dano já usa o atributo certo de cada golpe. Ainda assim, golpe do lado fraco só entra se melhorar o conjunto em 10%.
+  const GANHO_MISTO = 1.1;
+  function comLadoForte(d, dex, lista, nota, escolha) {
+    const forte = ladoForte(dex), livre = escolha(lista);
+    if (!forte || livre.every(m => d.golpes[m].category === forte)) return livre;
+    const puro = escolha(lista.filter(m => d.golpes[m].category === forte));
+    return puro.length && nota(livre) < nota(puro) * GANHO_MISTO ? puro : livre;
+  }
   function deCompra(c, dex, shiny, teto, prontos, permite) {
     const esp = x().especie(dex), piso = especies().nivelMinimo(dex);
     if (piso > teto) return null;
@@ -198,18 +223,13 @@ module.exports = `
     const { sabe, porTm } = aprende(c, dex);
     // Golpe de TM ou HM custa a mais: nas compras, só entra quando ajuda de verdade. No ranking, "permite" diz quais valem.
     const extra = (m) => (porTm.has(m) && !permite ? 0.85 : 1);
-    const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.min(1, danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
+    // Nas compras o que importa é derrubar o líder a tempo, por isso o teto; no ranking, dano a mais sempre conta um pouco.
+    const valor = (f) => (permite ? Math.log1p(f) : Math.min(1, f));
+    const peso = (moves) => c.inimigos.reduce((a, e) => a + valor(danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
     // Golpes já escolhidos pelo ranking meta: servem para tudo, não só para este líder.
     if (prontos?.length && prontos.every(m => sabe.get(m) <= teto)) return { uid: 'meta:' + dex, dex, shiny, ivs, nature: 0, starSign: 0, moves: prontos, lv: teto, piso: Math.max(piso, ...prontos.map(m => sabe.get(m))), porTm };
-    let opcoes = [...sabe].filter(([m, lv]) => lv <= teto && !(permite && porTm.has(m) && !permite.includes(porTm.get(m))) && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => ({ m, p: peso([m]) * extra(m) }))
-      .filter(o => o.p > 0).sort((a, b) => b.p - a.p).slice(0, 9).map(o => o.m);
-    const moves = [];
-    while (moves.length < 4 && opcoes.length) {
-      const antes = moves.length ? peso(moves) : 0;
-      const { o: m, p } = opcoes.map(o => ({ o, p: antes + (peso([...moves, o]) - antes) * extra(o) })).reduce((a, b) => (b.p > a.p ? b : a));
-      if (moves.length && p < antes * 1.01) break;
-      moves.push(m); opcoes = opcoes.filter(o => o !== m);
-    }
+    const opcoes = [...sabe].filter(([m, lv]) => lv <= teto && !(permite && porTm.has(m) && !permite.includes(porTm.get(m))) && c.d.golpes[m]?.power > 1 && !FORA.includes(c.d.golpes[m].effect)).map(([m]) => m);
+    const moves = comLadoForte(c.d, dex, opcoes, peso, (lista) => escolher(peso, lista, 9, extra));
     if (!moves.length) return null;
     return { uid: 'compra:' + dex + (shiny ? 's' : ''), dex, shiny, ivs, nature: 0, starSign: 0, moves, lv: teto, piso: Math.max(piso, ...moves.map(m => sabe.get(m))), porTm };
   }
@@ -259,20 +279,27 @@ module.exports = `
       const presas = bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv));
       const xp = lista.map(o => {
         const eu = noNivel(o.dex, lv);
-        let melhor = null, soma = 0;
-        for (const area of [true, false]) {
-          const moves = golpesDeCaca(d, o, eu, presas, lv, area, permite);
-          if (!moves.length) continue;
-          const rende = hunts.map(h => { try {
-            const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.round(lv * APERTO) }, h, lv, { xp: 1, drop: 1 });
-            // O jogo dá o mesmo alcance a toda área; aqui o tempo por selvagem é refeito com as casas que cada golpe pega.
-            const ttk = area ? Math.max(2.6, 1.4 + (r.ttk - 1.4) / alcance(d, eu, presas, moves)) : r.ttk;
-            return r.xpHour * r.ttk / ttk * Math.min(1, 0.5 / (r.hurt * ttk / r.ttk)) || 0;
-          } catch { return 0; } });
-          const total = rende.reduce((a, b) => a + b, 0);
-          if (total > soma) { soma = total; melhor = rende; o.caca = moves; }
+        const forte = ladoForte(o.dex);
+        const caca = (moves, area, aperto) => hunts.map(h => { try {
+          const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.round(lv * aperto) }, h, lv, { xp: 1, drop: 1 });
+          // O jogo dá o mesmo alcance a toda área; aqui o tempo por selvagem é refeito com as casas que cada golpe pega.
+          const ttk = area ? Math.max(2.6, 1.4 + (r.ttk - 1.4) / alcance(d, eu, presas, moves)) : r.ttk;
+          return r.xpHour * r.ttk / ttk * Math.min(1, 0.5 / (r.hurt * ttk / r.ttk)) || 0;
+        } catch { return 0; } });
+        const soma = (l) => l.reduce((a, b) => a + b, 0);
+        const melhorDo = (lado) => [true, false].map(area => {
+          const moves = golpesDeCaca(d, o, eu, presas, lv, area, permite, lado), rende = moves.length ? caca(moves, area, APERTO) : [];
+          return { moves, area, rende, total: soma(rende) };
+        }).reduce((a, b) => (b.total > a.total ? b : a));
+        let fica = melhorDo(null);
+        // Golpe do lado fraco só entra se render 10% a mais de XP/h com o Pokémon no nível da caçada, que é o caso comum.
+        if (forte && fica.moves.some(m => d.golpes[m].category !== forte)) {
+          const puro = melhorDo(forte);
+          if (puro.total && soma(caca(fica.moves, fica.area, 1)) < soma(caca(puro.moves, puro.area, 1)) * GANHO_MISTO) fica = puro;
         }
-        return melhor || hunts.map(() => 0);
+        if (!fica.total) return hunts.map(() => 0);
+        o.caca = fica.moves;
+        return fica.rende;
       });
       // Cada caçada vale o mesmo: a nota é o quanto rende perto do melhor Pokémon para ela.
       hunts.forEach((_, k) => {
@@ -282,7 +309,7 @@ module.exports = `
     }
     // Tudo o que a tela mostra de um golpe: de onde vem, força, recarga e quanto do bando ele pega.
     const ficha = (dex, o, m) => ({ id: m, nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.get(m) || null, area: pegaArea(m), poder: d.golpes[m].power, fisico: d.golpes[m].category === 'physical',
-      recarga: d.taticas?.[m]?.cd ?? null, bando: pegaArea(m) ? Math.round(cobertura(d, m) * 100) : null, nv: o.sabe.get(m), antes: !o.p.porTm.has(m) && !x().especie(dex).learnset.some(l => l[1] === m) });
+      recarga: d.taticas?.[m]?.cd ?? null, bando: pegaArea(m) ? Math.round(cobertura(d, m) * 100) : null, nv: o.sabe.get(m), fraco: !!ladoForte(dex) && d.golpes[m].category !== ladoForte(dex), antes: !o.p.porTm.has(m) && !x().especie(dex).learnset.some(l => l[1] === m) });
     const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
     const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
     return lista.map(({ dex, moves, ...o }) => {
@@ -324,16 +351,18 @@ module.exports = `
     return sem ? com / sem : 1;
   }
   // Até quatro golpes que derrubam mais rápido, em média, os selvagens da amostra.
-  function golpesDeCaca(d, o, eu, presas, lv, area, permite) {
+  function golpesDeCaca(d, o, eu, presas, lv, area, permite, lado) {
     const ritmo = (moves) => (area ? alcance(d, eu, presas, moves) : 1) / presas.reduce((a, p) => a + Math.min(100, p.stats.hp / Math.max(1e-6, x().dano(eu, p, moves, { blows: true, area }))), 0);
-    let opcoes = [...o.sabe].filter(([m, n]) => n <= lv && !(o.p.porTm.has(m) && !permite.includes(o.p.porTm.get(m))) && d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect) && (!area || pegaArea(m))).map(([m]) => ({ m, p: ritmo([m]) }))
-      .sort((a, b) => b.p - a.p).slice(0, 7).map(q => q.m);
-    const moves = [];
-    while (moves.length < 4 && opcoes.length) {
-      const antes = moves.length ? ritmo(moves) : 0;
-      const { m, p } = opcoes.map(q => ({ m: q, p: ritmo([...moves, q]) })).reduce((a, b) => (b.p > a.p ? b : a));
-      if (moves.length && p < antes * 1.01) break;
-      moves.push(m); opcoes = opcoes.filter(q => q !== m);
+    const pode = [...o.sabe].filter(([m, n]) => n <= lv && !(o.p.porTm.has(m) && !permite.includes(o.p.porTm.get(m))) && d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect) && (!lado || d.golpes[m].category === lado)).map(([m]) => m);
+    const moves = escolher(ritmo, area ? pode.filter(pegaArea) : pode, 7);
+    // Sobrou espaço: completa com os melhores de alvo único do lado forte, para quando sobra um selvagem só.
+    if (area && moves.length && moves.length < 4) {
+      const forte = ladoForte(o.dex), sozinho = (q) => 1 / presas.reduce((a, p) => a + Math.min(100, p.stats.hp / Math.max(1e-6, x().dano(eu, p, q, { blows: true }))), 0);
+      const resto = pode.filter(m => !pegaArea(m) && (!forte || d.golpes[m].category === forte)).sort((a, b) => sozinho([b]) - sozinho([a])).slice(0, 7);
+      while (moves.length < 4 && resto.length) {
+        const m = resto.reduce((a, b) => (sozinho([...moves, b]) > sozinho([...moves, a]) ? b : a));
+        moves.push(m); resto.splice(resto.indexOf(m), 1);
+      }
     }
     return moves;
   }
