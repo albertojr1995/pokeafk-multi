@@ -314,7 +314,7 @@ module.exports = `
     const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
     return lista.map(({ dex, moves, ...o }) => {
       const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100) };
-      return { dex, moves, tipos: x().especie(dex).types, golpes: moves.map(m => ficha(dex, o, m)),
+      return { dex, moves, tipos: x().especie(dex).types, ataque: ladoForte(dex) || 'misto', golpes: moves.map(m => ficha(dex, o, m)),
         golpesFarm: (o.caca || moves).map(m => ficha(dex, o, m)), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
   }
@@ -380,7 +380,7 @@ module.exports = `
     const tentar = (novos) => luta.planejar([...base, ...novos], c.inimigos, { limite: c.limite, largura: 30 });
     const melhor = (a, b) => b.r.venceu - a.r.venceu || b.r.progresso - a.r.progresso || b.r.sobra - a.r.sobra;
     const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: !!r?.venceu, sobra: r?.sobra || 0, derrubados: r?.derrubados || 0,
-      meta: posicao.get(p.dex) || null, golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, tm: p.porTm.get(m) || null })), ordem: r ? r.passos.map(s => s.uid) : [] });
+      meta: posicao.get(p.dex) || null, ataque: ladoForte(p.dex) || 'misto', golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, fisico: c.d.golpes[m].category === 'physical', tm: p.porTm.get(m) || null })), ordem: r ? r.passos.map(s => s.uid) : [] });
     const posicao = new Map(ranking.map((o, i) => [o.dex, { ...o, lugar: i + 1, meta: i < META }]));
     const tenho = new Set(pokes.filter(p => p.shiny).map(p => p.dex));
     const grupo = (candidatos, porMeta) => {

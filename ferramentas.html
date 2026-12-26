@@ -108,7 +108,9 @@
   dialog { margin: auto; width: min(760px, 94vw); max-height: 90vh; overflow: auto; color: #eceef3; background: #1b1b26; border: 1px solid #ffcb47aa; border-radius: 16px; padding: 16px; }
   dialog::backdrop { background: #000a; }
   dialog h2 { margin: 0 0 4px; } dialog .caixa { margin: 10px 0 0; }
-  .golpe { display: grid; grid-template-columns: 170px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #2e2e42; }
+  .area { border-radius: 4px; padding: 0 4px; margin-right: 5px; font-size: 8.5px; font-weight: 800; background: #000a; color: #ffd93b; text-shadow: none; vertical-align: 1px; }
+  .cat { width: 22px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+  .golpe { display: grid; grid-template-columns: 200px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #2e2e42; }
   .abas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; border-bottom: 2px solid #a03cff; }
   .abas button { border-radius: 10px 10px 0 0; border-bottom: 0; padding: 9px; font-size: 14px; font-weight: 600; }
   [hidden] { display: none !important; }
@@ -137,7 +139,7 @@
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
   <dialog id="mGolpes"></dialog>
-  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. A explosão amarela marca golpe físico, que usa o ataque; os anéis brancos marcam golpe especial, que usa o ataque especial. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -492,8 +494,8 @@ function comprasHtml({ metas, shinies, iv, teto }, total) {
     const j = g.juntos;
     const frase = j ? (j.venceu ? 'Nenhum resolve sozinho, mas os três juntos vencem. Ordem de entrada:' : `Nem os três juntos bastam no Nv. ${teto} do seu treinador: derrubam ${j.derrubados} de ${total}. Suba o treinador primeiro.`)
       : g.itens.every(p => p.basta) ? 'Basta comprar um deles.' : 'Basta comprar um dos marcados em verde; os outros ajudam, mas não resolvem sozinhos.';
-    return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}${notas(p.meta)}
-      <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${esc(m.nome)}${m.tm ? ' · ' + m.tm : ''}</span>`).join('')}
+    return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}${atacante(p)}${notas(p.meta)}
+      <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${cat(m.fisico)}${esc(m.nome)}${m.tm ? ' · ' + m.tm : ''}</span>`).join('')}
       ${j ? '' : `<div class="fraqueza">${p.basta ? `<span class="verde">vence, sobra ${Math.round(p.sobra * 100)}% da vida</span>` : `<span class="vermelho">derruba ${p.derrubados} de ${total}</span>`}<br>ordem de entrada</div>${sequencia(p.ordem)}`}</div>`).join('')}</div>`;
   };
   return `${grupo('🔥 Meta: fortes em tudo (shiny)', metas)}${grupo('✨ Shiny: os melhores contra este líder', shinies)}<p class="fraco">"Meta" são os 20 primeiros de um ranking calculado com as contas do jogo, com todos shiny e no mesmo nível: farm (XP/h nas caçadas), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e ficam de fora os que você já tem shiny. "Uso pontual" é quem resolve aqui, mas não está entre eles. Conta com IVs ${iv} em tudo e natureza neutra: IVs melhores ajudam. "TM" é golpe que se ensina com TM; os outros o Pokémon aprende por nível, mas confira no anúncio se ele ainda os tem. O app não vê os preços nem os anúncios do Mercado. Lendários ficam de fora.</p>`;
@@ -560,6 +562,14 @@ $('gLideres').onclick = (e) => {
 $('gConta').onchange = lutar;
 
 // ---- Pokémon meta ----
+// Ícones de categoria no estilo dos jogos: explosão para golpe físico (usa o ataque), anéis para especial (usa o ataque especial).
+const DESENHO = {
+  fis: '<rect width="30" height="18" rx="4" fill="#c92112"/><polygon points="15.0,1.2 16.9,5.3 21.2,3.6 19.9,6.7 26.6,6.6 21.1,9.0 25.0,11.1 19.9,11.3 22.2,15.3 16.9,12.7 15.0,15.7 13.1,12.7 7.8,15.3 10.1,11.3 5.0,11.1 8.9,9.0 3.4,6.6 10.1,6.7 8.8,3.6 13.1,5.3" fill="#ffd93b" stroke="#7a1208" stroke-width=".6"/>',
+  esp: '<rect width="30" height="18" rx="4" fill="#2f4f9e"/><g fill="none" stroke="#fff" stroke-width="1.7"><ellipse cx="15" cy="9" rx="11" ry="6.6"/><ellipse cx="15" cy="9" rx="6.6" ry="3.9"/></g><ellipse cx="15" cy="9" rx="2.6" ry="1.5" fill="#fff"/>',
+};
+const AREA = '<span class="area" title="Acerta vários de uma vez">ÁREA</span>';
+const cat = (fisico) => `<svg class="cat ${fisico ? 'fis' : 'esp'}" viewBox="0 0 30 18" role="img" aria-label="${fisico ? 'Físico' : 'Especial'}"><title>${fisico ? 'Golpe físico: usa o ataque' : 'Golpe especial: usa o ataque especial'}</title>${DESENHO[fisico ? 'fis' : 'esp']}</svg>`;
+const atacante = (p) => `<div class="fraco" style="font-size:11px;margin-top:3px">${{ physical: `${cat(true)}atacante físico`, special: `${cat(false)}atacante especial`, misto: `${cat(true)}${cat(false)}atacante misto` }[p.ataque]}</div>`;
 let meta = null, mNota = 'nota', mFalta = false, mTodos = false, mTm = false, mHm = false, vezMeta = 0;
 async function abrirMeta() {
   const vez = ++vezMeta;
@@ -579,7 +589,7 @@ function mudou(p) {
 }
 const EXPLICA = {
   nota: 'Os melhores no conjunto: a média das notas de farm, ginásios e PvP.',
-  farm: 'Quem limpa os bandos mais rápido sem apanhar demais. Os golpes em área (💥) são os que mais contam.',
+  farm: 'Quem limpa os bandos mais rápido sem apanhar demais. Os golpes em área (marcados com ÁREA) são os que mais contam.',
   ginasios: 'Quem derruba sozinho a maior parte dos times dos líderes, da Liga e dos Cérebros.',
   pvp: 'Quem tem mais chance de vencer um contra um, com o desvio da Arena Ranqueada.',
 };
@@ -595,8 +605,8 @@ function desenharMeta() {
     .filter(p => p.nome.toLowerCase().includes(busca) && (!tipo || p.tipos.includes(tipo)) && !(mFalta && [...(donos.get(p.dex)?.values() || [])].some(Boolean)));
   const barra = (t, v, k) => `<div style="display:flex;gap:8px;align-items:center;font-size:11px"><span class="${mNota === k ? 'ouro' : 'fraco'}" style="width:54px;text-align:left">${t}</span><div class="trilho" style="flex:1"><i style="width:${v}%"></i></div><b style="width:24px;text-align:right">${v}</b></div>`;
   $('mLista').innerHTML = lista.slice(0, mTodos ? lista.length : 30).map(p => `<div class="carta shiny" data-meta="${p.dex}" title="Ver os melhores golpes" style="--t:${cor(p.tipos)}"><span class="selo esq">nota ${mNota === 'nota' ? p.nota : p.notas[mNota]}</span><span class="selo dir">${p.posto}º</span>
-    ${sprite(p.dex, true)}<h3>${esc(p.nome)}${mNota === 'nota' ? mudou(p) : ''}</h3>${chips(p.tipos)}<div style="margin-top:6px">${barra('Farm', p.notas.farm, 'farm')}${barra('Ginásios', p.notas.ginasios, 'ginasios')}${barra('PvP', p.notas.pvp, 'pvp')}</div>
-    <div class="fraqueza">${mNota === 'farm' ? 'Golpes para caçar' : 'Golpes'}</div>${(mNota === 'farm' ? p.golpesFarm : p.golpes).map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${m.area ? '💥 ' : ''}${esc(m.nome)}${m.tm ? ' · ' + m.tm : ''}</span>`).join('')}
+    ${sprite(p.dex, true)}<h3>${esc(p.nome)}${mNota === 'nota' ? mudou(p) : ''}</h3>${chips(p.tipos)}${atacante(p)}<div style="margin-top:6px">${barra('Farm', p.notas.farm, 'farm')}${barra('Ginásios', p.notas.ginasios, 'ginasios')}${barra('PvP', p.notas.pvp, 'pvp')}</div>
+    <div class="fraqueza">${mNota === 'farm' ? 'Golpes para caçar' : 'Golpes'}</div>${(mNota === 'farm' ? p.golpesFarm : p.golpes).map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${cat(m.fisico)}${m.area ? AREA : ''}${esc(m.nome)}${m.tm ? ' · ' + m.tm : ''}</span>`).join('')}
     ${donos.has(p.dex) ? `<div class="fraqueza">Você tem</div>${[...donos.get(p.dex)].map(([c, s]) => `<span class="onde" style="--t:${CORES_CONTA[c]}">C${c + 1}${s ? ' ✨' : ''}</span>`).join('')}` : ''}</div>`).join('') || '<span class="fraco">Nenhum Pokémon com esses filtros.</span>';
   $('mMais').hidden = lista.length <= 30;
   $('mMais').textContent = mTodos ? 'Mostrar só os 30 primeiros' : `Mostrar todos (${lista.length})`;
@@ -624,11 +634,11 @@ $('mLista').onclick = (e) => {
   const c = e.target.closest('[data-meta]'), p = c && meta?.lista.find(o => o.dex === +c.dataset.meta);
   if (!p) return;
   const origem = (m) => m.tm || (m.nv <= 1 ? 'nível 1 ou relembrar' : `nível ${m.nv}`) + (m.antes ? ', antes de evoluir' : '');
-  const golpe = (m) => `<div class="golpe"><span class="tipo" style="--t:${COR[m.tipo] || '#666'};margin:0;text-align:center">${m.area ? '💥 ' : ''}${esc(m.nome)}</span>
+  const golpe = (m) => `<div class="golpe"><span class="tipo" style="--t:${COR[m.tipo] || '#666'};margin:0;text-align:center">${cat(m.fisico)}${m.area ? AREA : ''}${esc(m.nome)}</span>
     <span>poder ${m.poder} · ${m.fisico ? 'físico' : 'especial'}${m.recarga ? ` · recarga ${String(m.recarga).replace('.', ',')} s` : ''}<br><span class="fraco">${m.area ? `em área, pega uns ${m.bando}% dos outros em volta` : 'um alvo por vez'}${m.fraco ? ' · fora do ataque mais forte dele, mas compensa' : ''}</span></span>
     <span class="${m.tm ? 'ouro' : 'fraco'}">${origem(m)}</span></div>`;
   const bloco = (titulo, notas, golpes) => `<div class="caixa"><h2>${titulo}</h2><div class="fraco" style="margin-bottom:6px">${notas}</div>${golpes.map(golpe).join('')}</div>`;
-  $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, true)}</span><div><h3 style="font-size:20px">${esc(p.nome)}</h3>${chips(p.tipos)}<div class="fraco">${p.lugar}º no Versátil, nota ${p.nota} · ${mTm || mHm ? `com ${[mTm && 'TM', mHm && 'HM'].filter(Boolean).join(' e ')}` : 'sem TM nem HM'}</div></div><button class="fim" id="mFechar">Fechar</button></div>
+  $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, true)}</span><div><h3 style="font-size:20px">${esc(p.nome)}</h3>${chips(p.tipos)}${atacante(p)}<div class="fraco">${p.lugar}º no Versátil, nota ${p.nota} · ${mTm || mHm ? `com ${[mTm && 'TM', mHm && 'HM'].filter(Boolean).join(' e ')}` : 'sem TM nem HM'}</div></div><button class="fim" id="mFechar">Fechar</button></div>
     ${bloco('🌾 Farm', `nota ${p.notas.farm}`, p.golpesFarm)}${bloco('⚔️ Batalha: ginásios e PvP', `ginásios ${p.notas.ginasios} · PvP ${p.notas.pvp}`, p.golpes)}`;
   $('mFechar').onclick = () => $('mGolpes').close();
   $('mGolpes').showModal();
