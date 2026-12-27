@@ -34,7 +34,10 @@ function exportarLuta(fonte, calcular) {
   const especie = /const ([\w$]+)=([\w$]+)\([\w$]+\.dex\);if\(!\1\)continue/.exec(corpo)?.[2];
   const dano = /=([\w$]+)\([\w$]+,[\w$]+,[\w$]+\.moves,\{blows:!0\}\)/.exec(corpo)?.[1];
   const comForma = /\{const [\w$]+=([\w$]+)\([\w$]+\),[\w$]+=\{lv:/.exec(corpo)?.[1];   // a espécie já na forma dele (Mega etc.)
-  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${comForma ? `,comForma:${comForma}` : ''}};` : '';
+  // Intervalo entre golpes e recarga de cada um, usados dentro da conta de dano: servem para simular a luta golpe a golpe.
+  const conta = dano ? fonte.slice(fonte.indexOf(`function ${dano}(`)).slice(0, 900) : '';
+  const intervalo = /=([\w$]+)\([\w$]+\.stats\.spe,[\w$]+\.lv\)/.exec(conta)?.[1], recarga = /,cd:([\w$]+)\([\w$]+\.id,/.exec(conta)?.[1];
+  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${intervalo && recarga ? `,intervalo:${intervalo},recarga:${recarga}` : ''}${comForma ? `,comForma:${comForma}` : ''}};` : '';
 }
 
 // Os times dos ginásios e da Liga de Sinnoh ficam guardados dentro de um arquivo do jogo, sem serem exportados.

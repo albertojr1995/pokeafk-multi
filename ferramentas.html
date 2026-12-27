@@ -173,7 +173,7 @@
   <div class="cartoes" id="gLideres"></div>
   <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens nem golpes de cura e de status. No automático, o seu Pokémon leva todos os golpes do líder; no manual, a conta supõe que você sai de 6 em cada 10 golpes que marcam o chão com pelo menos 0,4 s de aviso (é uma suposição, o jogo não tem esse número). O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Cada situação é simulada em 400 lutas, golpe a golpe: o líder manda os dele em ordem sorteada e desvia (o golpe desviado se perde), e entram erros, críticos e golpes de cura. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens, golpes de status (sono, paralisia) nem o tempo andando. No automático, o seu Pokémon leva todos os golpes do líder; no manual, a conta supõe que você escolhe quem entra e sai de 4 em cada 10 golpes que marcam o chão com pelo menos 0,4 s de aviso (é uma suposição, o jogo não tem esse número). O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
 
 <dialog id="mGolpes"></dialog>
@@ -518,12 +518,11 @@ const ataquesHtml = (l, sai) => (l ? `<div class="fraqueza">Ataques${l.length &&
 // ---- A ordem de entrada ----
 function ordemHtml(plano, inimigos) {
   if (!plano.passos.length) return '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>';
-  const carta = (p, i, texto, classe = '') => `<div class="carta ${p.shiny ? 'shiny' : ''} ${classe}"><span class="selo dir">${i + 1}º</span><span class="selo esq">Nv. ${p.lv}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}${onde(p)}</h3>${texto}</div>`;
-  return `<div class="ordem">${plano.passos.map((p, i) => carta(p, i, (p.derruba.length
-      ? `<div class="fraqueza">Derruba</div><div class="seq">${p.derruba.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>`
-      : '<div class="fraqueza">Só desgasta</div>') + (p.vida > 0 ? `<div class="verde">termina com ${Math.max(1, Math.round(p.vida * 100))}% da vida</div>` : '<div class="fraco">desmaia</div>') + ataquesHtml(p.golpes, p.sai))).join('')}
-    ${plano.reservas.map((p, i) => carta(p, plano.passos.length + i, '<div class="fraco">reserva, se algo der errado</div>', 'reserva')).join('')}</div>`;
+  return `<div class="ordem">${plano.passos.map((p, i) => `<div class="carta ${p.shiny ? 'shiny' : ''}"><span class="selo dir">${i + 1}º</span><span class="selo esq">Nv. ${p.lv}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}${onde(p)}</h3>
+      <div class="fraqueza">Leva vantagem contra</div>${p.contra.length ? `<div class="seq">${p.contra.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>` : '<div class="fraco">nenhum: serve para desgastar</div>'}${ataquesHtml(p.golpes, p.sai)}</div>`).join('')}</div>`;
 }
+const em10 = (c) => (c >= 0.95 ? 'quase todas as lutas' : c < 0.05 ? 'quase nenhuma luta' : `cerca de ${Math.min(9, Math.max(1, Math.floor(c * 10 + 1e-9)))} em cada 10 lutas`);
+const media = (l) => l.derrubados.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 // ---- Quando não dá para vencer ----
 const passarHtml = () => `<div class="caixa"><h2>Como passar</h2><div class="passar"><button data-passar="nivel">📈 Que nível o time precisa no automático?</button><button data-passar="compras">🛒 O que comprar para vencer?</button><span class="fraco" id="gEspera"></span></div><div id="gPassar"></div></div>`;
@@ -531,7 +530,7 @@ const sequencia = (l) => `<div class="seq">${l.map((p, i) => `${i ? '<span class
 function nivelHtml({ lv, teto, plano }, inimigos) {
   if (!lv) return '<p class="vermelho" style="margin-top:10px">Só subir de nível não resolve com estes Pokémon e golpes. Veja o que comprar.</p>';
   const alto = lv > teto;
-  return `<p style="margin:10px 0"><b class="ouro" style="font-size:17px">Com os Pokémon no Nv. ${lv} já dá para vencer</b>${alto ? ` <span class="vermelho">O seu treinador está no Nv. ${teto} e também precisa chegar ao ${lv}, porque Pokémon acima do nível dele não entra na luta.</span>` : ''}<br><span class="fraco">Suba os Pokémon abaixo, com os golpes que eles têm hoje. Quem já passa desse nível fica como está.</span></p>${ordemHtml({ ...plano, passos: plano.passos.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })), reservas: plano.reservas.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })) }, inimigos)}`;
+  return `<p style="margin:10px 0"><b class="ouro" style="font-size:17px">Com os Pokémon no Nv. ${lv} já dá para vencer</b>${alto ? ` <span class="vermelho">O seu treinador está no Nv. ${teto} e também precisa chegar ao ${lv}, porque Pokémon acima do nível dele não entra na luta.</span>` : ''}<br><span class="fraco">Suba os Pokémon abaixo, com os golpes que eles têm hoje. Quem já passa desse nível fica como está.</span></p>${ordemHtml({ ...plano, passos: plano.passos.map(p => ({ ...p, lv: `${p.lv} → ${Math.max(lv, p.lv)}` })) }, inimigos)}`;
 }
 function comprasHtml({ metas, shinies, iv, teto }, total) {
   const notas = (m) => !m ? '' : m.meta
@@ -540,11 +539,11 @@ function comprasHtml({ metas, shinies, iv, teto }, total) {
   const grupo = (titulo, g) => {
     if (!g.itens.length) return `<h2 style="margin-top:14px">${titulo}</h2><p class="fraco">Nenhuma opção até o Nv. ${teto}.</p>`;
     const j = g.juntos;
-    const frase = j ? (j.venceu ? 'Nenhum resolve sozinho, mas os três juntos vencem. Ordem de entrada:' : `Nem os três juntos bastam no Nv. ${teto} do seu treinador: derrubam ${j.derrubados} de ${total}. Suba o treinador primeiro.`)
+    const frase = j ? (j.venceu ? `Nenhum resolve sozinho, mas com os três juntos você vence ${em10(j.chance)}. Ordem de entrada:` : `Nem os três juntos bastam no Nv. ${teto} do seu treinador: derrubam em média ${media(j)} de ${total}. Suba o treinador primeiro.`)
       : g.itens.every(p => p.basta) ? 'Basta comprar um deles.' : 'Basta comprar um dos marcados em verde; os outros ajudam, mas não resolvem sozinhos.';
     return `<h2 style="margin-top:14px">${titulo}</h2><p class="${j && !j.venceu ? 'vermelho' : 'fraco'}" style="margin-bottom:6px">${frase}</p>${j?.venceu ? sequencia(j.ordem) : ''}<div class="tres">${g.itens.map(p => `<div class="carta ${p.shiny ? 'shiny' : ''}" style="--t:${cor(p.tipos)}"><span class="selo dir">Nv. ${p.lv}${p.lv < teto ? '+' : ''}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}</h3>${chips(p.tipos)}${atacante(p)}${notas(p.meta)}
       <div class="fraqueza">Golpes</div>${p.golpes.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${cat(m.fisico)}${esc(m.nome)}${m.tm ? ' · ' + m.tm : ''}</span>`).join('')}
-      ${j ? '' : `<div class="fraqueza">${p.basta ? `<span class="verde">vence, sobra ${Math.round(p.sobra * 100)}% da vida</span>` : `<span class="vermelho">derruba ${p.derrubados} de ${total}</span>`}<br>ordem de entrada</div>${sequencia(p.ordem)}`}</div>`).join('')}</div>`;
+      ${j ? '' : `<div class="fraqueza">${p.basta ? `<span class="verde">vence ${em10(p.chance)}</span>` : `<span class="vermelho">vence ${em10(p.chance)}</span>`}<br>ordem de entrada</div>${sequencia(p.ordem)}`}</div>`).join('')}</div>`;
   };
   return `${grupo('🔥 Meta: fortes em tudo (shiny)', metas)}${grupo('✨ Shiny: os melhores contra este líder', shinies)}<p class="fraco">"Meta" são os 20 primeiros de um ranking calculado com as contas do jogo, com todos shiny e no mesmo nível: farm (XP/h nas caçadas), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e ficam de fora os que você já tem shiny. "Uso pontual" é quem resolve aqui, mas não está entre eles. Conta com IVs ${iv} em tudo e natureza neutra: IVs melhores ajudam. "TM" é golpe que se ensina com TM; os outros o Pokémon aprende por nível, mas confira no anúncio se ele ainda os tem. O app não vê os preços nem os anúncios do Mercado. Lendários ficam de fora.</p>`;
 }
@@ -570,23 +569,21 @@ const onde = (p) => (todasContas ? `<span class="onde" style="--t:${CORES_CONTA[
 // As quatro situações, da mais cômoda para a mais trabalhosa.
 const SITUACOES = [['hoje', 'auto'], ['certos', 'auto'], ['hoje', 'manual'], ['certos', 'manual']];
 const TITULOS = { 'hoje auto': 'Passa no automático', 'certos auto': 'Passa no automático, trocando golpes', 'hoje manual': 'Passa jogando no manual', 'certos manual': 'Passa no manual, trocando golpes' };
-const sobraDe = (l) => Math.max(1, Math.round(l.sobra * 100));
-// A mais cômoda que vence com folga; se nenhuma tem folga, a mais cômoda que vence.
-const indicada = (planos) => SITUACOES.find(([g, m]) => planos[g][m].folga) || SITUACOES.find(([g, m]) => planos[g][m].venceu) || null;
+// A mais cômoda que passa com segurança; se nenhuma, a de maior chance, desde que ganhe mais do que perde.
+const indicada = (planos) => SITUACOES.find(([g, m]) => planos[g][m].passa) || SITUACOES.filter(([g, m]) => planos[g][m].arriscado).sort((a, b) => planos[b[0]][b[1]].chance - planos[a[0]][a[1]].chance)[0] || null;
 function veredito(planos) {
   const melhor = indicada(planos);
   if (!melhor) {
     const l = planos.certos.manual;
-    return ['#ff7b7b', 'Ainda é derrota', `nem no manual e com os melhores golpes: derruba ${l.derrubados} de ${l.total}${l.tempo ? ' e o tempo acaba' : ''}`];
+    return ['#ff7b7b', 'Ainda é derrota', `mesmo no manual e com os melhores golpes, vence ${em10(l.chance)} e derruba em média ${media(l)} de ${l.total}`];
   }
   const l = planos[melhor[0]][melhor[1]], titulo = TITULOS[melhor.join(' ')];
-  return l.folga ? ['#4fd68a', titulo, `vence os ${l.total} e sobra cerca de ${sobraDe(l)}% da vida do time`]
-    : ['#ffcb47', titulo + ', no limite', `vence os ${l.total}, mas só sobra cerca de ${sobraDe(l)}% da vida do time: pode perder por azar`];
+  return l.passa ? ['#4fd68a', titulo, `vence ${em10(l.chance)}`] : ['#ffcb47', 'Arriscado: ' + titulo.toLowerCase(), `vence ${em10(l.chance)}, então pode precisar de mais de uma tentativa`];
 }
 function situacoesHtml(planos) {
   const botao = (g, m) => {
-    const l = planos[g][m], [tom, t] = l.folga ? ['#4fd68a', '✓ Passa'] : l.venceu ? ['#ffcb47', '⚠ Passa no limite'] : ['#ff7b7b', '✕ Perde'];
-    return `<button data-ver="${g} ${m}" style="--t:${tom}" class="${ver.join(' ') === g + ' ' + m ? 'on' : ''}"><b>${t}</b>${l.venceu ? `sobra ${sobraDe(l)}% da vida` : `derruba ${l.derrubados} de ${l.total}${l.tempo ? ', o tempo acaba' : ''}`}</button>`;
+    const l = planos[g][m], [tom, t] = l.passa ? ['#4fd68a', '✓ Passa'] : l.arriscado ? ['#ffcb47', '⚠ Arriscado'] : ['#ff7b7b', l.chance >= 0.15 ? '✕ Só com sorte' : '✕ Perde'];
+    return `<button data-ver="${g} ${m}" style="--t:${tom}" class="${ver.join(' ') === g + ' ' + m ? 'on' : ''}"><b>${t}</b>vence ${em10(l.chance)}${l.passa ? '' : ` · derruba em média ${media(l)} de ${l.total}${l.tempo ? ', o tempo acaba' : ''}`}</button>`;
   };
   return `<div class="caixa"><div class="situacoes"><span></span><b>🤖 Automático</b><b>🎮 Manual</b>
     <b>Golpes de hoje</b>${botao('hoje', 'auto')}${botao('hoje', 'manual')}<b>Golpes certos</b>${botao('certos', 'auto')}${botao('certos', 'manual')}</div>
@@ -595,8 +592,9 @@ function situacoesHtml(planos) {
 function desenharPlano() {
   const { planos, inimigos } = lutaAgora, plano = planos[ver[0]][ver[1]];
   $('gSituacoes').innerHTML = situacoesHtml(planos);
-  $('gPlano').innerHTML = `<div class="caixa"><h2>🏆 ${plano.venceu ? 'Ordem para usar' : 'A melhor ordem'} ${ver[1] === 'auto' ? 'no automático' : 'no manual'}, com os golpes ${ver[0] === 'hoje' ? 'de hoje' : 'certos'} ${todasContas ? '(entre todas as contas)' : ''}</h2>
-    ${ver[0] === 'certos' ? `<p class="${plano.venceu ? 'fraco' : 'vermelho'}" style="margin-bottom:8px">${plano.venceu ? 'Só pede para trocar onde faz falta. Cada golpe relembrado custa 1 Escama Coração.' : 'Mesmo com estes golpes ainda perde: não gaste Escama Coração só por isto. Veja abaixo o nível ou o que comprar.'}</p>` : ''}${ordemHtml(plano, inimigos)}</div>`;
+  $('gPlano').innerHTML = `<div class="caixa"><h2>🏆 ${plano.arriscado ? 'Time para usar' : 'O melhor time'} ${ver[1] === 'auto' ? 'no automático' : 'no manual'}, com os golpes ${ver[0] === 'hoje' ? 'de hoje' : 'certos'} ${todasContas ? '(entre todas as contas)' : ''}</h2>
+    <p class="fraco" style="margin-bottom:8px">${ver[1] === 'auto' ? 'Deixe a equipe nesta ordem.' : 'Comece pelo 1º. Quando um cair, você tem 5 s para escolher: ponha quem leva vantagem contra o que está em campo.'} O líder muda a ordem dos dele a cada luta, então a conta sorteia centenas de ordens.</p>
+    ${ver[0] === 'certos' ? `<p class="${plano.arriscado ? 'fraco' : 'vermelho'}" style="margin-bottom:8px">${plano.arriscado ? 'Só pede para trocar onde faz falta. Cada golpe relembrado custa 1 Escama Coração.' : 'Mesmo com estes golpes ainda perde: não gaste Escama Coração só por isto. Veja abaixo o nível ou o que comprar.'}</p>` : ''}${ordemHtml(plano, inimigos)}</div>`;
 }
 async function lutar() {
   if (!regioes) return;
@@ -615,7 +613,7 @@ async function lutar() {
   const fraco = (tipos) => Object.keys(VANTAGEM).map(t => [t, contra(t, tipos)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(([t, m]) => chipVezes(t, m)).join('');
   $('gResultado').innerHTML = `<div class="veredicto" style="--t:${tom}"><b>${titulo}</b><span>${detalhe}.${fontes}${deFora ? ` <span class="fraco">Ficaram de fora: ${deFora}.</span>` : ''}</span></div>
     <div id="gSituacoes"></div><div id="gPlano"></div>
-    ${planos.hoje.auto.venceu ? '' : passarHtml()}
+    ${planos.hoje.auto.passa ? '' : passarHtml()}
     <h2>Um contra um: quem se sai melhor contra cada Pokémon dele</h2>
     <div class="inimigos">${inimigos.map(e => `<div class="carta ${e.shiny ? 'shiny' : ''}" style="--t:${cor(e.tipos)}">${sprite(e.dex, e.shiny)}<h3>${nomeP(e)}</h3><div class="fraco">Nv. ${e.lv}</div>${chips(e.tipos)}
       <div class="fraqueza">Fraco contra</div>${fraco(e.tipos)}<div class="fraqueza">Seus melhores</div>

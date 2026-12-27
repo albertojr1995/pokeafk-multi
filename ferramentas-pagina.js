@@ -109,37 +109,52 @@ module.exports = `
       const stats = comBoost(esp, e.lv, { ivs: Array(6).fill(iv), shiny: e.shiny, labLevel: e.lab }, e.starSign, SHINY_LIDER);
       return { dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: esp.types, hp: stats.hp, moves: e.moves?.length ? e.moves : golpesDoNivel(esp, e.lv), lutador: { lv: e.lv, types: esp.types, stats } };
     });
+    for (const e of inimigos) e.curas = curasDe(d, e.moves);
     return { d, inimigos, desvio, limite: (d.arena?.limitMs || 180000) / 1000 };
   }
   const golpesDoNivel = (esp, lv) => [...new Set(esp.learnset.filter(([n]) => n <= lv).map(([, m]) => m))].slice(-4);
 
-  // Dano por segundo, descontando a chance de o líder desviar dos golpes que dá para ver chegando.
-  function danoMeu(c, lutador, alvo, moves) {
-    const tudo = x().dano(lutador, alvo, moves, { blows: true });
-    if (!c.desvio || !c.d.taticas) return tudo;
-    const certos = moves.filter(m => !c.d.taticas[m]?.dodge);
-    return tudo * (1 - c.desvio) + (certos.length ? x().dano(lutador, alvo, certos, { blows: true }) : 0) * c.desvio;
+  // Os golpes de um lado contra um alvo, um a um, tirados da conta de dano do próprio jogo.
+  const cacheGolpes = new WeakMap();
+  function golpeEm(d, lutador, alvo, m) {
+    let por = cacheGolpes.get(lutador); if (!por) cacheGolpes.set(lutador, por = new Map());
+    let la = por.get(alvo); if (!la) por.set(alvo, la = new Map());
+    if (la.has(m)) return la.get(m);
+    const g = d.golpes?.[m], t = d.taticas?.[m], ritmo = g?.power > 0 ? x().dano(lutador, alvo, [m], { blows: true }) : 0;
+    let r = null;
+    if (ritmo > 0) {
+      const gcd = x().intervalo?.(lutador.stats.spe, lutador.lv) || 1200, cd = Math.max(gcd, x().recarga?.(m, gcd) || (t?.cd || 0) * 1000);
+      const acerto = !g.accuracy ? 1 : t?.dodge ? 1 - (1 - g.accuracy / 100) * 0.5 : g.accuracy / 100;   // o jogo corta pela metade o erro dos que dá para ver
+      r = { m, gcd, cd, acerto: Math.min(1, acerto), crit: 1 / 16, d: ritmo / 1000 * cd / Math.min(1, acerto) };
+    }
+    la.set(m, r);
+    return r;
   }
+  // Tempo perdido (ms) quando o líder desvia: no automático, o Pokémon ainda anda atrás dele. O jogo não dá esse número; o do
+  // automático foi acertado pelas 10 derrotas seguidas do usuário para o Wallace (desvio de 60%), que a conta dava como vitória.
+  const VOLTA = { auto: 1600, manual: 600 };
+  const golpesEm = (d, lutador, alvo, moves, esquiva) => moves.map(m => golpeEm(d, lutador, alvo, m)).filter(Boolean).map(g => ({ ...g, esquiva: esquiva(g.m) })).sort((a, b) => b.d * b.acerto - a.d * a.acerto);
+  const meusGolpes = (c, lutador, alvo, moves) => golpesEm(c.d, lutador, alvo, moves, m => (c.d.taticas?.[m]?.dodge ? c.desvio : 0)).map(g => ({ ...g, volta: c.manual ? VOLTA.manual : VOLTA.auto }));
+  const danoMeu = (c, lutador, alvo, moves) => luta.ritmo(meusGolpes(c, lutador, alvo, moves));
+  // Golpes de cura, com a recarga que valem nas batalhas. A chuva, o sol e afins não entram na conta.
+  const curasDe = (d, moves) => moves.map(m => d.golpes?.[m]?.key).filter(k => k && k !== 'SWALLOW' && (d.arena?.battleHeals?.moves || []).includes(k))
+    .map(k => ({ parte: k === 'REST' ? 1 : k === 'LIFE_DEW' ? 0.25 : 0.5, cd: (d.arena.battleCd?.[k] || 30) * 1000 }));
+
   // No MANUAL dá para sair dos golpes que marcam o chão antes de cair. Conta só os que avisam a tempo de reagir e dar um
   // passo; os que grudam ou caem em cima do alvo (U-turn, Close Combat, Brave Bird, Magnet Bomb) não têm como evitar.
   // A chance é uma suposição nossa, de quem joga com atenção sem ser perfeito: o jogo não tem esse número.
-  const MANUAL = { aviso: 0.4, chance: 0.6 };
+  const MANUAL = { aviso: 0.4, chance: 0.4, passo: 500 };
   const daParaSair = (d, m) => { const t = d.taticas?.[m]; return !!t?.dodge && !t.follow && !t.stick && t.cast >= MANUAL.aviso && d.golpes?.[m]?.power > 0; };
-  function danoDele(c, e, lutador) {
-    const tudo = x().dano(e.lutador, lutador, e.moves, { blows: true });
-    if (!c.manual) return tudo;
-    const certos = e.moves.filter(m => !daParaSair(c.d, m));
-    if (certos.length === e.moves.length) return tudo;
-    return tudo * (1 - MANUAL.chance) + (certos.length ? x().dano(e.lutador, lutador, certos, { blows: true }) : 0) * MANUAL.chance;
-  }
+  const golpesDele = (c, e, lutador) => golpesEm(c.d, e.lutador, lutador, e.moves, m => (c.manual && daParaSair(c.d, m) ? MANUAL.chance : 0)).map(g => ({ ...g, passo: MANUAL.passo }));
   function combatente(c, p, lv = p.lv, starSign = p.starSign) {
     const esp = especieDe(p);
     if (!esp) return null;
     const stats = comBoost(esp, lv, p, starSign);
     const lutador = { lv, types: esp.types, stats }, moves = p.moves || [];
-    return { uid: p.uid, dex: p.dex, hp: stats.hp, contra: c.inimigos.map(e => ({
-      meu: danoMeu(c, lutador, e.lutador, moves), dele: danoDele(c, e, lutador),
-    })) };
+    return { uid: p.uid, dex: p.dex, hp: stats.hp, curas: curasDe(c.d, moves), contra: c.inimigos.map(e => {
+      const golpes = meusGolpes(c, lutador, e.lutador, moves), sofre = golpesDele(c, e, lutador);
+      return { golpes, sofre, meu: luta.ritmo(golpes), dele: luta.ritmo(sofre) };
+    }) };
   }
   // Quem pode entrar: até o nível do treinador (ou com a Faixa) e fora da trava de troca.
   function separar(pokes, conta) {
@@ -156,24 +171,25 @@ module.exports = `
   }
 
   // Quatro respostas: com os golpes de hoje ou com os certos para este líder, no automático ou no manual.
+  const PASSA = 0.8, ARRISCADO = 0.5;
+  const organizar = (c, lista, leve) => luta.organizar(lista.map(p => combatente(c, p)).filter(Boolean), c.inimigos, { limite: c.limite, escolhe: !!c.manual, leve });
   async function lutar(id, pokes, conta, permite = []) {
     const c = await preparar(id), cm = { ...c, manual: true }, { podem, fora } = separar(pokes, conta);
     if (!c.d.golpes) throw new Error('não achei a tabela de golpes no jogo');
-    const planejar = (c, lista) => luta.planejar(lista.map(p => combatente(c, p)).filter(Boolean), c.inimigos, { limite: c.limite });
-    const meus = podem.map(p => combatente(c, p)).filter(Boolean);
-    const auto = luta.planejar(meus, c.inimigos, { limite: c.limite }), hoje = { auto, manual: maisForte(planejar(cm, podem), auto) };
+    const meus = podem.map(p => combatente(c, p)).filter(Boolean), porUid = new Map(podem.map(p => [p.uid, p]));
     const reps = new Map(), rep = (p) => { if (!reps.has(p.uid)) reps.set(p.uid, repertorio(c.d, p)); return reps.get(p.uid); };
-    const treinados = comGolpesCertos(c, podem, permite, rep);
-    const certos = {}, golpes = { hoje: new Map(podem.map(p => [p.uid, p.moves || []])) };
+    // O time do automático também serve no manual: vale o que tiver mais chance.
+    const outraVez = (cc, r, moves) => ({ ...r, ...luta.simular(r.time.map(m => combatente(cc, { ...porUid.get(m.uid), moves: moves?.get(m.uid) || porUid.get(m.uid).moves })), c.inimigos, { limite: c.limite, escolhe: !!cc.manual, n: 400, semente: 99 }) });
+    const auto = organizar(c, podem), hoje = { auto, manual: maisForte(organizar(cm, podem), outraVez(cm, auto)) };
+    const treinados = comGolpesCertos(c, podem, permite, rep), certos = {}, golpes = { hoje: new Map(podem.map(p => [p.uid, p.moves || []])) };
     for (const [modo, cc] of [['auto', c], ['manual', cm]]) {
-      const r = ajustarGolpes(cc, podem, treinados, permite, rep, planejar);
-      const vale = maisForte(r.plano, hoje[modo]);
-      certos[modo] = vale; golpes[modo] = vale === r.plano ? r.moves : golpes.hoje;
+      const r = ajustarGolpes(cc, porUid, treinados), usa = r.plano.chance > hoje[modo].chance + 0.02 || (hoje[modo].chance < 0.02 && r.plano.derrubados > hoje[modo].derrubados + 0.1);
+      certos[modo] = usa ? r.plano : hoje[modo]; golpes[modo] = usa ? r.moves : golpes.hoje;
     }
-    if (maisForte(certos.manual, certos.auto) === certos.auto) { certos.manual = certos.auto; golpes.manual = golpes.auto; }
-    const porUid = new Map(podem.map(p => [p.uid, p]));
-    const comGolpes = (plano, moves) => ({ ...plano, folga: comFolga(plano), passos: plano.passos.map(s => ({ ...s, golpes: moves.get(s.uid).filter(m => c.d.golpes[m]).map(rep(porUid.get(s.uid)).mostrar),
-      sai: (porUid.get(s.uid).moves || []).filter(m => c.d.golpes[m] && !moves.get(s.uid).includes(m)).map(m => c.d.golpes[m].name) })) });
+    const mesmo = outraVez(cm, certos.auto, golpes.auto);
+    if (mesmo.chance > certos.manual.chance) { certos.manual = mesmo; golpes.manual = golpes.auto; }
+    const comGolpes = (r, moves) => ({ ...publico(r, c), passos: r.time.map((m, i) => ({ uid: m.uid, ...papel(m, c, r.caiu[i]), golpes: moves.get(m.uid).filter(g => c.d.golpes[g]).map(rep(porUid.get(m.uid)).mostrar),
+      sai: (porUid.get(m.uid).moves || []).filter(g => c.d.golpes[g] && !moves.get(m.uid).includes(g)).map(g => c.d.golpes[g].name) })) });
     return { planos: { hoje: { auto: comGolpes(hoje.auto, golpes.hoje), manual: comGolpes(hoje.manual, golpes.hoje) }, certos: { auto: comGolpes(certos.auto, golpes.auto), manual: comGolpes(certos.manual, golpes.manual) } },
       fora, limite: c.limite, chanceManual: MANUAL.chance, inimigos: c.inimigos.map((e, j) => ({ dex: e.dex, lv: e.lv, shiny: e.shiny, tipos: e.tipos,
       sair: e.moves.filter(m => daParaSair(c.d, m)).map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, fisico: c.d.golpes[m].category === 'physical' })),
@@ -183,8 +199,11 @@ module.exports = `
       }).sort((a, b) => b.nota - a.nota).slice(0, 3) })) };
   }
 
-  // O melhor de dois planos; no empate, o segundo.
-  const maisForte = (a, b) => ((a.venceu - b.venceu || a.progresso - b.progresso || a.sobra - b.sobra) > 0 ? a : b);
+  const maisForte = (a, b) => (a.chance - b.chance || a.derrubados - b.derrubados) > 0 ? a : b;
+  // O que a tela recebe de um plano: a chance e, de cada Pokémon, contra quem ele leva vantagem.
+  const publico = (r, c) => ({ chance: r.chance, passa: r.chance >= PASSA, arriscado: r.chance >= ARRISCADO, derrubados: r.derrubados, total: c.inimigos.length, tempo: r.tempo });
+  const vantagem = (m, e, j) => (m.contra[j].meu > 0 ? (m.hp / Math.max(1e-9, m.contra[j].dele)) / (e.hp / m.contra[j].meu) : 0);
+  const papel = (m, c, media) => ({ media, contra: c.inimigos.map((e, j) => ({ j, v: vantagem(m, e, j) })).filter(o => o.v >= 1).sort((a, b) => b.v - a.v).map(o => o.j) });
   const serve = (d, m) => d.golpes[m]?.power > 1 && !FORA.includes(d.golpes[m].effect);
   const podeUsar = (c, p, r, permite) => [...r.sabe].filter(([m, lv]) => lv <= p.lv && !(r.porTm.has(m) && !permite.includes(r.porTm.get(m))) && serve(c.d, m)).map(([m]) => m);
   // Os golpes que mais ferem estes inimigos, entre os que ele pode ter. Se os de hoje já são tão bons, ficam.
@@ -203,48 +222,44 @@ module.exports = `
     const fica = new Set(luta.filtrar(teto, c.inimigos).map(m => m.uid));
     return validos.map(p => (fica.has(p.uid) ? { ...p, moves: golpesContra(c, p, c.inimigos, permite, rep(p)) } : p));
   }
-  // Escolhe o time e afina: golpes pensados para quem cada um enfrenta, e volta aos de hoje onde a troca não faz falta.
-  function ajustarGolpes(c, podem, treinados, permite, rep, planejar) {
-    const original = new Map(podem.map(p => [p.uid, p])), novo = new Map(treinados.map(p => [p.uid, p]));
-    let plano = planejar(c, treinados), time = [...plano.passos.map(s => s.uid), ...plano.reservas].map(uid => novo.get(uid));
-    const testar = (uid, moves, aceita) => {
-      const outro = time.map(p => (p.uid === uid ? { ...p, moves } : p)), r = planejar(c, outro);
-      if (aceita(r)) { time = outro; plano = r; }
-    };
-    for (const s of plano.passos) {
-      const enfrenta = [...s.derruba], proximo = (enfrenta.at(-1) ?? plano.passos.slice(0, plano.passos.indexOf(s)).flatMap(q => q.derruba).at(-1) ?? -1) + 1;
-      if (s.vida <= 0 && proximo < c.inimigos.length) enfrenta.push(proximo);
-      if (enfrenta.length) testar(s.uid, golpesContra(c, original.get(s.uid), enfrenta.map(j => c.inimigos[j]), permite, rep(original.get(s.uid))), r => maisForte(r, plano) === r);
-    }
-    // Relembrar gasta Escama Coração, que é rara: parte dos golpes de hoje e põe um novo por vez, só até bastar.
-    if (plano.venceu) for (const uid of time.map(p => p.uid)) {
-      const ideal = time.find(p => p.uid === uid).moves || [], p = original.get(uid), lutador = montar(p).lutador, basta = r => comFolga(r) || (r.venceu && r.sobra >= plano.sobra);
-      const peso = (moves) => c.inimigos.reduce((a, e) => a + Math.log1p(danoMeu(c, lutador, e.lutador, moves) * 6 / e.hp), 0);
-      let atual = p.moves || [];
-      while (ideal.some(m => !atual.includes(m))) {
-        let ok = false;
-        testar(uid, atual, r => (ok = basta(r)));
-        if (ok) break;
-        const opcoes = ideal.filter(m => !atual.includes(m)).flatMap(m => (atual.length < 4 ? [[...atual, m]] : atual.map((v, i) => (ideal.includes(v) ? null : atual.with(i, m))).filter(Boolean)));
-        if (!opcoes.length) break;
-        atual = opcoes.map(moves => ({ moves, v: peso(moves) })).reduce((a, b) => (b.v > a.v ? b : a)).moves;
+  // Escolhe o time com os golpes certos e volta aos de hoje onde a troca não faz falta.
+  // Relembrar gasta Escama Coração, que é rara: parte dos golpes de hoje e põe um novo por vez, só até bastar.
+  function ajustarGolpes(c, original, treinados) {
+    const novo = new Map(treinados.map(p => [p.uid, p])), r = organizar(c, treinados), moves = new Map(r.time.map(m => [m.uid, novo.get(m.uid).moves || []]));
+    const lutas = (n, semente) => luta.simular(time, c.inimigos, { limite: c.limite, escolhe: !!c.manual, n, semente });
+    let time = r.time;
+    if (r.chance >= 0.15) {
+      const alvo = Math.min(PASSA + 0.03, lutas(200, 5).chance - 0.03);
+      for (const { uid } of r.time) {
+        const p = original.get(uid), ideal = moves.get(uid), lutador = montar(p).lutador;
+        const peso = (l) => c.inimigos.reduce((a, e) => a + Math.log1p(danoMeu(c, lutador, e.lutador, l) * 6 / e.hp), 0);
+        let atual = p.moves || [];
+        while (ideal.some(m => !atual.includes(m))) {
+          const antes = time;
+          time = time.map(m => (m.uid === uid ? combatente(c, { ...p, moves: atual }) : m));
+          if (lutas(200, 5).chance >= alvo) { moves.set(uid, atual); break; }
+          time = antes;
+          const opcoes = ideal.filter(m => !atual.includes(m)).flatMap(m => (atual.length < 4 ? [[...atual, m]] : atual.map((v, i) => (ideal.includes(v) ? null : atual.with(i, m))).filter(Boolean)));
+          if (!opcoes.length) break;
+          atual = opcoes.map(l => ({ l, v: peso(l) })).reduce((a, b) => (b.v > a.v ? b : a)).l;
+        }
       }
     }
-    return { plano, moves: new Map(time.map(p => [p.uid, p.moves || []])) };
+    return { plano: { ...r, time, ...lutas(400, 99) }, moves };
   }
 
-  // As sugestões pedem uma folga de vida, porque a luta real varia; sem como ter folga, vale vencer.
-  const FOLGA = 0.15;
-  const comFolga = (r) => r.venceu && r.sobra >= FOLGA;
-  const nivelSeguro = (de, ate, tentar) => luta.menorNivel(de, ate, n => comFolga(tentar(n))) || luta.menorNivel(de, ate, n => tentar(n).venceu);
+  // Nível: o menor em que passa com segurança; sem isso, o menor em que ganha mais do que perde.
+  const nivelSeguro = (de, ate, tentar) => luta.menorNivel(de, ate, n => tentar(n).chance >= PASSA) || luta.menorNivel(de, ate, n => tentar(n).chance >= ARRISCADO);
 
-  // A partir de que nível o time vence, com os golpes de hoje. Quem já passa do nível fica como está.
+  // A partir de que nível o time vence no automático, com os golpes de hoje. Quem já passa do nível fica como está.
   async function nivel(id, pokes, conta) {
-    const c = await preparar(id), { podem } = separar(pokes, conta);
-    const tentar = (lv) => luta.planejar(podem.map(p => combatente(c, p, Math.max(lv, p.lv))).filter(Boolean), c.inimigos, { limite: c.limite, largura: 60 });
+    const c = await preparar(id), { podem } = separar(pokes, conta), feitos = new Map();
+    const tentar = (lv, leve = true) => { const k = lv + ':' + leve; if (!feitos.has(k)) feitos.set(k, luta.organizar(podem.map(p => combatente(c, p, Math.max(lv, p.lv))).filter(Boolean), c.inimigos, { limite: c.limite, leve })); return feitos.get(k); };
     if (!podem.length) return { lv: null };
-    const lv = nivelSeguro(Math.min(...podem.map(p => p.lv)), 1000, tentar);
-    return lv ? { lv, plano: tentar(lv) } : { lv: null, plano: tentar(1000) };
+    let lv = nivelSeguro(Math.min(...podem.map(p => p.lv)), 1000, tentar), r = tentar(lv || 1000, false);
+    // A busca usa poucas lutas, para ser rápida: confere com mais e sobe um pouco enquanto não for seguro.
+    for (let k = 0; lv && k < 6 && r.chance < PASSA && lv < 1000; k++) { lv = Math.min(1000, lv + Math.ceil(lv * 0.02)); r = tentar(lv, false); }
+    return { lv, plano: { ...publico(r, c), passos: r.time.map((m, i) => ({ uid: m.uid, ...papel(m, c, r.caiu[i]) })) } };
   }
 
   // ---- O que comprar ----
@@ -539,20 +554,20 @@ module.exports = `
     if (!c.d.golpes) throw new Error('não achei a tabela de golpes no jogo');
     const { podem } = separar(pokes, conta), teto = conta.teto;
     const base = luta.filtrar(podem.map(p => combatente(c, p)).filter(Boolean), c.inimigos, 9, 1);
-    const tentar = (novos) => luta.planejar([...base, ...novos], c.inimigos, { limite: c.limite, largura: 30 });
-    const melhor = (a, b) => b.r.venceu - a.r.venceu || b.r.progresso - a.r.progresso || b.r.sobra - a.r.sobra;
-    const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: !!r?.venceu, sobra: r?.sobra || 0, derrubados: r?.derrubados || 0,
-      meta: posicao.get(p.dex) || null, ataque: ladoForte(p.dex) || 'misto', golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, fisico: c.d.golpes[m].category === 'physical', tm: p.porTm.get(m) || null })), ordem: r ? r.passos.map(s => s.uid) : [] });
+    const tentar = (novos) => luta.organizar([...base, ...novos], c.inimigos, { limite: c.limite, leve: true });
+    const melhor = (a, b) => b.r.chance - a.r.chance || b.r.derrubados - a.r.derrubados, vence = (o) => o.r.chance >= PASSA;
+    const saida = (p, lv, r) => ({ uid: p.uid, dex: p.dex, shiny: p.shiny, lv, tipos: x().especie(p.dex).types, basta: (r?.chance || 0) >= PASSA, chance: r?.chance || 0, derrubados: r?.derrubados || 0,
+      meta: posicao.get(p.dex) || null, ataque: ladoForte(p.dex) || 'misto', golpes: p.moves.map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, fisico: c.d.golpes[m].category === 'physical', tm: p.porTm.get(m) || null })), ordem: r ? r.time.map(m => m.uid) : [] });
     const posicao = new Map(ranking.map((o, i) => [o.dex, { ...o, lugar: i + 1, meta: i < META }]));
     const tenho = new Set(pokes.filter(p => p.shiny).map(p => p.dex));
     const grupo = (candidatos, porMeta) => {
       const opcoes = candidatos.filter(Boolean).map(p => ({ p, m: combatente(c, p) }));
       const provas = opcoes.map(o => ({ ...o, r: tentar([o.m]) })).sort(melhor);
-      const vencem = provas.filter(o => o.r.venceu).map(o => {
+      const vencem = provas.filter(vence).slice(0, porMeta ? 8 : 6).map(o => {
         const lv = nivelSeguro(o.p.piso, teto, n => tentar([combatente(c, o.p, n)])) || teto;
         return saida(o.p, lv, tentar([combatente(c, o.p, lv)]));
-      }).sort((a, b) => (b.sobra >= FOLGA) - (a.sobra >= FOLGA) || (porMeta ? posicao.get(a.dex).lugar - posicao.get(b.dex).lugar : a.lv - b.lv) || b.sobra - a.sobra);
-      if (vencem.length) return { itens: [...vencem.slice(0, 3), ...provas.filter(o => !o.r.venceu).slice(0, Math.max(0, 3 - vencem.length)).map(o => saida(o.p, teto, o.r))], juntos: null };
+      }).sort((a, b) => b.basta - a.basta || (porMeta ? posicao.get(a.dex).lugar - posicao.get(b.dex).lugar : a.lv - b.lv) || b.chance - a.chance);
+      if (vencem.length) return { itens: [...vencem.slice(0, 3), ...provas.filter(o => !vence(o)).slice(0, Math.max(0, 3 - vencem.length)).map(o => saida(o.p, teto, o.r))], juntos: null };
       // Nenhum resolve sozinho: os três que, juntos, levam o time mais longe.
       const trio = [];
       while (trio.length < 3) {
@@ -563,7 +578,7 @@ module.exports = `
       if (!trio.length) return { itens: [], juntos: null };
       const no = (n) => tentar(trio.map(t => combatente(c, t.p, Math.max(n, t.p.piso))));
       const lv = nivelSeguro(1, teto, no) || teto, r = no(lv);
-      return { itens: trio.map(t => ({ ...saida(t.p, Math.max(lv, t.p.piso), null) })), juntos: { venceu: r.venceu, derrubados: r.derrubados, total: r.total, sobra: r.sobra, ordem: r.passos.map(s => s.uid) } };
+      return { itens: trio.map(t => ({ ...saida(t.p, Math.max(lv, t.p.piso), null) })), juntos: { venceu: r.chance >= ARRISCADO, chance: r.chance, derrubados: r.derrubados, total: r.total, ordem: r.time.map(m => m.uid) } };
     };
     return {
       metas: grupo(ranking.slice(0, META).filter(o => !tenho.has(o.dex)).map(o => { const p = deCompra(c, o.dex, true, teto, o.moves); return p && { ...p, uid: 'meta:' + o.dex }; }), true),

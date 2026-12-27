@@ -1,8 +1,10 @@
 // Luta de ginásio e Liga pelas regras do jogo (guia do jogo, "Sem troca de Pokémon"): ninguém troca no meio,
 // o próximo só entra quando o atual desmaia, sem espécie repetida e com tempo limite.
 // Função pura, sem Electron: roda dentro da janela do jogo (ferramentas-pagina.js) e no Node, para testar.
-// pokes: [{ uid, dex, hp, contra: [{ meu, dele }] }], com o dano por segundo de cada lado contra cada inimigo.
-// inimigos: [{ hp }], na ordem do líder.
+// pokes: [{ uid, dex, hp, curas, contra: [{ meu, dele, golpes, sofre }] }]: dano por segundo de cada lado contra cada inimigo e
+// os golpes, um a um, como { d: dano médio de um acerto, cd: recarga, gcd: intervalo (ms), acerto, crit, esquiva, volta e passo: tempo que o
+// desvio custa a quem atacou e a quem desviou }.
+// inimigos: [{ hp, curas }]. A ordem em que o líder manda os dele muda a cada luta (visto pelo usuário), então nada aqui supõe uma.
 module.exports = function criarLuta() {
   const PAUSA = 2;   // segundos até o próximo entrar em campo
 
@@ -79,6 +81,100 @@ module.exports = function criarLuta() {
     };
   }
 
+  // Dano por segundo: sempre o golpe mais forte que estiver pronto. Golpe desviado gasta o tempo e a recarga do mesmo jeito.
+  function ritmo(golpes) {
+    if (!golpes.length) return 0;
+    let livre = 1, r = 0;   // parte do tempo ainda sem golpe
+    for (const g of [...golpes].sort((a, b) => b.d * b.acerto - a.d * a.acerto)) {
+      const custo = g.gcd + g.esquiva * (g.volta || 0), vezes = Math.min(livre / custo, 1 / Math.max(g.cd, custo));
+      r += vezes * g.d * g.acerto * (1 - g.esquiva); livre -= vezes * custo;
+      if (livre <= 1e-9) break;
+    }
+    return r * 1000;
+  }
+
+  function sorteio(n) { let s = n | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const CURA_ABAIXO = 0.4, MAX_CURAS = 4;   // regras do jogo: a IA cura abaixo de 40%, até 4 vezes por batalha
+  function lado(golpes, curas, hp, vida, usadas) { return { golpes, curas, hp, vida, usadas, pronto: golpes.map(() => 0), curaEm: 0, vez: 0 }; }
+  function agir(eu, ele, t, sorte) {
+    if (eu.curas.length && eu.usadas < MAX_CURAS && eu.vida < CURA_ABAIXO * eu.hp && eu.curaEm <= t) {
+      eu.vida = Math.min(eu.hp, eu.vida + eu.curas[0].parte * eu.hp); eu.usadas++; eu.curaEm = t + eu.curas[0].cd; eu.vez = t + 1200;
+      return;
+    }
+    let i = -1, prox = Infinity;
+    for (let k = 0; k < eu.golpes.length; k++) { if (eu.pronto[k] <= t) { i = k; break; } prox = Math.min(prox, eu.pronto[k]); }   // já vêm do mais forte para o mais fraco
+    if (i < 0) { eu.vez = prox; return; }
+    const g = eu.golpes[i];
+    eu.pronto[i] = t + g.cd; eu.vez = t + g.gcd;
+    if (g.esquiva && sorte() < g.esquiva) { eu.vez += g.volta || 0; ele.vez += g.passo || 0; return; }   // o alvo saiu do lugar: ir atrás dele também custa tempo
+    if (sorte() >= g.acerto) return;
+    ele.vida -= g.d / (1 + g.crit) * (sorte() < g.crit ? 2 : 1) * (0.92 + sorte() * 0.16);
+  }
+
+  // Lutas sorteadas: ordem do líder, desvio, erro, crítico e variação do dano. "escolhe": quem joga põe em campo, a cada
+  // desmaio, o melhor contra quem está lá; sem isso, vale a ordem do time.
+  function simular(time, inimigos, { limite = 180, n = 200, escolhe = false, semente = 1 } = {}) {
+    const sorte = sorteio(semente), caiu = time.map(() => 0);
+    let vitorias = 0, derrubados = 0, acabou = 0;
+    for (let luta = 0; luta < n; luta++) {
+      const ordem = inimigos.map((_, j) => j);
+      for (let i = ordem.length - 1; i > 0; i--) { const k = Math.floor(sorte() * (i + 1)); [ordem[i], ordem[k]] = [ordem[k], ordem[i]]; }
+      const fila = time.map((_, i) => i);
+      let t = 0, e = 0, a = fila.shift(), vidaE = inimigos[ordem[0]].hp, curasE = 0, vidaA = time[a].hp, curasA = 0;
+      for (;;) {
+        const j = ordem[e], c = time[a].contra[j];
+        const eu = lado(c.golpes, time[a].curas, time[a].hp, vidaA, curasA), ele = lado(c.sofre, inimigos[j].curas, inimigos[j].hp, vidaE, curasE);
+        eu.vez = t + sorte() * 400; ele.vez = t + sorte() * 400;
+        while (eu.vida > 0 && ele.vida > 0 && t < limite * 1000) {
+          if (eu.vez <= ele.vez) { t = eu.vez; if (t < limite * 1000) agir(eu, ele, t, sorte); } else { t = ele.vez; if (t < limite * 1000) agir(ele, eu, t, sorte); }
+        }
+        vidaA = eu.vida; curasA = eu.usadas; vidaE = ele.vida; curasE = ele.usadas;
+        if (vidaA > 0 && vidaE > 0) { acabou++; break; }
+        t += PAUSA * 1000;
+        if (vidaE <= 0) { derrubados++; caiu[a]++; if (++e === ordem.length) { vitorias++; break; } vidaE = inimigos[ordem[e]].hp; curasE = 0; }
+        if (vidaA <= 0) {
+          if (!fila.length) break;
+          let k = 0;
+          if (escolhe) { const v = (i) => { const q = time[i].contra[ordem[e]]; return q.meu * time[i].hp / Math.max(1e-9, q.dele); }; fila.forEach((i, x) => { if (v(i) > v(fila[k])) k = x; }); }
+          a = fila.splice(k, 1)[0]; vidaA = time[a].hp; curasA = 0;
+        }
+      }
+    }
+    return { chance: vitorias / n, derrubados: derrubados / n, tempo: acabou > n / 2, caiu: caiu.map(x => x / n) };
+  }
+
+  // O melhor time para qualquer ordem do líder: parte dos planos para algumas ordens e troca lugares e Pokémon enquanto melhorar.
+  function organizar(todos, inimigos, { limite = 180, escolhe = false, leve = false } = {}) {
+    const total = inimigos.length, vale = (r) => r.chance * total + r.derrubados;
+    const monta = (time) => ({ time, r: simular(time, inimigos, { limite, escolhe, n: leve ? 50 : 80 }) });
+    const uteis = todos.filter(p => p.contra.some(c => c.meu > 0)), porUid = new Map(uteis.map(p => [p.uid, p])), sorte = sorteio(7), vistos = new Set();
+    let melhor = null;
+    for (let v = 0; v < (leve ? 2 : 6); v++) {
+      const ordem = inimigos.map((_, j) => j);
+      if (v === 1) ordem.reverse(); else if (v > 1) ordem.sort(() => sorte() - 0.5);
+      const plano = planejar(uteis.map(p => ({ ...p, contra: ordem.map(j => p.contra[j]) })), ordem.map(j => inimigos[j]), { limite, largura: leve ? 15 : 40 });
+      const time = [...plano.passos.map(s => s.uid), ...plano.reservas].map(uid => porUid.get(uid)), chave = time.map(p => p.uid).join();
+      if (!time.length || vistos.has(chave)) continue;
+      vistos.add(chave);
+      const m = monta(time);
+      if (!melhor || vale(m.r) > vale(melhor.r)) melhor = m;
+    }
+    if (!melhor) return { time: [], chance: 0, derrubados: 0, total, tempo: false, caiu: [] };
+    if (!leve && melhor.r.chance < 0.98) {
+      const banco = filtrar(uteis, inimigos, 10, 2);
+      for (let volta = 0; volta < 3; volta++) {
+        const antes = vale(melhor.r);
+        for (let i = 0; i < melhor.time.length; i++) {
+          for (let k = i + 1; k < melhor.time.length; k++) { const time = [...melhor.time]; [time[i], time[k]] = [time[k], time[i]]; const m = monta(time); if (vale(m.r) > vale(melhor.r)) melhor = m; }
+          for (const p of banco) { if (melhor.time.some((q, x) => x !== i && q.dex === p.dex) || melhor.time[i].uid === p.uid) continue; const time = [...melhor.time]; time[i] = p; const m = monta(time); if (vale(m.r) > vale(melhor.r)) melhor = m; }
+        }
+        if (vale(melhor.r) <= antes + 0.02) break;
+      }
+    }
+    // Outro sorteio e mais lutas: o time foi escolhido pelas lutas de cima, que por isso saem um pouco otimistas.
+    return { time: melhor.time, total, ...simular(melhor.time, inimigos, { limite, escolhe, n: leve ? 100 : 400, semente: 99 }) };
+  }
+
   // Menor nível inteiro em que `da(nivel)` é verdade, supondo que mais nível nunca atrapalha.
   function menorNivel(de, ate, da) {
     if (de > ate || !da(ate)) return null;
@@ -86,5 +182,5 @@ module.exports = function criarLuta() {
     return ate;
   }
 
-  return { planejar, filtrar, menorNivel };
+  return { planejar, filtrar, menorNivel, ritmo, simular, organizar };
 };
