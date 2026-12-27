@@ -82,10 +82,12 @@ async function naLuta(funcao, id, conta, todas, ...mais) {
 // O plano com nomes: a ordem de entrada, quem cada um derruba e as reservas.
 const comNomes = (plano, meu) => plano && { ...plano, passos: plano.passos.map(s => ({ ...s, ...meu(s.uid) })), reservas: plano.reservas.map(meu) };
 
-async function lutar(id, conta, todas) {
-  const { r, meu, contas, quem } = await naLuta('lutar', id, conta, todas);
+async function lutar(id, conta, todas, modo = '') {
+  if (!Object.hasOwn(PERMITE, modo)) throw new Error('filtro de golpes desconhecido');
+  const { r, meu, contas, quem } = await naLuta('lutar', id, conta, todas, PERMITE[modo]);
+  const nomear = ({ auto, manual }) => ({ auto: comNomes(auto, meu), manual: comNomes(manual, meu) });
   return {
-    contas, teto: quem.teto, fora: r.fora, limite: r.limite, plano: comNomes(r.plano, meu),
+    contas, teto: quem.teto, fora: r.fora, limite: r.limite, chanceManual: r.chanceManual, planos: { hoje: nomear(r.planos.hoje), certos: nomear(r.planos.certos) },
     inimigos: r.inimigos.map(e => ({ ...e, nome: especie(e.dex), contra: e.contra.map(o => ({ ...meu(o.uid), nota: o.nota })) })),
   };
 }

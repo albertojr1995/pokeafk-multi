@@ -94,9 +94,14 @@
   .inimigos .contra { text-align: left; }
   .veredicto { display: flex; gap: 12px; align-items: center; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: color-mix(in srgb, var(--t) 20%, #1b1b26); border: 1px solid var(--t); }
   .veredicto b { font-size: 17px; color: var(--t); white-space: nowrap; }
-  .ordem { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .ordem { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px; }
   .ordem .carta { padding-top: 24px; }
   .ordem .reserva { opacity: .6; }
+  .situacoes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; }
+  .situacoes button { padding: 9px 12px; text-align: left; color: #eceef3; border: 1px solid color-mix(in srgb, var(--t) 45%, #1b1b26); background: color-mix(in srgb, var(--t) 12%, #1b1b26); font-weight: 400; }
+  .situacoes button b { color: var(--t); display: block; }
+  .situacoes button.on { background: color-mix(in srgb, var(--t) 24%, #1b1b26); border-color: var(--t); box-shadow: 0 0 0 2px var(--t); color: #eceef3; }
+  .ataque { display: flex; justify-content: space-between; gap: 4px; align-items: center; flex-wrap: wrap; font-size: 10.5px; margin-top: 3px; text-align: left; }
   .passar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .passar button { padding: 8px 14px; font-weight: 600; color: #eceef3; }
   .passar button.on { color: #fff; }
@@ -168,7 +173,7 @@
   <div class="cartoes" id="gLideres"></div>
   <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens nem golpes de cura e de status. O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Conta a chance de o líder desviar. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens nem golpes de cura e de status. No automático, o seu Pokémon leva todos os golpes do líder; no manual, a conta supõe que você sai de 6 em cada 10 golpes que marcam o chão com pelo menos 0,4 s de aviso (é uma suposição, o jogo não tem esse número). O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
 
 <dialog id="mGolpes"></dialog>
@@ -506,19 +511,22 @@ function detalhar() {
     <div class="fraco">Melhores tipos de ataque contra este time:</div>${melhores.map(x => chipVezes(x.t, x.q ? 4 : 2, ` ${x.n}/${l.time.length}`)).join('')}</div>`;
 }
 const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
-let vezLuta = 0, todasContas = false;
+let vezLuta = 0, todasContas = false, gTm = false, gHm = false, lutaAgora = null, ver = null;
+// Os ataques de cada Pokémon no plano escolhido, e de onde vem cada um.
+const origemCurta = (m) => m.tem ? '<span class="verde">✓ já tem</span>' : m.sabia ? '<span class="ouro">relembrar</span>' : m.tm ? `<span class="ouro">ensinar ${m.tm}</span>` : '<span class="ouro">relembrar</span>';
+const ataquesHtml = (l, sai) => (l ? `<div class="fraqueza">Ataques${l.length && l.every(m => m.tem) ? '' : ' que precisa ter'}</div>${l.map(m => `<div class="ataque"><span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${m.status ? '' : cat(m.fisico)}${esc(m.nome)}</span>${origemCurta(m)}</div>`).join('') || '<span class="fraco">o jogo não informou</span>'}${sai?.length ? `<div class="fraco" style="font-size:10.5px;margin-top:4px">no lugar de: ${sai.map(esc).join(', ')}</div>` : ''}` : '');
 // ---- A ordem de entrada ----
 function ordemHtml(plano, inimigos) {
   if (!plano.passos.length) return '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>';
   const carta = (p, i, texto, classe = '') => `<div class="carta ${p.shiny ? 'shiny' : ''} ${classe}"><span class="selo dir">${i + 1}º</span><span class="selo esq">Nv. ${p.lv}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}${onde(p)}</h3>${texto}</div>`;
   return `<div class="ordem">${plano.passos.map((p, i) => carta(p, i, (p.derruba.length
       ? `<div class="fraqueza">Derruba</div><div class="seq">${p.derruba.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>`
-      : '<div class="fraqueza">Só desgasta</div>') + (p.vida > 0 ? `<div class="verde">termina com ${Math.max(1, Math.round(p.vida * 100))}% da vida</div>` : '<div class="fraco">desmaia</div>'))).join('')}
+      : '<div class="fraqueza">Só desgasta</div>') + (p.vida > 0 ? `<div class="verde">termina com ${Math.max(1, Math.round(p.vida * 100))}% da vida</div>` : '<div class="fraco">desmaia</div>') + ataquesHtml(p.golpes, p.sai))).join('')}
     ${plano.reservas.map((p, i) => carta(p, plano.passos.length + i, '<div class="fraco">reserva, se algo der errado</div>', 'reserva')).join('')}</div>`;
 }
 
 // ---- Quando não dá para vencer ----
-const passarHtml = () => `<div class="caixa"><h2>Como passar</h2><div class="passar"><button data-passar="nivel">📈 Que nível o time precisa?</button><button data-passar="compras">🛒 O que comprar para vencer?</button><span class="fraco" id="gEspera"></span></div><div id="gPassar"></div></div>`;
+const passarHtml = () => `<div class="caixa"><h2>Como passar</h2><div class="passar"><button data-passar="nivel">📈 Que nível o time precisa no automático?</button><button data-passar="compras">🛒 O que comprar para vencer?</button><span class="fraco" id="gEspera"></span></div><div id="gPassar"></div></div>`;
 const sequencia = (l) => `<div class="seq">${l.map((p, i) => `${i ? '<span class="fraco">›</span>' : ''}<span class="${p.compra ? 'novo' : ''}" title="${esc(p.nome)}">${sprite(p.dex, p.shiny, 'mini')}</span>`).join('')}</div>`;
 function nivelHtml({ lv, teto, plano }, inimigos) {
   if (!lv) return '<p class="vermelho" style="margin-top:10px">Só subir de nível não resolve com estes Pokémon e golpes. Veja o que comprar.</p>';
@@ -542,6 +550,9 @@ function comprasHtml({ metas, shinies, iv, teto }, total) {
 }
 let inimigosAgora = [];
 $('gResultado').onclick = async (e) => {
+  const v = e.target.closest('[data-ver]'), item = e.target.closest('[data-item]');
+  if (v) { ver = v.dataset.ver.split(' '); desenharPlano(); return; }
+  if (item) { if (item.dataset.item === 'tm') gTm = !gTm; else gHm = !gHm; lutar(); return; }
   const b = e.target.closest('[data-passar]');
   if (!b) return;
   const vez = vezLuta, qual = b.dataset.passar;
@@ -556,33 +567,61 @@ $('gResultado').onclick = async (e) => {
 };
 const CORES_CONTA = ['#8b8bff', '#34c8e8', '#3fd69a', '#ffc53d'];
 const onde = (p) => (todasContas ? `<span class="onde" style="--t:${CORES_CONTA[p.conta]}">C${p.conta + 1}</span>` : '');
-function veredito(l) {
-  if (!l.venceu) return ['#ff7b7b', 'Ainda é derrota', `a melhor ordem derruba ${l.derrubados} de ${l.total}${l.tempo ? ' e o tempo acaba' : ''}`];
-  const sobra = Math.round(l.sobra * 100);
-  return sobra >= 40 ? ['#4fd68a', 'Passa tranquilo', `vence os ${l.total} e sobra cerca de ${sobra}% da vida do time`]
-    : ['#ffcb47', 'Parelho', `vence os ${l.total}, mas só sobra cerca de ${sobra}% da vida do time`];
+// As quatro situações, da mais cômoda para a mais trabalhosa.
+const SITUACOES = [['hoje', 'auto'], ['certos', 'auto'], ['hoje', 'manual'], ['certos', 'manual']];
+const TITULOS = { 'hoje auto': 'Passa no automático', 'certos auto': 'Passa no automático, trocando golpes', 'hoje manual': 'Passa jogando no manual', 'certos manual': 'Passa no manual, trocando golpes' };
+const sobraDe = (l) => Math.max(1, Math.round(l.sobra * 100));
+// A mais cômoda que vence com folga; se nenhuma tem folga, a mais cômoda que vence.
+const indicada = (planos) => SITUACOES.find(([g, m]) => planos[g][m].folga) || SITUACOES.find(([g, m]) => planos[g][m].venceu) || null;
+function veredito(planos) {
+  const melhor = indicada(planos);
+  if (!melhor) {
+    const l = planos.certos.manual;
+    return ['#ff7b7b', 'Ainda é derrota', `nem no manual e com os melhores golpes: derruba ${l.derrubados} de ${l.total}${l.tempo ? ' e o tempo acaba' : ''}`];
+  }
+  const l = planos[melhor[0]][melhor[1]], titulo = TITULOS[melhor.join(' ')];
+  return l.folga ? ['#4fd68a', titulo, `vence os ${l.total} e sobra cerca de ${sobraDe(l)}% da vida do time`]
+    : ['#ffcb47', titulo + ', no limite', `vence os ${l.total}, mas só sobra cerca de ${sobraDe(l)}% da vida do time: pode perder por azar`];
+}
+function situacoesHtml(planos) {
+  const botao = (g, m) => {
+    const l = planos[g][m], [tom, t] = l.folga ? ['#4fd68a', '✓ Passa'] : l.venceu ? ['#ffcb47', '⚠ Passa no limite'] : ['#ff7b7b', '✕ Perde'];
+    return `<button data-ver="${g} ${m}" style="--t:${tom}" class="${ver.join(' ') === g + ' ' + m ? 'on' : ''}"><b>${t}</b>${l.venceu ? `sobra ${sobraDe(l)}% da vida` : `derruba ${l.derrubados} de ${l.total}${l.tempo ? ', o tempo acaba' : ''}`}</button>`;
+  };
+  return `<div class="caixa"><div class="situacoes"><span></span><b>🤖 Automático</b><b>🎮 Manual</b>
+    <b>Golpes de hoje</b>${botao('hoje', 'auto')}${botao('hoje', 'manual')}<b>Golpes certos</b>${botao('certos', 'auto')}${botao('certos', 'manual')}</div>
+    <div class="barra" style="margin:10px 0 0"><span class="fraco">Nos golpes certos, além de relembrar:</span><button data-item="tm" class="${gTm ? 'on' : ''}">💿 Permitir TM</button><button data-item="hm" class="${gHm ? 'on' : ''}">🌊 Permitir HM</button><span class="fraco">Clique numa situação para ver o time e os ataques.</span></div></div>`;
+}
+function desenharPlano() {
+  const { planos, inimigos } = lutaAgora, plano = planos[ver[0]][ver[1]];
+  $('gSituacoes').innerHTML = situacoesHtml(planos);
+  $('gPlano').innerHTML = `<div class="caixa"><h2>🏆 ${plano.venceu ? 'Ordem para usar' : 'A melhor ordem'} ${ver[1] === 'auto' ? 'no automático' : 'no manual'}, com os golpes ${ver[0] === 'hoje' ? 'de hoje' : 'certos'} ${todasContas ? '(entre todas as contas)' : ''}</h2>
+    ${ver[0] === 'certos' ? `<p class="${plano.venceu ? 'fraco' : 'vermelho'}" style="margin-bottom:8px">${plano.venceu ? 'Só pede para trocar onde faz falta. Cada golpe relembrado custa 1 Escama Coração.' : 'Mesmo com estes golpes ainda perde: não gaste Escama Coração só por isto. Veja abaixo o nível ou o que comprar.'}</p>` : ''}${ordemHtml(plano, inimigos)}</div>`;
 }
 async function lutar() {
   if (!regioes) return;
   if ($('gConta').value === '') { $('gResultado').innerHTML = '<div class="caixa fraco">Nenhuma conta com dados ainda.</div>'; return; }
   const vez = ++vezLuta;
   $('gResultado').innerHTML = '<div class="caixa fraco">Calculando…</div>';
-  const r = await window.fer.lutar(liderAtual, Number($('gConta').value), todasContas);
+  const r = await window.fer.lutar(liderAtual, Number($('gConta').value), todasContas, (gTm ? 'tm' : '') + (gHm ? 'hm' : ''));
   if (vez !== vezLuta) return;
   if (falhou(r)) { $('gResultado').innerHTML = ''; return; }
-  const { plano, inimigos, contas: lidas, teto, fora } = r.dados;
-  inimigosAgora = inimigos;
-  const [tom, titulo, detalhe] = veredito(plano);
+  const { planos, inimigos, contas: lidas, teto, fora } = r.dados;
+  inimigosAgora = inimigos; lutaAgora = r.dados;
+  ver = indicada(planos) || ['certos', 'manual'];
+  const [tom, titulo, detalhe] = veredito(planos);
   const deFora = [fora.nivel && `${fora.nivel} acima do Nv. ${teto} do treinador`, fora.trava && `${fora.trava} na trava de troca`].filter(Boolean).join(' e ');
   const fontes = todasContas ? ` Contas lidas: ${lidas.map(i => 'C' + (i + 1)).join(', ')}.` : '';
   const fraco = (tipos) => Object.keys(VANTAGEM).map(t => [t, contra(t, tipos)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).map(([t, m]) => chipVezes(t, m)).join('');
   $('gResultado').innerHTML = `<div class="veredicto" style="--t:${tom}"><b>${titulo}</b><span>${detalhe}.${fontes}${deFora ? ` <span class="fraco">Ficaram de fora: ${deFora}.</span>` : ''}</span></div>
-    ${plano.venceu ? '' : passarHtml()}
-    <div class="caixa"><h2>🏆 ${plano.venceu ? 'Ordem para usar' : 'A melhor ordem de hoje'} ${todasContas ? '(entre todas as contas)' : ''}</h2>${ordemHtml(plano, inimigos)}</div>
+    <div id="gSituacoes"></div><div id="gPlano"></div>
+    ${planos.hoje.auto.venceu ? '' : passarHtml()}
     <h2>Um contra um: quem se sai melhor contra cada Pokémon dele</h2>
     <div class="inimigos">${inimigos.map(e => `<div class="carta ${e.shiny ? 'shiny' : ''}" style="--t:${cor(e.tipos)}">${sprite(e.dex, e.shiny)}<h3>${nomeP(e)}</h3><div class="fraco">Nv. ${e.lv}</div>${chips(e.tipos)}
       <div class="fraqueza">Fraco contra</div>${fraco(e.tipos)}<div class="fraqueza">Seus melhores</div>
-      ${e.contra.map(p => `<div class="contra">${sprite(p.dex, p.shiny, 'mini')}${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}<span class="pilula ${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}</div>`).join('')}</div>`;
+      ${e.contra.map(p => `<div class="contra">${sprite(p.dex, p.shiny, 'mini')}${nomeP(p)} <span class="fraco">${p.lv}</span>${onde(p)}<span class="pilula ${marca(p.nota)[0]}">${marca(p.nota)[1]}</span></div>`).join('')}
+      ${e.sair.length ? `<div class="fraqueza">No manual, saia da área de</div>${e.sair.map(m => `<span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${cat(m.fisico)}${esc(m.nome)}</span>`).join('')}` : ''}</div>`).join('')}</div>`;
+  desenharPlano();
 }
 $('gModo').onclick = (e) => {
   const b = e.target.closest('[data-modo]');
