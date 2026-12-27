@@ -63,7 +63,7 @@ npm run dist
 
 ## Mudanças nos dois computadores e atualização automática
 
-O código fica no repositório **público** https://github.com/albertojr1995/pokeafk-multi (não há senhas nem dados pessoais nele; os logins ficam só em cada computador). Os apps instalados conferem a cada hora (e 30 s depois de abrir) a versão mais nova publicada ali e mostram no topo o botão **"Atualizar para X"**; nas Configurações há "Verificar agora". Mac: baixa o `.zip`, troca o app em Aplicativos e reabre. Windows: baixa o `Setup.exe` e instala em modo silencioso, reabrindo o app.
+O código fica no repositório **público** https://github.com/albertojr1995/pokeafk-multi (não há senhas nem dados pessoais nele; os logins ficam só em cada computador). Os apps instalados conferem a cada hora (e 30 s depois de abrir) a versão mais nova publicada ali (pela página pública de versões, com a API do GitHub de reserva, porque a API limita a 60 consultas por hora por internet; o nome do instalador no `package.json` e em `versaoPelaPagina` precisa ser o mesmo) e mostram no topo o botão **"Atualizar para X"**; nas Configurações há "Verificar agora". Mac: baixa o `.zip`, troca o app em Aplicativos e reabre. Windows: baixa o `Setup.exe` e instala em modo silencioso, reabrindo o app.
 
 Antes de mexer em qualquer coisa: `git pull`.
 

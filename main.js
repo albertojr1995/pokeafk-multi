@@ -323,15 +323,32 @@ let atualizacao = null;              // { versao, url, nome, tamanho }
 let instalando = false;
 const avisarJanela = (canal, dados) => BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed()) w.webContents.send(canal, dados); });
 
+// A versão mais nova pela página pública, que não entra no limite de 60 consultas por hora da API. Esse limite é por
+// endereço de internet, que a operadora do usuário divide com outros clientes. Só lê: nada de login.
+async function versaoPelaPagina() {
+  const semCache = { cache: 'no-store', headers: { 'User-Agent': 'IDLEhub' }, signal: AbortSignal.timeout(20000) };
+  const r = await net.fetch(`https://github.com/${REPO}/releases/latest`, { method: 'HEAD', ...semCache });
+  const tag = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(r.url)?.[1];
+  if (!r.ok || !tag) throw new Error('página de versões mudou');
+  if (!maisNova(tag, VERSAO)) return { tag_name: tag, assets: [] };
+  const v = tag.slice(1), nome = isMac ? `IDLEhub-${v}-arm64-mac.zip` : `IDLEhub-Setup-${v}.exe`;   // os nomes do package.json
+  const url = `https://github.com/${REPO}/releases/download/${tag}/${nome}`;
+  const a = await net.fetch(url, { method: 'HEAD', ...semCache }), size = Number(a.headers.get('content-length'));
+  if (!a.ok || !size) throw new Error('arquivo da versão não encontrado');
+  return { tag_name: tag, assets: [{ name: nome, browser_download_url: url, size }] };
+}
+
 async function verificarAtualizacao() {
   try {
-    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { 'User-Agent': 'IDLEhub', Accept: 'application/vnd.github+json' },
-    });
-    // 403/429: o GitHub limita a 60 consultas por hora por internet; o app tenta de novo na próxima hora.
-    if (r.status === 403 || r.status === 429) return { atual: VERSAO, erro: 'o GitHub está ocupado. Tente de novo em alguns minutos' };
-    if (!r.ok) return { atual: VERSAO, erro: r.status === 404 ? null : `GitHub respondeu ${r.status}` };
-    const rel = await r.json();
+    let rel = await versaoPelaPagina().catch(() => null);
+    if (!rel) {   // reserva: a API, com o limite dela
+      const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+        headers: { 'User-Agent': 'IDLEhub', Accept: 'application/vnd.github+json' },
+      });
+      if (r.status === 403 || r.status === 429) return { atual: VERSAO, erro: 'o GitHub está ocupado. Tente de novo em alguns minutos' };
+      if (!r.ok) return { atual: VERSAO, erro: r.status === 404 ? null : `GitHub respondeu ${r.status}` };
+      rel = await r.json();
+    }
     const arq = arquivoDaVersao(rel.assets);
     if (maisNova(rel.tag_name, VERSAO) && arq) {
       atualizacao = { versao: String(rel.tag_name).replace(/^v/, ''), url: arq.browser_download_url, nome: arq.name, tamanho: arq.size };
