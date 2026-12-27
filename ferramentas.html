@@ -513,13 +513,14 @@ function detalhar() {
 const marca = (n) => n >= 1.5 ? ['verde', 'vence com folga'] : n >= 0.9 ? ['ouro', 'disputado'] : ['vermelho', 'perde'];
 let vezLuta = 0, todasContas = false, gTm = false, gHm = false, lutaAgora = null, ver = null;
 // Os ataques de cada Pokémon no plano escolhido, e de onde vem cada um.
-const origemCurta = (m) => m.tem ? '<span class="verde">✓ já tem</span>' : m.sabia ? '<span class="ouro">relembrar</span>' : m.tm ? `<span class="ouro">ensinar ${m.tm}</span>` : '<span class="ouro">relembrar</span>';
-const ataquesHtml = (l, sai) => (l ? `<div class="fraqueza">Ataques${l.length && l.every(m => m.tem) ? '' : ' que precisa ter'}</div>${l.map(m => `<div class="ataque"><span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${m.status ? '' : cat(m.fisico)}${esc(m.nome)}</span>${origemCurta(m)}</div>`).join('') || '<span class="fraco">o jogo não informou</span>'}${sai?.length ? `<div class="fraco" style="font-size:10.5px;margin-top:4px">no lugar de: ${sai.map(esc).join(', ')}</div>` : ''}` : '');
+// "marcado": a conta separou as trocas que já bastam para passar das que só ajudam.
+const origemCurta = (m, marcado) => { const como = m.tm && !m.sabia ? 'ensinar ' + m.tm : 'relembrar'; return m.tem ? '<span class="verde">✓ já tem</span>' : marcado && !m.falta ? `<span class="fraco">${como} (opcional)</span>` : `<span class="ouro">${marcado ? '★ ' : ''}${como}</span>`; };
+const ataquesHtml = (l, sai, marcado) => (l ? `<div class="fraqueza">Ataques${l.length && l.every(m => m.tem) ? '' : ' recomendados'}</div>${l.map(m => `<div class="ataque"><span class="tipo" style="--t:${COR[m.tipo] || '#666'}">${m.status ? '' : cat(m.fisico)}${esc(m.nome)}</span>${origemCurta(m, marcado)}</div>`).join('') || '<span class="fraco">o jogo não informou</span>'}${sai?.length ? `<div class="fraco" style="font-size:10.5px;margin-top:4px">no lugar de: ${sai.map(esc).join(', ')}</div>` : ''}` : '');
 // ---- A ordem de entrada ----
 function ordemHtml(plano, inimigos) {
   if (!plano.passos.length) return '<span class="vermelho">nenhum Pokémon causa dano suficiente</span>';
   return `<div class="ordem">${plano.passos.map((p, i) => `<div class="carta ${p.shiny ? 'shiny' : ''}"><span class="selo dir">${i + 1}º</span><span class="selo esq">Nv. ${p.lv}</span>${sprite(p.dex, p.shiny)}<h3>${nomeP(p)}${onde(p)}</h3>
-      <div class="fraqueza">Leva vantagem contra</div>${p.contra.length ? `<div class="seq">${p.contra.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>` : '<div class="fraco">nenhum: serve para desgastar</div>'}${ataquesHtml(p.golpes, p.sai)}</div>`).join('')}</div>`;
+      <div class="fraqueza">Leva vantagem contra</div>${p.contra.length ? `<div class="seq">${p.contra.map(j => `<span title="${esc(inimigos[j].nome)}">${sprite(inimigos[j].dex, inimigos[j].shiny, 'mini')}</span>`).join('')}</div>` : '<div class="fraco">nenhum: serve para desgastar</div>'}${ataquesHtml(p.golpes, p.sai, plano.marcado)}</div>`).join('')}</div>`;
 }
 const em10 = (c) => (c >= 0.95 ? 'quase todas as lutas' : c < 0.05 ? 'quase nenhuma luta' : `cerca de ${Math.min(9, Math.max(1, Math.floor(c * 10 + 1e-9)))} em cada 10 lutas`);
 const media = (l) => l.derrubados.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -594,7 +595,7 @@ function desenharPlano() {
   $('gSituacoes').innerHTML = situacoesHtml(planos);
   $('gPlano').innerHTML = `<div class="caixa"><h2>🏆 ${plano.arriscado ? 'Time para usar' : 'O melhor time'} ${ver[1] === 'auto' ? 'no automático' : 'no manual'}, com os golpes ${ver[0] === 'hoje' ? 'de hoje' : 'certos'} ${todasContas ? '(entre todas as contas)' : ''}</h2>
     <p class="fraco" style="margin-bottom:8px">${ver[1] === 'auto' ? 'Deixe a equipe nesta ordem.' : 'Comece pelo 1º. Quando um cair, você tem 5 s para escolher: ponha quem leva vantagem contra o que está em campo.'} O líder muda a ordem dos dele a cada luta, então a conta sorteia centenas de ordens.</p>
-    ${ver[0] === 'certos' ? `<p class="${plano.arriscado ? 'fraco' : 'vermelho'}" style="margin-bottom:8px">${plano.arriscado ? 'Só pede para trocar onde faz falta. Cada golpe relembrado custa 1 Escama Coração.' : 'Mesmo com estes golpes ainda perde: não gaste Escama Coração só por isto. Veja abaixo o nível ou o que comprar.'}</p>` : ''}${ordemHtml(plano, inimigos)}</div>`;
+    ${ver[0] === 'certos' ? `<p class="${plano.arriscado ? 'fraco' : 'vermelho'}" style="margin-bottom:8px">${plano.arriscado ? (plano.passos.some(p => p.golpes?.some(m => m.falta)) ? 'Troque primeiro os golpes com ★: só com eles a chance já chega perto desta. Os opcionais ajudam mais um pouco.' : 'Nenhuma troca é necessária: as opcionais só ajudam mais um pouco.') + ' Cada golpe relembrado custa 1 Escama Coração.' : 'Mesmo com estes golpes ainda perde: não gaste Escama Coração só por isto. Veja abaixo o nível ou o que comprar.'}</p>` : ''}${ordemHtml(plano, inimigos)}</div>`;
 }
 async function lutar() {
   if (!regioes) return;

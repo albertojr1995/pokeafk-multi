@@ -3,7 +3,8 @@
 // Função pura, sem Electron: roda dentro da janela do jogo (ferramentas-pagina.js) e no Node, para testar.
 // pokes: [{ uid, dex, hp, curas, contra: [{ meu, dele, golpes, sofre }] }]: dano por segundo de cada lado contra cada inimigo e
 // os golpes, um a um, como { d: dano médio de um acerto, cd: recarga, gcd: intervalo (ms), acerto, crit, esquiva, volta e passo: tempo que o
-// desvio custa a quem atacou e a quem desviou }.
+// desvio custa a quem atacou e a quem desviou, fisico, recuo: parte do dano que volta para quem usou (negativo: cura), queda: atributos
+// que quem usou perde por um tempo, como { atk, spa, def, spd: o que sobra, ms } }. gcd é o tempo que o golpe ocupa, com o preparo.
 // inimigos: [{ hp, curas }]. A ordem em que o líder manda os dele muda a cada luta (visto pelo usuário), então nada aqui supõe uma.
 module.exports = function criarLuta() {
   const PAUSA = 2;   // segundos até o próximo entrar em campo
@@ -82,12 +83,16 @@ module.exports = function criarLuta() {
   }
 
   // Dano por segundo: sempre o golpe mais forte que estiver pronto. Golpe desviado gasta o tempo e a recarga do mesmo jeito.
-  function ritmo(golpes) {
+  // "escolha": para comparar golpes, o que eles custam a quem usa também conta.
+  function ritmo(golpes, escolha) {
     if (!golpes.length) return 0;
+    // Golpe que derruba o próprio ataque enfraquece os do mesmo lado enquanto a queda dura.
+    const sobra = (g) => golpes.reduce((f, q) => (q.queda ? f * (1 - Math.min(1, q.queda.ms / Math.max(q.cd, q.gcd)) * (1 - (q.queda[g.fisico ? 'atk' : 'spa'] ?? 1)) * (q === g && q.cd >= q.queda.ms ? 0 : 1)) : f), 1);
+    const custa = (g) => (escolha ? (1 - 0.5 * (g.recuo || 0)) * (g.queda ? ((g.queda.def ?? 1) + (g.queda.spd ?? 1) + 6) / 8 : 1) : 1);
     let livre = 1, r = 0;   // parte do tempo ainda sem golpe
     for (const g of [...golpes].sort((a, b) => b.d * b.acerto - a.d * a.acerto)) {
       const custo = g.gcd + g.esquiva * (g.volta || 0), vezes = Math.min(livre / custo, 1 / Math.max(g.cd, custo));
-      r += vezes * g.d * g.acerto * (1 - g.esquiva); livre -= vezes * custo;
+      r += vezes * g.d * g.acerto * (1 - g.esquiva) * sobra(g) * custa(g); livre -= vezes * custo;
       if (livre <= 1e-9) break;
     }
     return r * 1000;
@@ -108,7 +113,11 @@ module.exports = function criarLuta() {
     eu.pronto[i] = t + g.cd; eu.vez = t + g.gcd;
     if (g.esquiva && sorte() < g.esquiva) { eu.vez += g.volta || 0; ele.vez += g.passo || 0; return; }   // o alvo saiu do lugar: ir atrás dele também custa tempo
     if (sorte() >= g.acerto) return;
-    ele.vida -= g.d / (1 + g.crit) * (sorte() < g.crit ? 2 : 1) * (0.92 + sorte() * 0.16);
+    const forca = eu.queda && t < eu.quedaAte ? eu.queda[g.fisico ? 'atk' : 'spa'] ?? 1 : 1, defesa = ele.queda && t < ele.quedaAte ? ele.queda[g.fisico ? 'def' : 'spd'] ?? 1 : 1;
+    const dano = Math.min(Math.max(0, ele.vida), g.d * forca / defesa / (1 + g.crit) * (sorte() < g.crit ? 2 : 1) * (0.92 + sorte() * 0.16));
+    ele.vida -= dano;
+    if (g.recuo) eu.vida = Math.min(eu.hp, eu.vida - dano * g.recuo);
+    if (g.queda) { eu.queda = g.queda; eu.quedaAte = t + g.queda.ms; }
   }
 
   // Lutas sorteadas: ordem do líder, desvio, erro, crítico e variação do dano. "escolhe": quem joga põe em campo, a cada

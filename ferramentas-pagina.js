@@ -116,6 +116,12 @@ module.exports = `
 
   // Os golpes de um lado contra um alvo, um a um, tirados da conta de dano do próprio jogo.
   const cacheGolpes = new WeakMap();
+  const PARADO_MS = 1500, RECUO = { EFFECT_RECOIL: 1 / 4, EFFECT_DOUBLE_EDGE: 1 / 3, EFFECT_ABSORB: -1 / 2 };   // números do jogo
+  // Atributos que o golpe sempre tira de quem usa (Overheat, Close Combat, Superpower...): cada nível a menos vale 2/(2+n).
+  function quedaDe(t) {
+    const e = [t?.effect || []].flat().find(e => e.kind === 'stage' && e.on === 'self' && e.chance === 100 && Object.values(e.stages || {}).some(n => n < 0));
+    return e ? { ms: e.ms || 10000, ...Object.fromEntries(Object.entries(e.stages).filter(([, n]) => n < 0).map(([k, n]) => [k, 2 / (2 - n)])) } : null;
+  }
   function golpeEm(d, lutador, alvo, m) {
     let por = cacheGolpes.get(lutador); if (!por) cacheGolpes.set(lutador, por = new Map());
     let la = por.get(alvo); if (!la) por.set(alvo, la = new Map());
@@ -123,9 +129,11 @@ module.exports = `
     const g = d.golpes?.[m], t = d.taticas?.[m], ritmo = g?.power > 0 ? x().dano(lutador, alvo, [m], { blows: true }) : 0;
     let r = null;
     if (ritmo > 0) {
-      const gcd = x().intervalo?.(lutador.stats.spe, lutador.lv) || 1200, cd = Math.max(gcd, x().recarga?.(m, gcd) || (t?.cd || 0) * 1000);
+      const intervalo = x().intervalo?.(lutador.stats.spe, lutador.lv) || 1200, gcd = intervalo, cd = Math.max(gcd, x().recarga?.(m, gcd) || (t?.cd || 0) * 1000);
       const acerto = !g.accuracy ? 1 : t?.dodge ? 1 - (1 - g.accuracy / 100) * 0.5 : g.accuracy / 100;   // o jogo corta pela metade o erro dos que dá para ver
-      r = { m, gcd, cd, acerto: Math.min(1, acerto), crit: 1 / 16, d: ritmo / 1000 * cd / Math.min(1, acerto) };
+      // Preparo e investida ocupam o Pokémon; Hyper Beam e parecidos ainda deixam parado depois.
+      const ocupa = Math.max(intervalo, (t?.cast || 0) * 1000 + (t?.shape === 'dash' ? (t.range || 3) / (t.speed || 16) * 1000 : 0)) + (g.effect === 'EFFECT_RECHARGE' ? PARADO_MS : 0);
+      r = { m, gcd: ocupa, cd, acerto: Math.min(1, acerto), crit: 1 / 16, d: ritmo / 1000 * cd / Math.min(1, acerto), fisico: g.category === 'physical', recuo: RECUO[g.effect] || 0, queda: quedaDe(t) };
     }
     la.set(m, r);
     return r;
@@ -135,7 +143,8 @@ module.exports = `
   const VOLTA = { auto: 1600, manual: 600 };
   const golpesEm = (d, lutador, alvo, moves, esquiva) => moves.map(m => golpeEm(d, lutador, alvo, m)).filter(Boolean).map(g => ({ ...g, esquiva: esquiva(g.m) })).sort((a, b) => b.d * b.acerto - a.d * a.acerto);
   const meusGolpes = (c, lutador, alvo, moves) => golpesEm(c.d, lutador, alvo, moves, m => (c.d.taticas?.[m]?.dodge ? c.desvio : 0)).map(g => ({ ...g, volta: c.manual ? VOLTA.manual : VOLTA.auto }));
-  const danoMeu = (c, lutador, alvo, moves) => luta.ritmo(meusGolpes(c, lutador, alvo, moves));
+  // Para comparar golpes: sem o tempo perdido nos desvios, que é estimativa nossa e favorecia golpe fraco de perto.
+  const danoMeu = (c, lutador, alvo, moves) => luta.ritmo(meusGolpes(c, lutador, alvo, moves).map(g => ({ ...g, volta: 0 })), true);
   // Golpes de cura, com a recarga que valem nas batalhas. A chuva, o sol e afins não entram na conta.
   const curasDe = (d, moves) => moves.map(m => d.golpes?.[m]?.key).filter(k => k && k !== 'SWALLOW' && (d.arena?.battleHeals?.moves || []).includes(k))
     .map(k => ({ parte: k === 'REST' ? 1 : k === 'LIFE_DEW' ? 0.25 : 0.5, cd: (d.arena.battleCd?.[k] || 30) * 1000 }));
@@ -181,16 +190,17 @@ module.exports = `
     // O time do automático também serve no manual: vale o que tiver mais chance.
     const outraVez = (cc, r, moves) => ({ ...r, ...luta.simular(r.time.map(m => combatente(cc, { ...porUid.get(m.uid), moves: moves?.get(m.uid) || porUid.get(m.uid).moves })), c.inimigos, { limite: c.limite, escolhe: !!cc.manual, n: 400, semente: 99 }) });
     const auto = organizar(c, podem), hoje = { auto, manual: maisForte(organizar(cm, podem), outraVez(cm, auto)) };
-    const treinados = comGolpesCertos(c, podem, permite, rep), certos = {}, golpes = { hoje: new Map(podem.map(p => [p.uid, p.moves || []])) };
+    const treinados = comGolpesCertos(c, podem, permite, rep), certos = {}, faltam = {}, golpes = { hoje: new Map(podem.map(p => [p.uid, p.moves || []])) };
     for (const [modo, cc] of [['auto', c], ['manual', cm]]) {
-      const r = ajustarGolpes(cc, porUid, treinados), usa = r.plano.chance > hoje[modo].chance + 0.02 || (hoje[modo].chance < 0.02 && r.plano.derrubados > hoje[modo].derrubados + 0.1);
-      certos[modo] = usa ? r.plano : hoje[modo]; golpes[modo] = usa ? r.moves : golpes.hoje;
+      const r = ajustarGolpes(cc, porUid, treinados, rep), usa = r.plano.chance >= hoje[modo].chance - 0.01 && hoje[modo].chance >= 0.02 || r.plano.chance > hoje[modo].chance + 0.02 || (hoje[modo].chance < 0.02 && r.plano.derrubados > hoje[modo].derrubados + 0.1);
+      certos[modo] = usa ? r.plano : hoje[modo]; golpes[modo] = usa ? r.moves : golpes.hoje; faltam[modo] = usa ? r.faltam : null;
     }
     const mesmo = outraVez(cm, certos.auto, golpes.auto);
-    if (mesmo.chance > certos.manual.chance) { certos.manual = mesmo; golpes.manual = golpes.auto; }
-    const comGolpes = (r, moves) => ({ ...publico(r, c), passos: r.time.map((m, i) => ({ uid: m.uid, ...papel(m, c, r.caiu[i]), golpes: moves.get(m.uid).filter(g => c.d.golpes[g]).map(rep(porUid.get(m.uid)).mostrar),
+    if (mesmo.chance > certos.manual.chance) { certos.manual = mesmo; golpes.manual = golpes.auto; faltam.manual = faltam.auto; }
+    // faltam: as trocas que já bastam para passar; as outras só aumentam a chance. Sem ela (ainda é derrota), nenhuma é marcada.
+    const comGolpes = (r, moves, falta) => ({ ...publico(r, c), marcado: !!falta, passos: r.time.map((m, i) => ({ uid: m.uid, ...papel(m, c, r.caiu[i]), golpes: moves.get(m.uid).filter(g => c.d.golpes[g]).map(rep(porUid.get(m.uid)).mostrar).map((o, k) => ({ ...o, falta: !!falta?.get(m.uid)?.includes(moves.get(m.uid).filter(g => c.d.golpes[g])[k]) })),
       sai: (porUid.get(m.uid).moves || []).filter(g => c.d.golpes[g] && !moves.get(m.uid).includes(g)).map(g => c.d.golpes[g].name) })) });
-    return { planos: { hoje: { auto: comGolpes(hoje.auto, golpes.hoje), manual: comGolpes(hoje.manual, golpes.hoje) }, certos: { auto: comGolpes(certos.auto, golpes.auto), manual: comGolpes(certos.manual, golpes.manual) } },
+    return { planos: { hoje: { auto: comGolpes(hoje.auto, golpes.hoje), manual: comGolpes(hoje.manual, golpes.hoje) }, certos: { auto: comGolpes(certos.auto, golpes.auto, faltam.auto), manual: comGolpes(certos.manual, golpes.manual, faltam.manual) } },
       fora, limite: c.limite, chanceManual: MANUAL.chance, inimigos: c.inimigos.map((e, j) => ({ dex: e.dex, lv: e.lv, shiny: e.shiny, tipos: e.tipos,
       sair: e.moves.filter(m => daParaSair(c.d, m)).map(m => ({ nome: c.d.golpes[m].name, tipo: c.d.golpes[m].type, fisico: c.d.golpes[m].category === 'physical' })),
       contra: meus.map(m => {
@@ -222,30 +232,62 @@ module.exports = `
     const fica = new Set(luta.filtrar(teto, c.inimigos).map(m => m.uid));
     return validos.map(p => (fica.has(p.uid) ? { ...p, moves: golpesContra(c, p, c.inimigos, permite, rep(p)) } : p));
   }
-  // Escolhe o time com os golpes certos e volta aos de hoje onde a troca não faz falta.
+  // Escolhe o time com os golpes ideais e descobre quais trocas já bastam para passar.
   // Relembrar gasta Escama Coração, que é rara: parte dos golpes de hoje e põe um novo por vez, só até bastar.
-  function ajustarGolpes(c, original, treinados) {
+  function ajustarGolpes(c, original, treinados, rep) {
     const novo = new Map(treinados.map(p => [p.uid, p])), r = organizar(c, treinados), moves = new Map(r.time.map(m => [m.uid, novo.get(m.uid).moves || []]));
     const lutas = (n, semente) => luta.simular(time, c.inimigos, { limite: c.limite, escolhe: !!c.manual, n, semente });
-    let time = r.time;
-    if (r.chance >= 0.15) {
+    let time = r.time, faltam = null;
+    // Golpe de cura não causa dano, então a escolha não o vê: entra no lugar do mais fraco quando ganha mais lutas.
+    for (const { uid } of r.time) {
+      const p = original.get(uid), atuais = moves.get(uid), curas = [...rep(p).sabe].filter(([m, lv]) => lv <= p.lv && !rep(p).porTm.has(m) && curasDe(c.d, [m]).some(o => o.parte === 0.5)).map(([m]) => m);
+      const cura = curas.find(m => (p.moves || []).includes(m)) ?? curas[0];
+      if (!cura || curasDe(c.d, atuais).length) continue;
+      const lutador = montar(p).lutador, peso = (l) => c.inimigos.reduce((a, e) => a + Math.log1p(danoMeu(c, lutador, e.lutador, l) * 6 / e.hp), 0);
+      const l = [...(atuais.length < 4 ? atuais : atuais.map((_, i) => atuais.toSpliced(i, 1)).reduce((a, b) => (peso(b) > peso(a) ? b : a))), cura];
+      const antes = lutas(200, 5), com = time;
+      time = time.map(m => (m.uid === uid ? combatente(c, { ...p, moves: l }) : m));
+      const agora = lutas(200, 5);
+      if (agora.chance + agora.derrubados / 50 > antes.chance + antes.derrubados / 50 + 0.02) moves.set(uid, l); else time = com;
+    }
+    // Troca que quase não muda nada não paga a Escama Coração: volta o golpe de hoje se o dano cai menos de 12% e a chance se mantém.
+    for (const { uid } of r.time) {
+      const p = original.get(uid), hoje = p.moves || [], lutador = montar(p).lutador;
+      const dano = (l) => Math.expm1(c.inimigos.reduce((s, e) => s + Math.log1p(danoMeu(c, lutador, e.lutador, l) * 6 / e.hp), 0) / c.inimigos.length);
+      const cheio = dano(moves.get(uid));
+      for (;;) {
+        const l = moves.get(uid), voltas = l.flatMap((m, i) => (hoje.includes(m) || curasDe(c.d, [m]).length ? [] : hoje.filter(v => !l.includes(v) && serve(c.d, v)).map(v => l.with(i, v))));
+        if (!voltas.length) break;
+        const melhor = voltas.map(v => ({ v, d: dano(v) })).reduce((x, y) => (y.d > x.d ? y : x));
+        if (melhor.d < cheio * 0.88) break;
+        const antes = time, chance = lutas(200, 5).chance;
+        time = time.map(m => (m.uid === uid ? combatente(c, { ...p, moves: melhor.v }) : m));
+        if (lutas(200, 5).chance < chance - 0.03) { time = antes; break; }
+        moves.set(uid, melhor.v);
+      }
+    }
+    const ideal = time;
+    if (lutas(200, 5).chance >= 0.15) {
+      faltam = new Map();
       const alvo = Math.min(PASSA + 0.03, lutas(200, 5).chance - 0.03);
       for (const { uid } of r.time) {
-        const p = original.get(uid), ideal = moves.get(uid), lutador = montar(p).lutador;
+        const p = original.get(uid), certos = moves.get(uid), lutador = montar(p).lutador;
         const peso = (l) => c.inimigos.reduce((a, e) => a + Math.log1p(danoMeu(c, lutador, e.lutador, l) * 6 / e.hp), 0);
         let atual = p.moves || [];
-        while (ideal.some(m => !atual.includes(m))) {
+        while (certos.some(m => !atual.includes(m))) {
           const antes = time;
           time = time.map(m => (m.uid === uid ? combatente(c, { ...p, moves: atual }) : m));
-          if (lutas(200, 5).chance >= alvo) { moves.set(uid, atual); break; }
+          if (lutas(200, 5).chance >= alvo) break;
           time = antes;
-          const opcoes = ideal.filter(m => !atual.includes(m)).flatMap(m => (atual.length < 4 ? [[...atual, m]] : atual.map((v, i) => (ideal.includes(v) ? null : atual.with(i, m))).filter(Boolean)));
+          const opcoes = certos.filter(m => !atual.includes(m)).flatMap(m => (atual.length < 4 ? [[...atual, m]] : atual.map((v, i) => (certos.includes(v) ? null : atual.with(i, m))).filter(Boolean)));
           if (!opcoes.length) break;
           atual = opcoes.map(l => ({ l, v: peso(l) })).reduce((a, b) => (b.v > a.v ? b : a)).l;
         }
+        faltam.set(uid, atual.filter(m => !(p.moves || []).includes(m)));
       }
     }
-    return { plano: { ...r, time, ...lutas(400, 99) }, moves };
+    time = ideal;
+    return { plano: { ...r, time, ...lutas(400, 99) }, moves, faltam };
   }
 
   // Nível: o menor em que passa com segurança; sem isso, o menor em que ganha mais do que perde.
@@ -318,8 +360,8 @@ module.exports = `
     const { atk, spa } = esp.base;
     return atk >= spa * 1.15 ? 'physical' : spa >= atk * 1.15 ? 'special' : null;
   }
-  // O dano já usa o atributo certo de cada golpe. Ainda assim, golpe do lado fraco só entra se melhorar o conjunto em 10%.
-  const GANHO_MISTO = 1.1;
+  // O dano já usa o atributo certo de cada golpe. Ainda assim, golpe do lado fraco só entra se melhorar o conjunto em 25%.
+  const GANHO_MISTO = 1.25;
   function comLadoForte(d, forte, lista, nota, escolha) {
     const livre = escolha(lista);
     if (!forte || livre.every(m => d.golpes[m].category === forte)) return livre;
