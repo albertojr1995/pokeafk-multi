@@ -81,6 +81,14 @@ function sessaoDoLider(c) {
   return { ...s, ms: s.ms - t.ms, kills: s.kills - t.kills, monExp: (s.monExp || 0) - (t.monExp || 0) };
 }
 
+// A região de uma caçada, pelo começo do id dela ('boreal' é Sinnoh). Ordem do mapa do jogo.
+const REGIOES = { kanto: 'Kanto', johto: 'Johto', hoenn: 'Hoenn', frontier: 'Batalha da Fronteira', outland: 'Outland', boreal: 'Sinnoh', orre: 'Orre', nightmare: 'Nightmare' };
+const regiaoDe = (id) => REGIOES[String(id ?? '').split('-')[0]] || null;
+function localDe(id) {
+  const nome = dados.cacadas[id] || id, regiao = regiaoDe(id);
+  return regiao && !nome.includes(regiao) ? `${nome} (${regiao})` : nome;
+}
+
 const especie = (dex) => dados.especies[dex]?.[0] || `#${dex}`;
 
 // Nível e quanto falta para o próximo (0 a 1).
@@ -147,7 +155,7 @@ function retrato(c, agora = Date.now()) {
     nome: me.name,
     estado: caiu ? 'caiu' : cacando ? 'cacando' : 'parada',
     ms,
-    local: s ? (dados.cacadas[s.where] || s.where) : null,
+    local: s ? localDe(s.where) : null,
     saldo: liq, saldoHora: porHora(liq),
     xp, xpHora: porHora(xp),
     abates: s?.kills || 0,
@@ -198,4 +206,4 @@ function avisos(antes, depois) {
   return lista;
 }
 
-module.exports = { usarDados, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider };
+module.exports = { usarDados, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES };

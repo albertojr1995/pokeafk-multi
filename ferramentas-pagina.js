@@ -389,7 +389,8 @@ module.exports = `
   // ---- Os mais fortes no geral ("meta") ----
   // Três notas de 0 a 100, com as contas do próprio jogo e todos shiny, com os mesmos IVs e no mesmo nível do que enfrentam:
   // farm (XP/h nas caçadas do nível, com golpes de caça, descontando quem apanha demais), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um entre eles).
-  const NIVEIS_FARM = [150, 250, 350, 450], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
+  // O 350 cobre a Outland e a Fronteira; o 450 e o 495, Sinnoh inteira.
+  const NIVEIS_FARM = [150, 250, 350, 450, 495], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
   async function meta(permite) {
     const d = await carregar();
     if (!d.golpes) throw new Error('não achei a tabela de golpes no jogo');

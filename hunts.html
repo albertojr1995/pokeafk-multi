@@ -35,6 +35,9 @@
   .selo.azul { background: #a9b4ff22; color: #a9b4ff; } .selo.ouro { background: #ffcb4722; color: #ffcb47; } .selo.verde { background: #4fd68a22; color: #4fd68a; }
   .nota { font-size: 11px; padding: 0 2px; }
   .equipe { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+  .regioes { display: flex; gap: 4px; flex-wrap: wrap; margin: 7px 0 2px; }
+  .regioes button { padding: 1px 8px; font-size: 11px; }
+  .regioes .trancada { opacity: .5; }
   .largo { display: none; }
   body:not(.lateral) .largo { display: block; }
   @media (max-width: 639px) { body:not(.lateral) .largo { display: none; } }
@@ -90,6 +93,26 @@ let ARTE = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
 const sprite = (dex, shiny, classe = 'spr') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
 const reais = (v) => `${v < 0 ? '−' : ''}₽${n(Math.abs(v))}`;
 
+// A região escolhida vale para as quatro contas; vazio = todas.
+let regiao = localStorage.getItem('hunts.regiao') || '';
+const nomeRegiao = (c, id) => c.regioes?.find(r => r.id === id)?.nome || '';
+const seloRegiao = (c, h) => `<span class="selo">${esc(nomeRegiao(c, h.regiao))}</span>`;
+function filtro(c) {
+  if (!c.regioes?.length) return '';
+  const botao = (id, nome, r) => `<button data-regiao="${esc(id)}" class="${regiao === id ? 'on' : ''} ${r && !r.abertas ? 'trancada' : ''}" title="${r ? `${r.abertas} de ${r.total} caçadas liberadas${r.falta ? ' · ' + esc(r.falta) : ''}` : 'A melhor entre todas as regiões liberadas'}">${esc(nome)}</button>`;
+  const r = c.regioes.find(x => x.id === regiao);
+  return `<div class="regioes">${botao('', 'Todas')}${c.regioes.map(x => botao(x.id, x.nome, x)).join('')}</div>
+    ${r ? `<div class="nota fraco">${esc(r.nome)}: ${r.abertas} de ${r.total} caçadas liberadas.${r.falta ? ` Próxima trancada: ${esc(r.falta)}` : ''}</div>` : ''}
+    ${c.semTravas ? '<div class="nota ouro">O jogo mudou: não deu para conferir Símbolos e missões. Pode aparecer caçada ainda trancada.</div>' : ''}`;
+}
+// As escolhidas da região marcada, ou o motivo de não haver nenhuma.
+function escolhidas(c) {
+  const r = c.regioes?.find(x => x.id === regiao);
+  if (!r) return c.situacao === 'pronto' ? opcoes(c, c) : `<div class="linha fraco">${SITUACOES.nenhuma}</div>`;
+  if (r.melhores) return opcoes(c, r.melhores);
+  return `<div class="linha fraco">${r.abertas ? 'Nenhuma caçada liberada daqui que este Pokémon farme rápido e sem risco.' : 'Região ainda trancada nesta conta.'}</div>`;
+}
+
 const SITUACOES = {
   desligada: 'Desligada',
   esperando: 'Esperando o jogo…',
@@ -97,10 +120,10 @@ const SITUACOES = {
   nenhuma: 'Nenhuma caçada liberada que este Pokémon farme rápido e sem risco.',
 };
 
-function opcao(rotulos, h, atual) {
+function opcao(rotulos, h, atual, c) {
   if (!h) return '';
   return `<div class="opcao">${sprite(h.dex, false)}<div>
-    <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>
+    <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>${seloRegiao(c, h)}
       ${atual?.id === h.id ? '<span class="selo verde fim">você está aqui</span>' : ''}</div>
     <div class="linha"><span class="azul">${n(h.xpHora)} XP/h</span><span class="${h.lootHora < 0 ? 'fraco' : 'ouro'}">${reais(h.lootHora)}/h</span>
       <span class="fraco fim" title="Tempo médio por abate">${h.ttk.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s por abate</span></div>
@@ -108,14 +131,14 @@ function opcao(rotulos, h, atual) {
 }
 
 // Junta os rótulos quando a mesma caçada vence em mais de uma categoria.
-function opcoes(c) {
+function opcoes(c, melhores) {
   const grupos = new Map();
   for (const [campo, rotulo] of [['xp', ['XP', 'azul']], ['dinheiro', ['Dinheiro', 'ouro']], ['ambos', ['XP + ₽', 'verde']]]) {
-    const h = c[campo];
+    const h = melhores[campo];
     if (!grupos.has(h.id)) grupos.set(h.id, { h, rotulos: [] });
     grupos.get(h.id).rotulos.push(rotulo);
   }
-  return [...grupos.values()].map(g => opcao(g.rotulos, g.h, c.atual)).join('');
+  return [...grupos.values()].map(g => opcao(g.rotulos, g.h, c.atual, c)).join('');
 }
 
 const inteiro = (v) => Math.round(v).toLocaleString('pt-BR');
@@ -136,26 +159,30 @@ let ordem = localStorage.getItem('hunts.ordem') || 'xpHora';
 function tabela(c) {
   if (!c.tabela?.length) return '';
   const th = (campo, texto) => `<th data-ordem="${campo}" class="${ordem === campo ? 'on' : ''}">${texto}</th>`;
-  const linhas = [...c.tabela].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
-    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}</td>
+  const daqui = c.regioes?.some(r => r.id === regiao) ? c.tabela.filter(h => h.regiao === regiao) : c.tabela;
+  if (!daqui.length) return '';
+  const linhas = [...daqui].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
+    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}${h.otimista ? ' <span class="selo ouro" title="O jogo calcula esta Mega como a forma comum: na prática ela é mais forte">otimista</span>' : ''}</td>
+    <td class="fraco">${esc(nomeRegiao(c, h.regiao))}</td>
     <td class="fraco">${h.niveis ? h.niveis.join('–') : '—'}</td>
     <td class="azul">${n(h.xpHora)}</td>
     <td>${inteiro(h.abatesHora)}</td>
     <td class="fraco">${h.ttk.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
     <td class="${h.lootHora < 0 ? 'vermelho' : 'ouro'}">${reais(h.lootHora)}</td>
     <td class="${h.arriscada ? 'vermelho' : 'fraco'}">${inteiro(h.dano * 100)}%</td></tr>`).join('');
-  return `<div class="largo"><table><tr><th>Caçada</th><th>Níveis</th>${th('xpHora', 'XP/h')}${th('abatesHora', 'Abates/h')}<th>s/abate</th>${th('lootHora', '₽/h')}<th title="Vida perdida por abate">Dano</th></tr>${linhas}</table></div>`;
+  return `<div class="largo"><table><tr><th>Caçada</th><th>Região</th><th>Níveis</th>${th('xpHora', 'XP/h')}${th('abatesHora', 'Abates/h')}<th>s/abate</th>${th('lootHora', '₽/h')}<th title="Vida perdida por abate">Dano</th></tr>${linhas}</table></div>`;
 }
 
 function cartao(c, i) {
   const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>${c.pokemon ? `<span class="fraco fim">${esc(c.pokemon)} Nv. ${c.lv}</span>` : ''}`;
   const time = c.equipe ? equipe(c, i) : '';
-  const corpo = c.situacao === 'pronto'
+  const corpo = c.situacao === 'pronto' || (c.situacao === 'nenhuma' && c.regioes?.length)
     ? `${c.bonusXp ? `<div class="linha fraco nota">Bônus de XP do jogo: ×${c.bonusXp.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</div>` : ''}
-       ${c.atual ? `<div class="linha fraco">Agora: ${esc(c.atual.nome)} · ${n(c.atual.xpHora)} XP/h · ${reais(c.atual.lootHora)}/h</div>` : ''}
+       ${c.atual ? `<div class="linha fraco">Agora: ${esc(c.atual.nome)} (${esc(nomeRegiao(c, c.atual.regiao))}) · ${n(c.atual.xpHora)} XP/h · ${reais(c.atual.lootHora)}/h</div>` : ''}
        ${c.semXp ? '<div class="linha ouro nota">Este Pokémon não está ganhando XP (nível máximo): a XP abaixo só vale para outro Pokémon ou depois de subir o limite.</div>' : ''}
        ${comparacao(c.comparacao)}
-       ${opcoes(c)}
+       ${filtro(c)}
+       ${escolhidas(c)}
        <div class="linha fraco nota">${c.medido ? 'Ajustado pelo ritmo real desta conta.' : c.lider ? 'Sem ajuste: falta ritmo medido (10 min numa caçada da lista).' : 'Sem ajuste: o ritmo medido é o do Pokémon principal.'}</div>
        ${tabela(c)}`
     : `<div class="linha fraco">${c.situacao === 'erro' ? 'Não deu para calcular: ' + esc(c.erro) : SITUACOES[c.situacao]}</div>`;
@@ -181,6 +208,8 @@ $('abas').onclick = (e) => {
 $('contas').onclick = (e) => {
   const poke = e.target.closest('[data-uid]');
   if (poke) return window.hunts.pokemon(Number(poke.dataset.conta), poke.dataset.uid);
+  const reg = e.target.closest('[data-regiao]');
+  if (reg) { regiao = reg.dataset.regiao; localStorage.setItem('hunts.regiao', regiao); return desenhar(); }
   const coluna = e.target.closest('[data-ordem]');
   if (!coluna) return;
   ordem = coluna.dataset.ordem;

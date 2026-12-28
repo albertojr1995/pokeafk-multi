@@ -53,7 +53,7 @@ const COLETAR = `(async () => {
     } catch {}
   }
   const xp = {};
-  for (const c of Object.keys(curvas)) xp[c] = Array.from({ length: 601 }, (_, n) => n < 1 ? 0 : Math.round(xpDoNivel(curvas[c], n)));
+  for (const c of Object.keys(curvas)) xp[c] = Array.from({ length: 1001 }, (_, n) => n < 1 ? 0 : Math.round(xpDoNivel(curvas[c], n)));
   return {
     geradoEm: new Date().toISOString().slice(0, 10),
     especies: Object.fromEntries(Object.entries(especies).map(([d, e]) => [d, [e.name, e.growthRate]])),

@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const calculo = require('./hunts-calculo');
-const { usarDados, sessaoDoLider } = require('./calculos');
+const { usarDados, sessaoDoLider, REGIOES } = require('./calculos');
 
 const REFAZER_MS = 30 * 60 * 1000;   // mesmo sem mudança na conta, recalcula (o jogo pode ter mudado)
 const TENTAR_MS = 5 * 60 * 1000;     // depois de um erro
@@ -39,7 +39,9 @@ const nomeDe = (p) => p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`;
 // Muda quando muda algo que altera as caçadas liberadas ou os números.
 function chaveDe(me, p) {
   return JSON.stringify([p.uid, p.lv, p.moves, me.trainer?.lv, Object.keys(me.bag || {}).filter(k => k.endsWith('-pass')),
-    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now()]);
+    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), p.form, p.starSign, p.arceusSeed,
+    // Missões abrem a Fronteira, a Outland, Sinnoh e algumas caçadas; a roupa abre as de mergulho.
+    me.outfit, me.quests?.flags, Object.values(me.quests?.entries || {}).map(q => (q.doneAt ? 1 : -(q.stage || 0)))]);
 }
 
 async function calcular() {
@@ -63,6 +65,15 @@ async function calcular() {
     ociosa = setTimeout(() => calculo.fechar(), OCIOSA_MS);
     enviar();
   }
+}
+
+// As melhores de cada região, na ordem do mapa, e o que falta para abrir as trancadas.
+function porRegiao(g, f) {
+  const ordem = Object.keys(REGIOES), lugar = (r) => (ordem.includes(r.id) ? ordem.indexOf(r.id) : ordem.length);
+  return [...(g.regioes || [])].sort((a, b) => lugar(a) - lugar(b)).map(r => {
+    const m = calculo.escolher(g.lista.filter(h => h.regiao === r.id));
+    return { ...r, nome: REGIOES[r.id] || r.id, melhores: m && { xp: calculo.ajustar(m.xp, f), dinheiro: calculo.ajustar(m.dinheiro, f), ambos: calculo.ajustar(m.ambos, f) } };
+  });
 }
 
 function conta(i) {
@@ -94,6 +105,8 @@ function conta(i) {
     medido: f.medido,
     lider,
     bonusXp: g.bonusXp,
+    semTravas: g.semTravas,
+    regioes: porRegiao(g, f),
     comparacao: calculo.comparar(g.lista, sessao),
     tabela: calculo.tabela(g.lista, p.lv).map(h => calculo.ajustar(h, f)),
     semXp,

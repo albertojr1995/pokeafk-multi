@@ -35,7 +35,8 @@ async function conferirDados() {
   conferindo = true;
   try {
     const versao = await versaoDoJogo();
-    if (versao && versao !== usarDados().versao) {
+    // As tabelas antigas iam só até o nível 600; com a Semente de Arceus o Pokémon chega ao 1000.
+    if (versao && (versao !== usarDados().versao || !(usarDados().xp?.medium_fast?.length > 1000))) {
       const novos = await coletar();
       usarDados(novos);
       fs.writeFileSync(arquivoDados(), JSON.stringify(novos));

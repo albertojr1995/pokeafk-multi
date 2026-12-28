@@ -21,7 +21,21 @@ function exportarFuncoes(fonte) {
   const bonus = varBonus && new RegExp(`(?<![\\w$])${escapar(varBonus)}=([\\w$]+)\\(`).exec(corpo)?.[1];
   const carregar = new RegExp(`function ([\\w$]+)\\([\\w$]+\\)\\{return [^{}]{0,250}?(?<![\\w$])${escapar(montar)}\\(`).exec(fonte)?.[1];
   if (!(acessivel && calcular && bonus && carregar)) return null;
-  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}};` + exportarLuta(fonte, calcular);
+  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}${exportarTravas(fonte, acessivel)}};` + exportarLuta(fonte, calcular);
+}
+
+// O que a conta de "acessível" do jogo deixa de fora, mas o mapa dele confere:
+// - trava: Símbolos e inscrição da Fronteira, ginásios da Outland e missões (devolve o que falta, ou nada);
+// - passe: o que falta para a região ou a insígnia, em texto;
+// - semente: Pokémon com a Semente de Arceus ganha só 10% do XP nas regiões comuns.
+// Cada uma é opcional: se o formato mudar, o painel continua e avisa que não conferiu as travas.
+function exportarTravas(fonte, acessivel) {
+  const trava = /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{var [\w$,]+;const ([\w$]+)=[\w$]+\(\2,\3\);if\(\4\)return \4;const ([\w$]+)=[\w$]+\[\3\];if\([^{}]{0,200}\.flag\)[^{}]{0,120}return \5\.needs\}/.exec(fonte)?.[1];
+  const inicio = fonte.indexOf(`function ${acessivel}(`);
+  const [, passe, insignia] = /\|\|([\w$]+)\([\w$]+,[\w$]+\.region,([\w$]+)\(/.exec(inicio < 0 ? '' : fonte.slice(inicio, inicio + 600)) || [];
+  const [, corte, tocado] = /([\w$]+)\(Math\.round\([^{}]{0,60}\),([\w$]+)\(\{arceusSeed:/.exec(fonte) || [];
+  return (trava ? `,trava:${trava}` : '') + (passe ? `,passe:(e,h)=>${passe}(e,h.region,${insignia}(h))` : '')
+    + (corte ? `,semente:(p,r)=>${tocado}(p,r)?${corte}(1e6,!0)/1e6:1` : '');
 }
 
 // Para a Box, o comparador e os ginásios: as contas de atributos e de dano que o cálculo das caçadas usa.
@@ -86,17 +100,29 @@ const PAGINA = `
     const todos = [...(me.party || []), ...(me.box || [])];
     const poke = todos.find(p => p.uid === uid) || me.party?.[0];
     if (!poke) return [];
-    const { acessivel, bonus, calcular } = window.__pk;
+    const { acessivel, bonus, calcular, trava, passe, semente } = window.__pk;
     const extra = bonus(poke, me, agora);
-    const lista = [];
+    const lista = [], regioes = new Map();
+    // O que falta para uma caçada trancada, para a tela explicar.
+    const falta = (h, reg) => (reg.portao?.level > me.trainer.lv && reg.portao.by === 'trainer' ? 'Precisa de treinador Nv. ' + reg.portao.level + '.' : passe?.(me, h) || trava?.(me, h.id) || 'Precisa da roupa de Mergulhador (Mergulhadora de Cerulean).');
     for (const h of window.__mapa.hunts) {
+      if (h.fish) continue;
       try {
-        if (!acessivel(h, me, window.__mapa)) continue;
+        if (!regioes.has(h.region)) regioes.set(h.region, { id: h.region, total: 0, abertas: 0, falta: null, faltaLv: Infinity, portao: window.__mapa.regions.find(r => r.id === h.region)?.gate });
+        const reg = regioes.get(h.region);
+        reg.total++;
+        if (!acessivel(h, me, window.__mapa) || trava?.(me, h.id)) {
+          if (h.recLv < reg.faltaLv) { reg.faltaLv = h.recLv; reg.falta = falta(h, reg); }
+          continue;
+        }
+        reg.abertas++;
         const r = calcular(poke, h, me.trainer.lv, extra);
-        lista.push({ id: h.id, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        r.xpHour *= semente?.(poke, h.region) ?? 1;
+        // A conta do jogo trata as Megas de Orre como a forma comum: a estimativa sai otimista.
+        lista.push({ id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
     }
-    return { lista, bonusXp: extra?.xp };
+    return { lista, bonusXp: extra?.xp, semTravas: !trava, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
   };
 `;
 
@@ -183,13 +209,18 @@ function escolher(lista) {
 // Linhas da tabela completa: as que este Pokémon aguenta, juntando as primeiras de cada ordenação.
 const DANO_TABELA = 0.5;
 const POR_ORDEM = 15;
+const POR_REGIAO = 10;   // o mesmo, em cada região, para o filtro da tela
 const NIVEIS_ACIMA = 8;   // o próprio jogo não indica caçada mais que isto acima do Pokémon
 
 function tabela(lista, lv) {
   const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && h.dano <= DANO_TABELA);
   const linhas = new Set();
   for (const campo of ['xpHora', 'lootHora', 'abatesHora']) {
-    for (const h of [...boas].sort((a, b) => b[campo] - a[campo]).slice(0, POR_ORDEM)) linhas.add(h);
+    const naRegiao = {};
+    [...boas].sort((a, b) => b[campo] - a[campo]).forEach((h, i) => {
+      naRegiao[h.regiao] = (naRegiao[h.regiao] || 0) + 1;
+      if (i < POR_ORDEM || naRegiao[h.regiao] <= POR_REGIAO) linhas.add(h);
+    });
   }
   return [...linhas].map(h => ({ ...h, arriscada: h.dano > MAX_DANO, acima: h.recLv > lv + NIVEIS_ACIMA }));
 }
