@@ -170,10 +170,13 @@ function cartao(c, i) {
     c.casalEm ? `Casal ${falta(c.casalEm)}` : '',
     c.ovos.length ? `Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}` : '',
     c.ovosParados ? `${c.ovosParados} ovo(s) sem incubadora` : '',
-    c.voto && !c.voto.liberado ? `Voto em ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h` : '',
   ].filter(Boolean).map(x => `<span class="selo">${x}</span>`).join('');
+  // O voto fica sempre ao lado do nome: liberado em ouro; já votado, o tempo que falta em verde.
+  const voto = c.voto && (c.voto.liberado
+    ? '<span class="selo ouro">Voto liberado</span>'
+    : `<span class="selo verde">Voto em ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h</span>`);
   return `<div class="caixa conta">
-    <div class="linha topo">${titulo}${c.voto?.liberado ? '<span class="selo ouro">Voto liberado</span>' : ''}<span class="selo fim ${classe}">${texto}</span></div>
+    <div class="linha topo">${titulo}${voto || ''}<span class="selo fim ${classe}">${texto}</span></div>
     <div class="linha onde fraco"><span class="corta" title="${esc(c.local)}">${c.local ? esc(c.local) : 'Sem sessão de caça'}</span><span class="fim" title="Tempo de caça">${relogio(c.ms)}</span></div>
     <div class="pokes">${c.lider ? poke(c.lider) : ''}${c.expShare.map(p => poke(p, true)).join('')}</div>
     <div class="nums">
