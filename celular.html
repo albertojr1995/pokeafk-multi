@@ -118,6 +118,13 @@ function selo(c) {
 }
 const pct = (v) => Math.floor(v * 100) + '%';
 const falta = (em) => (em <= Date.now() ? 'pronto' : tempo(em - Date.now()));
+// Meta de nível escolhida no Monitor do PC.
+const textoMeta = (m) => {
+  if (m.ms === 0) return `Nível ${m.nivel} alcançado`;
+  if (m.ms == null) return `Nível ${m.nivel}: medindo o XP/h…`;
+  const d = Math.floor(m.ms / 86400000);
+  return `Nível ${m.nivel} em ${d ? `${d.toLocaleString('pt-BR')} ${d === 1 ? 'dia' : 'dias'} ` : ''}${tempo(m.ms % 86400000)}`;
+};
 const cel = (rotulo, valor, classe, baixo) => `<div><span>${rotulo}</span><b class="${classe}">${valor}</b><span class="${classe === 'verde' || classe === 'vermelho' ? classe : ''}">${baixo}</span></div>`;
 const par = (a, b) => `<div class="par"><span>${a}</span><span>${b}</span></div>`;
 const barra = (v) => `<div class="trilho"><i style="width:${pct(v)}"></i></div>`;
@@ -146,7 +153,7 @@ function resumo(c, i, arte) {
       ${cel('Capturas', n(c.capturas), '', 'na sessão')}
       ${cel('Shinies', `★ ${c.shinies}`, 'ouro', `${c.shiniesCapturados} capturado(s)`)}
     </div>
-    ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${barra(p.pct)}</div></div>` : ''}
+    ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${p.meta ? `<div class="ouro">${textoMeta(p.meta)}</div>` : ''}${barra(p.pct)}</div></div>` : ''}
     ${t ? `<div class="bloco"><div class="par" style="margin:0"><b>Treinador Nv. ${t.lv}</b><span>${pct(t.pct)}</span></div>${barra(t.pct)}</div>` : ''}
     <div class="linha bloco">${selos}</div>`;
 }

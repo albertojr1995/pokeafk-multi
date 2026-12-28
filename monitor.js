@@ -18,7 +18,7 @@ const aoDesligar = [];      // quem depende da escuta (painel de hunts)
 const arquivo = () => path.join(app.getPath('userData'), 'monitor.json');
 function ler() {
   if (cfg) return cfg;
-  cfg = { ligado: false, modo: 'janela', lateral: false, fixado: true, compacto: false, avisos: true, pos: null };
+  cfg = { ligado: false, modo: 'janela', lateral: false, fixado: true, compacto: false, avisos: true, meta: 0, pos: null };
   try { Object.assign(cfg, JSON.parse(fs.readFileSync(arquivo(), 'utf8'))); } catch {}
   return cfg;
 }
@@ -121,7 +121,7 @@ function abrirJanela() {
   janela.on('closed', () => { janela = null; });
 }
 
-const retratos = () => contas.map((c, i) => (vivas[i] ? retrato(c) : { desligada: true }));
+const retratos = () => contas.map((c, i) => (vivas[i] ? retrato(c, Date.now(), ler().meta) : { desligada: true }));
 
 function enviar() {
   const estado = { contas: retratos(), cfg: ler(), arte: require('./hunts-calculo').arte() };
@@ -161,6 +161,12 @@ module.exports = function monitor() {
     if (!['fixado', 'compacto', 'avisos'].includes(nome)) return;
     gravar({ [nome]: !!valor });
     if (nome === 'fixado') janela?.setAlwaysOnTop(!!valor);
+    enviar();
+  });
+  // Meta de nível (0 = sem meta), a mesma para as 4 contas.
+  ipcMain.on('monitor:meta', (_e, nivel) => {
+    if (!Number.isInteger(nivel) || nivel < 0 || nivel > 1000) return;
+    gravar({ meta: nivel });
     enviar();
   });
   ipcMain.on('monitor:desligar', desligar);

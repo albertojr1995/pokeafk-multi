@@ -1240,6 +1240,7 @@ window.addEventListener('message', e => {
   const { fazer, nome, valor, modo } = e.data || {};
   if (fazer === 'altura') painel.style.setProperty('--altura-monitor', (Number(valor) + 2) + 'px');
   if (fazer === 'opcao') window.monitorLateral.opcao(nome, valor);
+  if (fazer === 'meta') window.monitorLateral.meta(valor);
   if (fazer === 'modo') window.monitorLateral.modo(modo);
   if (fazer === 'desligar') window.monitorLateral.desligar();
 });

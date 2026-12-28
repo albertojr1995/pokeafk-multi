@@ -52,6 +52,9 @@ function receber(c, m, agora = Date.now()) {
     c.sessao = m.s; c.sessaoEm = agora;
   }
   marcarShare(c, m.t === 'welcome', agora);
+  // Quando o XP do principal mudou pela última vez: a contagem da meta de nível anda a partir daí.
+  const p = c.me?.party?.[0];
+  if (p && (p.uid !== c.expDe?.uid || p.exp !== c.expDe.exp)) c.expDe = { uid: p.uid, exp: p.exp, em: agora };
 }
 
 // Anota quando cada Pokémon entrou no Exp. Share e quanto XP ele já tinha, para medir o XP/h só desde então.
@@ -98,6 +101,18 @@ function progresso(p) {
   return ate > de ? Math.min(1, Math.max(0, (p.exp - de) / (ate - de))) : 1;
 }
 
+// Tempo até o Pokémon principal chegar ao nível da meta, no ritmo de XP dele nesta caçada.
+// ms: 0 se já chegou; null se ainda não há ritmo medido (menos de 1 min de caçada ou sem ganhar XP).
+function ateMeta(c, p, meta, cacando, agora) {
+  const alvo = (dados.xp[dados.especies[p.dex]?.[1]] || dados.xp.medium_fast)[meta];
+  if (!meta || !alvo) return null;
+  if (p.lv >= meta) return { nivel: meta, ms: 0 };
+  const s = sessaoDoLider(c);
+  if (!s || s.ms < 60000 || !(s.monExp > 0)) return { nivel: meta, ms: null };
+  const passou = cacando && c.expDe ? Math.min(agora - c.expDe.em, 120000) : 0;
+  return { nivel: meta, ms: Math.max(1000, (alvo - p.exp) / (s.monExp / s.ms) - passou) };
+}
+
 // Nível do treinador e quanto falta para o próximo (0 a 1). A curva é a medium_fast (conferida com a conta real).
 function progressoTreinador(t) {
   const curva = dados.xp.medium_fast;
@@ -114,7 +129,7 @@ function saldo(s) {
   return Math.floor(v);
 }
 
-function retrato(c, agora = Date.now()) {
+function retrato(c, agora = Date.now(), meta = 0) {
   const me = c.me;
   if (!me) return { pronto: false };
   const s = c.sessao;
@@ -164,7 +179,7 @@ function retrato(c, agora = Date.now()) {
     shinies: s?.shinySeen || 0,
     shiniesCapturados: s?.shinyCaught || 0,
     treinador, treinadorXp: treinador?.xp || 0, treinadorXpHora: treinador?.xpHora || 0,
-    lider: pokemon(lider, xp),
+    lider: lider && { ...pokemon(lider, xp), meta: ateMeta(c, lider, meta, cacando, agora) },
     expShare: (me.expShare || []).filter(uid => uid !== lider?.uid)
       .map(uid => {
         const xp = s?.shareBy?.[uid] || 0, b = c.shareBase?.[uid];

@@ -9,9 +9,11 @@
   * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; user-select: none; font-variant-numeric: tabular-nums; }
-  .barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
-  .barra b { flex: 1; font-size: 13px; }
+  .barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .barra b { flex: 1; font-size: 13px; white-space: nowrap; }
   button { background: #1f1f29; color: #9a9cab; border: 1px solid #30303d; border-radius: 7px; padding: 3px 9px; cursor: pointer; font: inherit; }
+  select { background: #1f1f29; color: #eceef3; border: 1px solid #30303d; border-radius: 7px; padding: 3px 5px; cursor: pointer; font: inherit; }
+  option { background: #1f1f29; color: #eceef3; }
   button.on { color: #fff; background: linear-gradient(135deg, #8a2bff, #d13abf); border-color: transparent; }
   .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
   .rotulo { color: #8b8d9c; font-size: 11px; }
@@ -57,6 +59,7 @@
 <body>
 <div class="barra">
   <b>Monitor PokeAFK</b>
+  <select id="meta" title="Meta de nível: mostra em quanto tempo o Pokémon principal de cada conta chega lá" aria-label="Meta de nível"><option value="0">Sem meta</option></select>
   <button id="avisos" title="Avisar shiny, ovo pronto, voto e conta caída">Avisos</button>
   <button id="fixado" title="Manter por cima das outras janelas">Fixar</button>
   <button id="compacto" title="Mostrar só o essencial">Compacto</button>
@@ -75,6 +78,7 @@ if (NO_APP) {
   window.monitor = {
     aoMudar: (cb) => addEventListener('message', (e) => { if (e.source === window.parent) cb(e.data); }),
     opcao: (nome, valor) => pedir({ fazer: 'opcao', nome, valor }),
+    meta: (nivel) => pedir({ fazer: 'meta', valor: nivel }),
     modo: (modo) => pedir({ fazer: 'modo', modo }),
     desligar: () => pedir({ fazer: 'desligar' }),
   };
@@ -97,6 +101,11 @@ const relogio = (ms) => {
   return `${Math.floor(t / 3600)}:${z(Math.floor(t / 60) % 60)}:${z(t % 60)}`;
 };
 const falta = (em) => (em <= Date.now() ? 'pronto' : relogio(em - Date.now()));
+const espera = (ms) => {
+  const t = Math.ceil(ms / 1000), z = (x) => String(x).padStart(2, '0'), d = Math.floor(t / 86400);
+  return `${d ? d.toLocaleString('pt-BR') + (d === 1 ? ' dia ' : ' dias ') : ''}${Math.floor(t / 3600) % 24}h ${z(Math.floor(t / 60) % 60)}min ${z(t % 60)}s`;
+};
+const textoMeta = (m) => (m.ms === 0 ? `Nível ${m.nivel} alcançado` : m.ms == null ? `Nível ${m.nivel}: medindo o XP/h…` : `Nível ${m.nivel} em <b>${espera(m.ms)}</b>`);
 const pct = (p) => Math.floor(p * 100) + '%';
 const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
 
@@ -134,6 +143,7 @@ function cartao(c, i) {
   return `<div class="caixa conta">
     <div class="linha">${titulo}<span class="selo ${classe}">${texto}</span><span class="fraco">${relogio(c.ms)}</span>${voto || ''}</div>
     ${p ? `<div class="linha">${sprite(p.dex, p.shiny)}<b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
+    ${p.meta ? `<div class="linha ouro"><span>${textoMeta(p.meta)}</span></div>` : ''}
     <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>` : ''}
     ${t ? `<div class="linha"><b>Treinador Nv. ${t.lv}</b><span class="azul">+${n(t.xp)} XP</span><span class="fraco">(${n(t.xpHora)}/h)</span><span class="fim fraco">${pct(t.pct)}</span></div>
     <div class="trilho extra"><i style="width:${pct(t.pct)}"></i></div>` : ''}
@@ -153,6 +163,7 @@ function desenhar() {
   document.body.classList.toggle('amplo', !!ultimo.amplo);
   document.body.classList.toggle('compacto', cfg.compacto && !ultimo.amplo);
   for (const k of ['avisos', 'fixado', 'compacto']) $(k).classList.toggle('on', cfg[k]);
+  if (document.activeElement !== $('meta')) $('meta').value = cfg.meta || 0;
   const ok = contas.filter(c => c.pronto);
   const soma = (k) => ok.reduce((a, c) => a + c[k], 0);
   $('total').innerHTML = `
@@ -167,6 +178,8 @@ function desenhar() {
   $('contas').innerHTML = contas.map(cartao).join('');
 }
 
+for (let nv = 50; nv <= 1000; nv += 50) $('meta').add(new Option(`Meta: Nv. ${nv}`, nv));
+$('meta').onchange = () => { window.monitor.meta(Number($('meta').value)); $('meta').blur(); };
 for (const k of ['avisos', 'fixado', 'compacto']) $(k).onclick = () => window.monitor.opcao(k, !ultimo?.cfg[k]);
 $('desligar').onclick = () => window.monitor.desligar();
 window.monitor.aoMudar((d) => { ultimo = d; desenhar(); });
