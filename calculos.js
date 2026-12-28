@@ -52,9 +52,14 @@ function receber(c, m, agora = Date.now()) {
     c.sessao = m.s; c.sessaoEm = agora;
   }
   marcarShare(c, m.t === 'welcome', agora);
-  // Quando o XP do principal mudou pela última vez: a contagem da meta de nível anda a partir daí.
-  const p = c.me?.party?.[0];
-  if (p && (p.uid !== c.expDe?.uid || p.exp !== c.expDe.exp)) c.expDe = { uid: p.uid, exp: p.exp, em: agora };
+  // Quando o XP do principal e dos do Exp. Share mudou pela última vez: a contagem da meta anda a partir daí.
+  const antes = c.expDe || {};
+  c.expDe = {};
+  const lider = c.me?.party?.[0]?.uid, share = c.me?.expShare || [];
+  for (const p of [...(c.me?.party || []), ...(c.me?.box || [])]) {
+    if (p.uid !== lider && !share.includes(p.uid)) continue;
+    c.expDe[p.uid] = antes[p.uid]?.exp === p.exp ? antes[p.uid] : { exp: p.exp, em: agora };
+  }
 }
 
 // Anota quando cada Pokémon entrou no Exp. Share e quanto XP ele já tinha, para medir o XP/h só desde então.
@@ -101,16 +106,16 @@ function progresso(p) {
   return ate > de ? Math.min(1, Math.max(0, (p.exp - de) / (ate - de))) : 1;
 }
 
-// Tempo até o Pokémon principal chegar ao nível da meta, no ritmo de XP dele nesta caçada.
-// ms: 0 se já chegou; null se ainda não há ritmo medido (menos de 1 min de caçada ou sem ganhar XP).
-function ateMeta(c, p, meta, cacando, agora) {
+// Tempo até o Pokémon chegar ao nível da meta, ganhando `xp` a cada `ms` de caçada.
+// ms: 0 se já chegou; null se ainda não há ritmo medido (menos de `minimo` de caçada ou sem ganhar XP).
+function ateMeta(c, p, meta, { xp, ms, minimo = 60000 }, cacando, agora) {
   const alvo = (dados.xp[dados.especies[p.dex]?.[1]] || dados.xp.medium_fast)[meta];
   if (!meta || !alvo) return null;
   if (p.lv >= meta) return { nivel: meta, ms: 0 };
-  const s = sessaoDoLider(c);
-  if (!s || s.ms < 60000 || !(s.monExp > 0)) return { nivel: meta, ms: null };
-  const passou = cacando && c.expDe ? Math.min(agora - c.expDe.em, 120000) : 0;
-  return { nivel: meta, ms: Math.max(1000, (alvo - p.exp) / (s.monExp / s.ms) - passou) };
+  if (!(ms >= minimo) || !(xp > 0)) return { nivel: meta, ms: null, semXp: ms >= minimo };
+  const de = c.expDe?.[p.uid];
+  const passou = cacando && de ? Math.min(agora - de.em, 120000) : 0;
+  return { nivel: meta, ms: Math.max(1000, (alvo - p.exp) / (xp / ms) - passou) };
 }
 
 // Nível do treinador e quanto falta para o próximo (0 a 1). A curva é a medium_fast (conferida com a conta real).
@@ -161,6 +166,14 @@ function retrato(c, agora = Date.now(), meta = 0) {
     xpHora: treinadorMs >= 60000 ? treinadorXp / (treinadorMs / 3600000) : 0,
   };
 
+  // O principal conta só o XP e o tempo desde que assumiu a caçada.
+  const sl = sessaoDoLider(c), principal = pokemon(lider, sl?.monExp || 0);
+  if (principal) {
+    const msLider = sl ? ms - (s.ms - sl.ms) : 0;
+    principal.xpHora = msLider > 0 ? principal.xp / (Math.max(msLider, 60000) / 3600000) : 0;
+    principal.meta = ateMeta(c, lider, meta, { xp: principal.xp, ms: sl?.ms }, cacando, agora);
+  }
+
   const liq = s ? saldo(s) : 0;
   const xp = s?.monExp || 0;
   return {
@@ -179,15 +192,16 @@ function retrato(c, agora = Date.now(), meta = 0) {
     shinies: s?.shinySeen || 0,
     shiniesCapturados: s?.shinyCaught || 0,
     treinador, treinadorXp: treinador?.xp || 0, treinadorXpHora: treinador?.xpHora || 0,
-    lider: lider && { ...pokemon(lider, xp), meta: ateMeta(c, lider, meta, cacando, agora) },
+    lider: principal,
     expShare: (me.expShare || []).filter(uid => uid !== lider?.uid)
       .map(uid => {
         const xp = s?.shareBy?.[uid] || 0, b = c.shareBase?.[uid];
-        const p = pokemon(todos.find(x => x.uid === uid), xp);
+        const bruto = todos.find(x => x.uid === uid), p = pokemon(bruto, xp);
         if (!p) return p;
         // XP/h desde que entrou no Exp. Share; null enquanto não há medida confiável.
         const ms = b ? agora - b.em : 0;
         p.xpHora = !b || ms < (b.exato ? 0 : SHARE_MEDIDA_MS) ? null : Math.max(0, xp - b.xp) / (Math.max(ms, 60000) / 3600000);
+        p.meta = ateMeta(c, bruto, meta, { xp: b ? xp - b.xp : 0, ms: b ? c.sessaoEm - b.em : 0, minimo: b?.exato ? 60000 : SHARE_MEDIDA_MS }, cacando, agora);
         return p;
       }).filter(Boolean),
     ovos,

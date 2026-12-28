@@ -9,61 +9,87 @@
   * { scrollbar-width: thin; scrollbar-color: #30303d transparent; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; user-select: none; font-variant-numeric: tabular-nums; }
-  .barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-  .barra b { flex: 1; font-size: 13px; white-space: nowrap; }
-  button { background: #1f1f29; color: #9a9cab; border: 1px solid #30303d; border-radius: 7px; padding: 3px 9px; cursor: pointer; font: inherit; }
-  select { background: #1f1f29; color: #eceef3; border: 1px solid #30303d; border-radius: 7px; padding: 3px 5px; cursor: pointer; font: inherit; }
+  .barra { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: center; margin-bottom: 8px; }
+  .barra b { font-size: 14px; white-space: nowrap; }
+  .barra nav { grid-column: 1 / -1; display: flex; gap: 5px; }
+  .barra nav button { flex: 1 1 auto; }
+  button { background: #1f1f29; color: #9a9cab; border: 1px solid #30303d; border-radius: 8px; padding: 3px 8px; cursor: pointer; font: inherit; }
+  button:hover { color: #eceef3; }
+  select { background: #1f1f29; color: #ffcb47; border: 1px solid #30303d; border-radius: 8px; padding: 4px 6px; cursor: pointer; font: inherit; font-weight: 600; }
   option { background: #1f1f29; color: #eceef3; }
-  button.on { color: #fff; background: linear-gradient(135deg, #8a2bff, #d13abf); border-color: transparent; }
-  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; }
-  .rotulo { color: #8b8d9c; font-size: 11px; }
-  .total { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 4px; }
-  .total b { display: block; font-size: 15px; }
+  button.on { color: #d9b3ff; background: #a03cff26; border-color: #a03cff80; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 12px; padding: .85em .95em; margin-bottom: 8px; }
+  .rotulo { color: #8b8d9c; font-size: .88em; }
   .verde { color: #4fd68a; } .vermelho { color: #ff7a85; } .azul { color: #a9b4ff; } .ouro { color: #ffcb47; } .fraco { color: #8b8d9c; }
-  .conta { border-left: 3px solid #8b8bff; }
-  .conta:nth-child(2) { border-left-color: #34c8e8; }
-  .conta:nth-child(3) { border-left-color: #3fd69a; }
-  .conta:nth-child(4) { border-left-color: #ffc53d; }
-  .linha { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-  .linha:first-child { margin-top: 0; }
+  .conta { --c: #8b8bff; border-top: 3px solid var(--c); }
+  .conta:nth-child(2) { --c: #34c8e8; }
+  .conta:nth-child(3) { --c: #3fd69a; }
+  .conta:nth-child(4) { --c: #ffc53d; }
+  .linha { display: flex; gap: .5em; align-items: center; }
   .fim { margin-left: auto; }
-  .spr { width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated; flex: none; margin: -8px -4px -8px -6px; }
-  .mini { width: 26px; height: 26px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin: -5px 2px -5px -4px; }
-  .conta { background: linear-gradient(135deg, #222231, #1c1c25 60%); }
-  .selo { border-radius: 5px; padding: 0 6px; font-size: 11px; background: #2a2a36; color: #b9bbc9; }
+  .corta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topo b { font-size: 1.12em; }
+  .onde { margin-top: .15em; }
+  .selo { border-radius: 6px; padding: .05em .55em; font-size: .92em; background: #2a2a36; color: #b9bbc9; white-space: nowrap; }
   .selo.verde { background: #4fd68a22; color: #4fd68a; } .selo.vermelho { background: #ff7a8522; color: #ff7a85; }
   .selo.ouro { background: #ffcb4722; color: #ffcb47; }
-  .trilho { height: 4px; background: #2c2c38; border-radius: 3px; margin-top: 5px; overflow: hidden; }
-  .trilho i { display: block; height: 100%; background: #8b8bff; }
+  .selos { flex-wrap: wrap; margin-top: .7em; }
+
+  /* Um quadro por Pokémon que ganha XP: o principal e os do Exp. Share, do mesmo tamanho. */
+  .pokes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21em), 1fr)); gap: .5em; margin-top: .65em; }
+  .poke { display: grid; grid-template-columns: 4em 1fr; gap: 0 .7em; align-items: center; background: #252531; border-radius: 10px; padding: .55em .75em .6em .5em; }
+  .poke > img, .poke > i { width: 4em; height: 4em; object-fit: contain; image-rendering: pixelated; }
+  .poke > div { min-width: 0; }
+  .poke .papel { font-size: .82em; color: #8b8d9c; }
+  .poke.share .papel { color: #d9b3ff; }
+  .poke .nome { font-size: 1.14em; font-weight: 600; }
+  .poke .ritmo { font-size: 1.14em; font-weight: 700; color: #a9b4ff; white-space: nowrap; }
+  .poke .pe { font-size: .95em; flex-wrap: wrap; gap: 0 .5em; }
+  .trilho { height: 5px; background: #12121a; border-radius: 3px; margin: .3em 0; overflow: hidden; }
+  .trilho i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #8a2bff, #d13abf); }
+  .treinador { margin-top: .65em; }
+  .treinador .trilho { flex: 1; margin: 0; }
+
+  .nums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .3em .8em; margin-top: .7em; }
+  .nums span { display: block; white-space: nowrap; }
+  .nums b { display: block; font-size: 1.25em; line-height: 1.3; white-space: nowrap; }
+  #total .nums b { font-size: 1.5em; }
+  .resto { margin-top: .5em; padding-top: .5em; border-top: 1px solid #2c2c38; flex-wrap: wrap; justify-content: space-between; gap: 0 .8em; font-size: .95em; }
+  .mini { width: 26px; height: 26px; object-fit: contain; image-rendering: pixelated; vertical-align: middle; margin: -5px 2px -5px -4px; }
   .rodape { text-align: center; padding: 2px 0 6px; }
   .rodape button { background: none; border: 0; text-decoration: underline; font-size: 11px; }
   body.compacto .extra { display: none; }
+  body.compacto .poke > img, body.compacto .poke > i { height: 3em; }
   body.lateral #fixado { display: none; }
   .detalhe { display: none; }
   /* Modo simples: resumo no topo e as 4 contas em 2×2, ocupando a tela toda. */
-  body.amplo { font-size: clamp(13px, min(1.05vw, 1.65vh), 19px); padding: 12px; height: 100vh; display: flex; flex-direction: column; }
-  body.amplo .barra button:not(#avisos), body.amplo .rodape { display: none; }
-  body.amplo #total { margin-bottom: 10px; }
+  body.amplo { font-size: clamp(12px, min(.95vw, 1.45vh), 18px); padding: 10px; height: 100vh; display: flex; flex-direction: column; }
+  body.amplo .barra { grid-template-columns: 1fr auto auto; }
+  body.amplo .barra nav { grid-column: auto; }
+  body.amplo .barra nav button:not(#avisos), body.amplo .rodape { display: none; }
+  body.amplo #total { display: flex; align-items: center; gap: 3em; padding-block: .5em; }
+  body.amplo #total .nums { margin: 0; justify-content: start; gap: 3.5em; }
+  body.amplo #total .resto { flex: 1; border: 0; margin: 0; padding: 0; justify-content: end; gap: 2em; }
+  body.amplo .conta .nums > div { display: flex; align-items: baseline; gap: .5em; }
+  body.amplo .detalhe > :last-child .linha:nth-of-type(n + 5) { display: none; }
   body.amplo #contas { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
   body.amplo .conta { margin: 0; overflow: auto; }
-  body.amplo .total b { font-size: 1.6em; }
-  body.amplo .rotulo, body.amplo .selo { font-size: .82em; }
-  body.amplo .barra b { font-size: 1.05em; }
-  body.amplo .detalhe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #2c2c38; }
-  body.amplo .detalhe .linha { justify-content: space-between; flex-wrap: nowrap; margin-top: 2px; font-size: .93em; }
+  body.amplo .detalhe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4em; margin-top: .7em; padding-top: .6em; border-top: 1px solid #2c2c38; }
+  body.amplo .detalhe .linha { justify-content: space-between; margin-top: 2px; font-size: .93em; }
   body.amplo .detalhe .rotulo { display: block; }
   body.amplo .detalhe .rotulo ~ .rotulo { margin-top: 8px; }
-  @media (max-width: 400px) { .total { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
 <div class="barra">
   <b>Monitor PokeAFK</b>
-  <select id="meta" title="Meta de nível: mostra em quanto tempo o Pokémon principal de cada conta chega lá" aria-label="Meta de nível"><option value="0">Sem meta</option></select>
-  <button id="avisos" title="Avisar shiny, ovo pronto, voto e conta caída">Avisos</button>
-  <button id="fixado" title="Manter por cima das outras janelas">Fixar</button>
-  <button id="compacto" title="Mostrar só o essencial">Compacto</button>
-  <button id="modo"></button>
+  <select id="meta" title="Meta de nível: mostra em quanto tempo cada Pokémon chega lá" aria-label="Meta de nível"><option value="0">Sem meta</option></select>
+  <nav>
+    <button id="avisos" title="Avisar shiny, ovo pronto, voto e conta caída">Avisos</button>
+    <button id="fixado" title="Manter por cima das outras janelas">Fixar</button>
+    <button id="compacto" title="Mostrar só o essencial">Compacto</button>
+    <button id="modo"></button>
+  </nav>
 </div>
 <div id="total" class="caixa"></div>
 <div id="contas"></div>
@@ -105,12 +131,12 @@ const espera = (ms) => {
   const t = Math.ceil(ms / 1000), z = (x) => String(x).padStart(2, '0'), d = Math.floor(t / 86400);
   return `${d ? d.toLocaleString('pt-BR') + (d === 1 ? ' dia ' : ' dias ') : ''}${Math.floor(t / 3600) % 24}h ${z(Math.floor(t / 60) % 60)}min ${z(t % 60)}s`;
 };
-const textoMeta = (m) => (m.ms === 0 ? `Nível ${m.nivel} alcançado` : m.ms == null ? `Nível ${m.nivel}: medindo o XP/h…` : `Nível ${m.nivel} em <b>${espera(m.ms)}</b>`);
+const textoMeta = (m) => (m.ms === 0 ? `Nível ${m.nivel} alcançado` : m.ms == null ? `Nível ${m.nivel}: ${m.semXp ? 'sem ganhar XP' : 'medindo o XP/h…'}` : `Nível ${m.nivel} em <b>${espera(m.ms)}</b>`);
 const pct = (p) => Math.floor(p * 100) + '%';
 const cor = (v) => (v < 0 ? 'vermelho' : 'verde');
 
 let ARTE = 'https://pokeafk.io/v/f7294f173c/assets/mon/front/';
-const sprite = (dex, shiny, classe = 'spr') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
+const sprite = (dex, shiny, classe = '') => (dex ? `<img class="${classe}" src="${ARTE}${Number(dex)}${shiny ? 's' : ''}.png" alt="" loading="lazy">` : '');
 const ESTADOS = { cacando: ['verde', 'Caçando'], parada: ['', 'Parada'], caiu: ['vermelho', 'Caiu'] };
 
 function detalhes(c) {
@@ -124,33 +150,39 @@ function detalhes(c) {
   </div>`;
 }
 
+// Quem ganha XP: foto, nome e nível, XP por hora em destaque, barra do nível e a meta.
+function poke(p, share) {
+  return `<div class="poke${share ? ' share' : ''}">${sprite(p.dex, p.shiny) || '<i></i>'}<div>
+    <div class="linha papel"><span>${share ? 'Exp. Share' : 'Principal'}</span><span class="fim fraco">+${n(p.xp)} na sessão</span></div>
+    <div class="linha"><span class="nome corta" title="${esc(p.nome)}">${p.shiny ? '<span class="ouro">★</span> ' : ''}${esc(p.nome)}</span><span class="nome fraco">${p.lv}</span><span class="ritmo fim">${p.xpHora == null ? 'medindo…' : n(p.xpHora) + ' XP/h'}</span></div>
+    <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>
+    <div class="linha pe">${p.meta ? `<span class="ouro">${textoMeta(p.meta)}</span>` : ''}<span class="fim fraco extra" title="Quanto já andou para o próximo nível">${pct(p.pct)}</span></div>
+  </div></div>`;
+}
+const num = (rotulo, valor, classe, baixo = '') => `<div><span class="rotulo">${rotulo}</span><b class="${classe}">${valor}</b>${baixo && `<span class="fraco">${baixo}</span>`}</div>`;
+
 function cartao(c, i) {
-  const titulo = `<b>C${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>`;
-  if (c.desligada) return `<div class="caixa conta"><div class="linha">${titulo}<span class="selo">Desligada</span></div></div>`;
-  if (!c.pronto) return `<div class="caixa conta"><div class="linha">${titulo}<span class="selo">Esperando o jogo…</span></div></div>`;
-  const [classe, texto] = ESTADOS[c.estado];
-  const voto = c.voto && (c.voto.liberado
-    ? '<span class="selo ouro fim">Voto liberado</span>'
-    : `<span class="selo verde fim">Voto ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h</span>`);
-  const p = c.lider, t = c.treinador;
-  const share = c.expShare.map(x =>
-    `<span class="selo">Exp. Share ${esc(x.nome)} Nv.${x.lv} · +${n(x.xp)} (${x.xpHora == null ? '—' : n(x.xpHora)}/h) · ${pct(x.pct)}</span>`).join('');
-  const ovos = [
-    c.casalEm ? `<span class="selo">Casal ${falta(c.casalEm)}</span>` : '',
-    c.ovos.length ? `<span class="selo">Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}</span>` : '',
-    c.ovosParados ? `<span class="selo">${c.ovosParados} ovo(s) sem incubadora</span>` : '',
-  ].join('');
+  const titulo = `<b class="corta">${i + 1}${c.nome ? ' · ' + esc(c.nome) : ''}</b>`;
+  if (c.desligada) return `<div class="caixa conta"><div class="linha topo">${titulo}<span class="selo fim">Desligada</span></div></div>`;
+  if (!c.pronto) return `<div class="caixa conta"><div class="linha topo">${titulo}<span class="selo fim">Esperando o jogo…</span></div></div>`;
+  const [classe, texto] = ESTADOS[c.estado], t = c.treinador;
+  const selos = [
+    c.casalEm ? `Casal ${falta(c.casalEm)}` : '',
+    c.ovos.length ? `Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}` : '',
+    c.ovosParados ? `${c.ovosParados} ovo(s) sem incubadora` : '',
+    c.voto && !c.voto.liberado ? `Voto em ${Math.ceil((c.voto.em - Date.now()) / 3600000)} h` : '',
+  ].filter(Boolean).map(x => `<span class="selo">${x}</span>`).join('');
   return `<div class="caixa conta">
-    <div class="linha">${titulo}<span class="selo ${classe}">${texto}</span><span class="fraco">${relogio(c.ms)}</span>${voto || ''}</div>
-    ${p ? `<div class="linha">${sprite(p.dex, p.shiny)}<b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span class="azul">+${n(p.xp)} XP</span><span class="fraco">(${n(p.xpHora)}/h)</span><span class="fim fraco">${pct(p.pct)}</span></div>
-    ${p.meta ? `<div class="linha ouro"><span>${textoMeta(p.meta)}</span></div>` : ''}
-    <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>` : ''}
-    ${t ? `<div class="linha"><b>Treinador Nv. ${t.lv}</b><span class="azul">+${n(t.xp)} XP</span><span class="fraco">(${n(t.xpHora)}/h)</span><span class="fim fraco">${pct(t.pct)}</span></div>
-    <div class="trilho extra"><i style="width:${pct(t.pct)}"></i></div>` : ''}
-    ${share ? `<div class="linha extra">${share}</div>` : ''}
-    ${ovos ? `<div class="linha extra">${ovos}</div>` : ''}
-    <div class="linha"><b class="${cor(c.saldo)}">${dinheiro(c.saldo)}</b><span class="${cor(c.saldo)}">(${dinheiro(c.saldoHora)}/h)</span>
-      <span class="ouro">★ ${c.shinies}/${c.shiniesCapturados}</span><span class="selo" title="AFK Balls na mochila">AFK Ball: ${c.afkBall.toLocaleString('pt-BR')}</span><span class="fraco">${c.local ? esc(c.local) : 'sem sessão de caça'}</span></div>
+    <div class="linha topo">${titulo}${c.voto?.liberado ? '<span class="selo ouro">Voto liberado</span>' : ''}<span class="selo fim ${classe}">${texto}</span></div>
+    <div class="linha onde fraco"><span class="corta" title="${esc(c.local)}">${c.local ? esc(c.local) : 'Sem sessão de caça'}</span><span class="fim" title="Tempo de caça">${relogio(c.ms)}</span></div>
+    <div class="pokes">${c.lider ? poke(c.lider) : ''}${c.expShare.map(p => poke(p, true)).join('')}</div>
+    <div class="nums">
+      ${num('Dinheiro/h', dinheiro(c.saldoHora), cor(c.saldoHora), dinheiro(c.saldo) + ' na sessão')}
+      ${num('Shinies', '★ ' + c.shinies, 'ouro', c.shiniesCapturados + ' capturado(s)')}
+      ${num('AFK Ball', c.afkBall.toLocaleString('pt-BR'), '', 'na mochila')}
+    </div>
+    ${t ? `<div class="linha treinador extra"><span>Treinador ${t.lv}</span><div class="trilho"><i style="width:${pct(t.pct)}"></i></div><span class="fraco">${pct(t.pct)}</span><b class="azul">${n(t.xpHora)} XP/h</b></div>` : ''}
+    ${selos ? `<div class="linha selos extra">${selos}</div>` : ''}
     ${detalhes(c)}
   </div>`;
 }
@@ -167,14 +199,12 @@ function desenhar() {
   const ok = contas.filter(c => c.pronto);
   const soma = (k) => ok.reduce((a, c) => a + c[k], 0);
   $('total').innerHTML = `
-    <div class="linha rotulo"><span>TOTAL DAS CONTAS · SESSÃO</span><span class="fim">${ok.filter(c => c.estado === 'cacando').length}/4 caçando</span></div>
-    <div class="total">
-      <div><span class="rotulo">Saldo</span><b class="${cor(soma('saldo'))}">${dinheiro(soma('saldo'))}</b><span class="${cor(soma('saldoHora'))}">${dinheiro(soma('saldoHora'))}/h</span></div>
-      <div><span class="rotulo">XP Pokémon</span><b class="azul">+${n(soma('xp'))}</b><span class="fraco">${n(soma('xpHora'))}/h</span></div>
-      <div><span class="rotulo">XP Treinador</span><b class="azul">+${n(soma('treinadorXp'))}</b><span class="fraco">${n(soma('treinadorXpHora'))}/h</span></div>
-      <div><span class="rotulo">Shinies</span><b class="ouro">★ ${soma('shinies')}</b><span class="ouro">${soma('shiniesCapturados')} cap.</span></div>
-      <div><span class="rotulo">Abates / Cap.</span><b>${n(soma('abates'))} · ${n(soma('capturas'))}</b><span class="fraco">na sessão</span></div>
-    </div>`;
+    <div class="nums">
+      ${num('Dinheiro/h', dinheiro(soma('saldoHora')), cor(soma('saldoHora')), dinheiro(soma('saldo')) + ' na sessão')}
+      ${num('XP Pokémon/h', n(soma('xpHora')), 'azul', '+' + n(soma('xp')) + ' na sessão')}
+      ${num('Shinies', '★ ' + soma('shinies'), 'ouro', soma('shiniesCapturados') + ' capturado(s)')}
+    </div>
+    <div class="linha resto fraco extra"><span>${ok.filter(c => c.estado === 'cacando').length}/4 caçando</span><span>${n(soma('abates'))} abates</span><span>${n(soma('capturas'))} capturas</span><span title="+${n(soma('treinadorXp'))} na sessão">Treinador ${n(soma('treinadorXpHora'))} XP/h</span></div>`;
   $('contas').innerHTML = contas.map(cartao).join('');
 }
 

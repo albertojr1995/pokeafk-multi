@@ -121,7 +121,7 @@ const falta = (em) => (em <= Date.now() ? 'pronto' : tempo(em - Date.now()));
 // Meta de nível escolhida no Monitor do PC.
 const textoMeta = (m) => {
   if (m.ms === 0) return `Nível ${m.nivel} alcançado`;
-  if (m.ms == null) return `Nível ${m.nivel}: medindo o XP/h…`;
+  if (m.ms == null) return `Nível ${m.nivel}: ${m.semXp ? 'sem ganhar XP' : 'medindo o XP/h…'}`;
   const d = Math.floor(m.ms / 86400000);
   return `Nível ${m.nivel} em ${d ? `${d.toLocaleString('pt-BR')} ${d === 1 ? 'dia' : 'dias'} ` : ''}${tempo(m.ms % 86400000)}`;
 };
@@ -136,7 +136,6 @@ function resumo(c, i, arte) {
   const titulo = `<div class="linha"><span class="nome">${i + 1} · ${esc(c.nome || c.situacao?.nome || `Conta ${i + 1}`)}</span><span class="selo fim ${classe}">${esc(texto)}</span></div>`;
   if (!c.situacao?.ligada || !c.pronto) return titulo;
   const selos = [
-    ...c.expShare.map(x => `Exp. Share ${esc(x.nome)} Nv. ${x.lv} · +${n(x.xp)} (${x.xpHora == null ? '—' : n(x.xpHora)}/h) · ${pct(x.pct)}`),
     c.casalEm ? `Casal ${falta(c.casalEm)}` : '',
     c.ovos.length ? `Ovo ${esc(c.ovos[0].nome)} ${falta(c.ovos[0].prontoEm)}${c.ovos.length > 1 ? ' +' + (c.ovos.length - 1) : ''}` : '',
     c.ovosParados ? `${c.ovosParados} ovo(s) sem incubadora` : '',
@@ -154,6 +153,7 @@ function resumo(c, i, arte) {
       ${cel('Shinies', `★ ${c.shinies}`, 'ouro', `${c.shiniesCapturados} capturado(s)`)}
     </div>
     ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${p.meta ? `<div class="ouro">${textoMeta(p.meta)}</div>` : ''}${barra(p.pct)}</div></div>` : ''}
+    ${c.expShare.map(x => `<div class="linha bloco">${foto(arte, x, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${x.shiny ? '★ ' : ''}${esc(x.nome)} Nv. ${x.lv}</b><span>${pct(x.pct)}</span></div><div class="fraco">Exp. Share · ${x.xpHora == null ? 'medindo o XP/h…' : n(x.xpHora) + ' XP/h'}</div>${x.meta ? `<div class="ouro">${textoMeta(x.meta)}</div>` : ''}${barra(x.pct)}</div></div>`).join('')}
     ${t ? `<div class="bloco"><div class="par" style="margin:0"><b>Treinador Nv. ${t.lv}</b><span>${pct(t.pct)}</span></div>${barra(t.pct)}</div>` : ''}
     <div class="linha bloco">${selos}</div>`;
 }
