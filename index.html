@@ -178,11 +178,24 @@
   #lateral aside { border-radius: 16px; overflow: hidden; border: .5px solid var(--stroke); min-height: 0; }
   #lateral aside[hidden] { display: none; }
   #lateral iframe { width: 100%; height: 100%; border: 0; display: block; }
-  #monitorPainel { flex: 1; }
-  #huntsPainel { flex: 1 0 280px; }
-  /* Com os dois abertos, o Monitor fica do tamanho do conteúdo e as hunts ocupam o resto. */
-  #lateral:has(> #huntsPainel:not([hidden])) #monitorPainel { flex: 0 1 var(--altura-monitor, 60%); }
-  #mercadoPainel { flex: 1 1 280px; }
+  #lateral aside { flex: 1; }
+  body:not(.simples) #lateral aside.fora { display: none; }
+  /* Mais de um painel à mostra (fixados): cada um do tamanho do conteúdo, e a lateral inteira rola. */
+  body:not(.simples) #lateral.pilha { overflow-y: auto; scrollbar-width: thin; }
+  body:not(.simples) #lateral.pilha aside { flex: none; height: var(--altura, 360px); }
+  #lateralAbas { position: sticky; top: 0; z-index: 2; flex: none; display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: var(--glass-strong); border: .5px solid var(--stroke); }
+  #lateralAbas div { flex: 1; min-width: 0; display: flex; gap: 3px; }
+  #lateralAbas button { height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: 500 12.5px inherit; font-family: inherit; white-space: nowrap; }
+  #lateralAbas div button { flex: 1; min-width: 0; }
+  #lateralAbas button:hover { background: var(--hover); color: var(--text); }
+  #lateralAbas button.on { background: var(--neon); color: #fff; }
+  #lateralAbas button.fixo, #lateralAjustar.on { background: var(--accent-soft); color: var(--accent-text); }
+  #lateralAbas svg { width: 13px; height: 13px; } #lateralAjustar svg { width: 15px; height: 15px; }
+  #lateralAjustes { flex: none; padding: 4px 0 8px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); }
+  #lateralAjustes[hidden] { display: none; }
+  #lateralAjustes .row { min-height: 34px; padding: 5px 12px; font-size: 12.5px; }
+  #lateralAjustes p { margin: 4px 12px 0; color: var(--text-2); font-size: 11.5px; }
+  body.simples #lateralAbas, body.simples #lateralAjustes { display: none; }
   #mercadoBtn i { font: 700 10.5px/16px inherit; font-style: normal; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--on); color: #14200a; text-align: center; }
   #mercadoBtn i:empty { display: none; }
 
@@ -512,6 +525,13 @@
   <nav id="jogos"></nav>
   <div class="palco">
   <div id="lateral">
+    <nav id="lateralAbas" aria-label="Painéis"><div role="tablist"></div><button type="button" id="lateralAjustar" title="Ajustes: escolher o que fica fixado"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Ajustes</button></nav>
+    <div id="lateralAjustes" hidden>
+      <label class="row toggle">Fixar o Monitor<input type="checkbox" value="monitorPainel"></label>
+      <label class="row toggle">Fixar as Hunts<input type="checkbox" value="huntsPainel"></label>
+      <label class="row toggle">Fixar o Mercado<input type="checkbox" value="mercadoPainel"></label>
+      <p>O que está fixado fica sempre à mostra, um embaixo do outro. Os outros continuam como abas.</p>
+    </div>
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
     <aside id="mercadoPainel" hidden><iframe src="mercado.html" title="Filtros do Mercado"></iframe></aside>
@@ -936,7 +956,7 @@ window.conforto?.aoAtalho((tecla) => {
   const valor = !!window.valorIdle?.ativo(), jogo = valor ? 'valoridle' : 'pokeafk';
   if (/^[1-4]$/.test(tecla)) return abrirConta(jogo, Number(tecla) - 1);
   if (tecla === 'g') return document.querySelector(`[data-jogo="${jogo}"]`).click();
-  if (tecla === 'm') return window.abrirMonitor?.();
+  if (tecla === 'm') return document.getElementById('monitorBtn').click();
   const emFoco = valor ? window.valorIdle.foco() : layout === 'solo' ? focused : null;
   if (tecla === 'r') return emFoco ? emFoco.wv?.reload() : document.getElementById('reloadAll').click();
 });
@@ -1314,7 +1334,6 @@ simplesBtn.onclick = () => {
 window.addEventListener('message', e => {
   if (e.source !== quadro.contentWindow) return;
   const { fazer, nome, valor, modo } = e.data || {};
-  if (fazer === 'altura') painel.style.setProperty('--altura-monitor', (Number(valor) + 2) + 'px');
   if (fazer === 'opcao') window.monitorLateral.opcao(nome, valor);
   if (fazer === 'meta') window.monitorLateral.meta(valor);
   if (fazer === 'modo') window.monitorLateral.modo(modo);
@@ -1480,5 +1499,6 @@ if (window.atualizador) {
 </script>
 <script src="valoridle.js"></script>
 <script src="avisos.js"></script>
+<script src="lateral.js"></script>
 </body>
 </html>

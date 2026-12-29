@@ -78,7 +78,7 @@ const ORDEM = ['Atq', 'Def', 'Vel', 'AtE', 'DfE'];
 const natureza = (n) => { const s = ORDEM[Math.floor(n / 5)], d = ORDEM[n % 5]; return E.naturezas[n] + (s === d ? ' (neutra)' : ` (+${s} / −${d})`); };
 $('fIvs').innerHTML = ATR.map((t, i) => `<label>${t}<input data-iv="${i}" inputmode="numeric" maxlength="2" value="0"></label>`).join('');
 
-const preco = (a) => [a.gemas ? `<b class="rosa">${num(a.gemas)} gemas</b>` : '', a.ouro ? `<b class="ouro">₽ ${num(a.ouro)}</b>` : ''].filter(Boolean).join(' + ') || '—';
+const preco = (a) => [a.gemas ? `<b class="rosa">${num(a.gemas)} gemas</b>` : '', a.ouro ? `<b class="ouro">₽ ${num(a.ouro)}</b>` : ''].filter(Boolean).join(' <span class="fraco">ou</span> ') || '—';
 const quando = (em) => new Date(em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 function regras(f) {
   const l = [];
@@ -96,7 +96,7 @@ const cartao = (a) => `<div class="achado"><div class="linha"><span><span class=
 function mostrar() {
   $('novo').hidden = E.filtros.length >= E.max;
   $('dica').innerHTML = !E.ligado ? 'O Monitor está desligado. Abra o Monitor para o app ler o Mercado.'
-    : `${E.leitura ? `Mercado lido às ${quando(E.leitura.em)} na C${E.leitura.conta + 1}: ${num(E.leitura.anuncios)} anúncios, ${num(E.leitura.shinies)} shiny. ` : ''}O jogo mostra uma página por vez: abra o Mercado em qualquer conta, marque Shiny e entre no Pokémon.`;
+    : `${E.leitura ? `Mercado lido às ${quando(E.leitura.em)} na C${E.leitura.conta + 1}: ${num(E.leitura.anuncios)} anúncios, ${num(E.leitura.shinies)} shiny. ` : ''}O jogo mostra uma página por vez: no Mercado, marque Shiny, busque o Pokémon e clique nele. Se houver mais páginas, passe por elas.`;
   $('filtros').innerHTML = E.filtros.map(f => `<section class="caixa ${f.achados.length ? 'tem' : ''}"><div class="topo"><img src="${esc(E.arte)}${Number(f.dex)}s.png" alt="">
     <div><b>${esc(f.nome)}</b> <span class="selo">${f.achados.length ? f.achados.length + (f.achados.length > 1 ? ' disponíveis' : ' disponível') : 'nenhum visto'}</span><div class="fraco">${esc(regras(f))}</div></div>
     <div class="acoes"><button data-editar="${esc(f.id)}">Editar</button><button data-remover="${esc(f.id)}">Remover</button></div></div>${f.achados.map(cartao).join('')}</section>`).join('')
@@ -145,6 +145,7 @@ window.addEventListener('message', (e) => {
   }
   mostrar();
 });
+new ResizeObserver(() => pedir({ fazer: 'altura', valor: document.body.offsetHeight })).observe(document.body);
 pedir({ fazer: 'pronto' });
 </script>
 </body>

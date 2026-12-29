@@ -91,7 +91,7 @@ function enviarMercado() {
   const minhas = new Set([0, 1, 2, 3].map(i => monitor.conta(i)?.me?.name).filter(Boolean));
   for (const [id, a] of achados) if (agora - a.vistoEm > ACHADO_MS || (a.expira && a.expira <= agora)) achados.delete(id);
   const visiveis = [...achados.values()].filter(a => !minhas.has(a.vendedor));
-  const preco = (a, b) => a.gemas - b.gemas || a.ouro - b.ouro;
+  const preco = (a, b) => (a.gemas || 1e18) - (b.gemas || 1e18) || a.ouro - b.ouro;
   mandar('mercado:estado', {
     aberto: mercadoAberto, ligado: monitor.estado().ligado, leitura, arte: arte(), naturezas: R.NATUREZAS, max: R.MAX_FILTROS,
     filtros: ler().filtros.map(f => ({ ...f, nome: especie(f.dex), achados: visiveis.filter(a => R.serve(f, a)).sort(preco) })),

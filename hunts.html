@@ -67,6 +67,7 @@ const $ = (id) => document.getElementById(id);
 const NO_APP = window.parent !== window;
 if (NO_APP) {
   document.body.classList.add('lateral');
+  new ResizeObserver(() => pedir({ fazer: 'altura', valor: document.body.offsetHeight })).observe(document.body);
   const pedir = (pedido) => window.parent.postMessage(pedido, '*');
   window.hunts = {
     aoMudar: (cb) => addEventListener('message', (e) => { if (e.source === window.parent) cb(e.data); }),

@@ -108,7 +108,7 @@ if (NO_APP) {
     modo: (modo) => pedir({ fazer: 'modo', modo }),
     desligar: () => pedir({ fazer: 'desligar' }),
   };
-  // A altura do conteúdo, para o painel de hunts ocupar o que sobra embaixo.
+  // A altura do conteúdo, usada quando há mais de um painel à mostra na lateral.
   new ResizeObserver(() => pedir({ fazer: 'altura', valor: document.body.offsetHeight })).observe(document.body);
 }
 $('modo').textContent = NO_APP ? 'Destacar' : 'Prender na lateral';

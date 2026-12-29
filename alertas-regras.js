@@ -44,14 +44,11 @@ function limparFiltro(f) {
   };
 }
 
-// O anúncio pode pedir só dinheiro, só gemas ou os dois juntos. Com um limite ligado, a outra moeda não importa;
-// com os dois, tudo o que ele pede precisa caber nos limites.
+// O anúncio aceita dinheiro, gemas ou qualquer uma das duas: o comprador paga numa moeda só (guia do jogo).
+// Serve se couber no limite de uma das moedas ligadas.
 function precoServe(f, a) {
-  const g = f.gemas, o = f.ouro;
-  if (g.on && o.on) return (a.gemas > 0 || a.ouro > 0) && a.gemas <= g.max && a.ouro <= o.max;
-  if (g.on) return a.gemas > 0 && a.gemas <= g.max;
-  if (o.on) return a.ouro > 0 && a.ouro <= o.max;
-  return true;
+  if (!f.gemas.on && !f.ouro.on) return true;
+  return (f.gemas.on && a.gemas > 0 && a.gemas <= f.gemas.max) || (f.ouro.on && a.ouro > 0 && a.ouro <= f.ouro.max);
 }
 const serve = (f, a) => a.shiny && a.dex === f.dex && a.lv >= f.lvMin && a.lv <= f.lvMax
   && (f.nature === null || a.nature === f.nature) && f.ivs.every((v, i) => (a.ivs[i] ?? -1) >= v) && precoServe(f, a);
