@@ -39,7 +39,7 @@ const nomeDe = (p) => p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`;
 // Muda quando muda algo que altera as caçadas liberadas ou os números.
 function chaveDe(me, p) {
   return JSON.stringify([p.uid, p.lv, p.moves, me.trainer?.lv, Object.keys(me.bag || {}).filter(k => k.endsWith('-pass')),
-    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), p.form, p.starSign, p.arceusSeed,
+    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), me.blessUntil > Date.now(), p.form, p.starSign, p.arceusSeed,
     // Missões abrem a Fronteira, a Outland, Sinnoh e algumas caçadas; a roupa abre as de mergulho.
     me.outfit, me.quests?.flags, Object.values(me.quests?.entries || {}).map(q => (q.doneAt ? 1 : -(q.stage || 0)))]);
 }
@@ -106,6 +106,8 @@ function conta(i) {
     lider,
     bonusXp: g.bonusXp,
     semTravas: g.semTravas,
+    semFuria: g.semFuria,
+    calmaria: g.calmaria,
     regioes: porRegiao(g, f),
     comparacao: calculo.comparar(g.lista, sessao),
     tabela: calculo.tabela(g.lista, p.lv).map(h => calculo.ajustar(h, f)),

@@ -21,7 +21,7 @@ function exportarFuncoes(fonte) {
   const bonus = varBonus && new RegExp(`(?<![\\w$])${escapar(varBonus)}=([\\w$]+)\\(`).exec(corpo)?.[1];
   const carregar = new RegExp(`function ([\\w$]+)\\([\\w$]+\\)\\{return [^{}]{0,250}?(?<![\\w$])${escapar(montar)}\\(`).exec(fonte)?.[1];
   if (!(acessivel && calcular && bonus && carregar)) return null;
-  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}${exportarTravas(fonte, acessivel)}};` + exportarLuta(fonte, calcular);
+  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}${exportarTravas(fonte, acessivel)}${exportarFuria(fonte)}};` + exportarLuta(fonte, calcular);
 }
 
 // O que a conta de "acessível" do jogo deixa de fora, mas o mapa dele confere:
@@ -36,6 +36,12 @@ function exportarTravas(fonte, acessivel) {
   const [, corte, tocado] = /([\w$]+)\(Math\.round\([^{}]{0,60}\),([\w$]+)\(\{arceusSeed:/.exec(fonte) || [];
   return (trava ? `,trava:${trava}` : '') + (passe ? `,passe:(e,h)=>${passe}(e,h.region,${insignia}(h))` : '')
     + (corte ? `,semente:(p,r)=>${tocado}(p,r)?${corte}(1e6,!0)/1e6:1` : '');
+}
+
+// A configuração da Outland. A estimativa do site só usa parte dela: a força dos golpes selvagens fica no servidor.
+function exportarFuria(fonte) {
+  const cfg = /(?<![\w$.])([\w$]+)\.outland\.tune\[/.exec(fonte)?.[1];
+  return cfg ? `,outland:()=>${cfg}.outland` : '';
 }
 
 // Para a Box, o comparador e os ginásios: as contas de atributos e de dano que o cálculo das caçadas usa.
@@ -96,13 +102,40 @@ async function interceptar(win, acrescentar) {
 
 // Roda na página: calcula cada caçada liberada para o Pokémon, uma por vez.
 const PAGINA = `
+  // Quanto os selvagens batem a mais do que a estimativa do site diz. Só a Outland tem isto (conferido em 2026-12-29):
+  // - fury: todo golpe selvagem vale 4x; tune.dmg: acerto de cada caçada (0,2 a 2,7);
+  // - levelGap: Pokémon mais de 10 níveis abaixo do selvagem apanha 4% a mais por nível, até 1,85x (leitura nossa do nome e dos números);
+  // - Calmaria da Fenda ativa: 0,4x.
+  // Vida, Star Sign e níveis dos selvagens, em todas as regiões, já estão na conta do site.
+  window.__furia = (h, lv, calmaria) => {
+    if (h.region !== 'outland') return 1;
+    const o = window.__pk.outland?.();
+    if (!(o?.fury > 0)) return null;
+    const slots = h.slots.filter(s => s.on === h.table), peso = slots.reduce((a, s) => a + s.w, 0) || 1;
+    const nivel = slots.length ? slots.reduce((a, s) => a + s.w * (s.lv[0] + s.lv[1]) / 2, 0) / peso : h.recLv;
+    const g = o.levelGap, abaixo = g ? Math.min(g.max, 1 + g.perLevel * Math.max(0, nivel - lv - g.grace)) : 1;
+    return o.fury * (o.tune?.[h.id]?.dmg ?? 1) * abaixo * (calmaria ? o.blessing?.dmg ?? 1 : 1);
+  };
+  // Na Outland, parte dos selvagens usa golpes que respondem ao tipo do Pokémon, e o site sorteia isso a cada conta
+  // (a mesma caçada mudava de nota sozinha). Aqui vale a média dos dois casos.
+  window.__calcularMedio = (poke, h, lv, extra) => {
+    const { calcular, outland } = window.__pk, chance = h.region === 'outland' ? outland?.()?.counterMoves?.chance ?? 0 : 0;
+    if (!(chance > 0)) return calcular(poke, h, lv, extra);
+    const sorteio = Math.random;
+    try {
+      Math.random = () => 0; const com = calcular(poke, h, lv, extra);
+      Math.random = () => 0.999999; const sem = calcular(poke, h, lv, extra);
+      return Object.fromEntries(Object.keys(sem).map(k => [k, com[k] === sem[k] ? sem[k] : com[k] * chance + sem[k] * (1 - chance)]));
+    } finally { Math.random = sorteio; }
+  };
   window.__estimar = (me, uid, agora) => {
     const todos = [...(me.party || []), ...(me.box || [])];
     const poke = todos.find(p => p.uid === uid) || me.party?.[0];
     if (!poke) return [];
-    const { acessivel, bonus, calcular, trava, passe, semente } = window.__pk;
+    const { acessivel, bonus, trava, passe, semente } = window.__pk;
     const extra = bonus(poke, me, agora);
-    const lista = [], regioes = new Map();
+    const lista = [], regioes = new Map(), calmaria = me.blessUntil > agora;
+    let semFuria = false;
     // O que falta para uma caçada trancada, para a tela explicar.
     const falta = (h, reg) => (reg.portao?.level > me.trainer.lv && reg.portao.by === 'trainer' ? 'Precisa de treinador Nv. ' + reg.portao.level + '.' : passe?.(me, h) || trava?.(me, h.id) || 'Precisa da roupa de Mergulhador (Mergulhadora de Cerulean).');
     for (const h of window.__mapa.hunts) {
@@ -116,13 +149,18 @@ const PAGINA = `
           continue;
         }
         reg.abertas++;
-        const r = calcular(poke, h, me.trainer.lv, extra);
+        const furia = window.__furia(h, poke.lv, calmaria);
+        // Sem os números da Outland, não indicar nada de lá é melhor do que indicar caçada que mata o Pokémon.
+        if (furia === null) { semFuria = true; continue; }
+        const r = window.__calcularMedio(poke, h, me.trainer.lv, extra);
+        r.hurt *= furia;
+        r.lootHour -= r.healHour * (furia - 1);   // apanhando mais, gasta mais poção
         r.xpHour *= semente?.(poke, h.region) ?? 1;
         // A conta do jogo trata as Megas de Orre como a forma comum: a estimativa sai otimista.
         lista.push({ id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
     }
-    return { lista, bonusXp: extra?.xp, semTravas: !trava, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
+    return { lista, bonusXp: extra?.xp, semTravas: !trava, semFuria, calmaria, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
   };
 `;
 
