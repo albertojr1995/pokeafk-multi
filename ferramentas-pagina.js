@@ -389,8 +389,36 @@ module.exports = `
   // ---- Os mais fortes no geral ("meta") ----
   // Três notas de 0 a 100, com as contas do próprio jogo e todos shiny, com os mesmos IVs e no mesmo nível do que enfrentam:
   // farm (XP/h nas caçadas do nível, com golpes de caça, descontando quem apanha demais), ginásios (quanto de cada time derruba sozinho) e PvP (um contra um entre eles).
-  // O 350 cobre a Outland e a Fronteira; o 450 e o 495, Sinnoh inteira.
+  // O 350 cobre a Fronteira; o 450 e o 495, Sinnoh inteira. A Outland fica fora daqui e tem nota própria: lá os selvagens
+  // batem 4x mais forte (window.__cacada, em hunts-calculo.js), e aguentar vale tanto quanto matar rápido.
   const NIVEIS_FARM = [150, 250, 350, 450, 495], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
+  // Farm na Outland: três faixas de nível, com o Pokémon a 85% do nível da caçada, que é como se chega lá (254 numa de 300),
+  // e com a Calmaria da Fenda, porque sem ela quase ninguém aguenta. Vale a média das 5 melhores caçadas de cada um em cada
+  // faixa: ninguém precisa caçar onde vai mal.
+  const FAIXAS_OUTLAND = [[300, 330], [330, 365], [365, 401]], APERTO_OUTLAND = 0.85, MELHORES = 5, DANO_SEGURO = 0.25;
+  function farmOutland(d, lista, permite) {
+    if (!window.__pk.outland?.()?.fury || !window.__cacada) return false;
+    for (const o of lista) o.outland = 0;
+    for (const [de, ate] of FAIXAS_OUTLAND) {
+      const hunts = window.__mapa.hunts.filter(h => h.region === 'outland' && h.recLv >= de && h.recLv < ate);
+      if (!hunts.length) continue;
+      const lv = Math.round(soma(hunts.map(h => h.recLv)) / hunts.length), bichos = [...new Set(hunts.flatMap(h => h.slots.filter(s => s.on === h.table).map(s => s.dex)))].filter(dex => x().especie(dex));
+      const campo = { lv, hunts, presas: bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv)), aperto: APERTO_OUTLAND, seguro: DANO_SEGURO, conta: (p, h) => window.__cacada(p, h, lv, { xp: 1, drop: 1 }, ['calmaria']) };
+      const notas = lista.map(o => {
+        const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
+        if (!fica.total) return 0;
+        o.cacaOutland = fica.moves;
+        const ordem = fica.rende.map((v, i) => ({ v, h: hunts[i] })).sort((a, b) => b.v - a.v).slice(0, MELHORES);
+        // Para mostrar: a melhor que não arrisca o Pokémon; se todas arriscam, a melhor delas.
+        const p = { ...o.p, moves: fica.moves, lv: Math.round(lv * APERTO_OUTLAND) }, onde = ordem.map(({ h }) => ({ nome: h.name, niveis: h.levels, dano: campo.conta(p, h).hurt }));
+        (o.ondeOutland ||= []).push(onde.find(q => q.dano <= DANO_SEGURO) || onde[0]);
+        return soma(ordem.map(q => q.v)) / MELHORES;
+      });
+      const maior = Math.max(1, ...notas);
+      lista.forEach((o, i) => { o.outland += notas[i] / maior / FAIXAS_OUTLAND.length; });
+    }
+    return true;
+  }
   async function meta(permite) {
     const d = await carregar();
     if (!d.golpes) throw new Error('não achei a tabela de golpes no jogo');
@@ -426,7 +454,7 @@ module.exports = `
     // a 55% do nível da caçada (APERTO), onde a diferença aparece.
     for (const o of lista) { o.farm = 0; o.sabe = aprende({ d }, o.dex).sabe; o.forte = ladoForte(o.dex); }
     for (const lv of NIVEIS_FARM) {
-      const campo = cacadasDoNivel(lv), { hunts } = campo;
+      const campo = cacadasDoNivel(lv, true), { hunts } = campo;
       const xp = lista.map(o => {
         const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
         if (!fica.total) return hunts.map(() => 0);
@@ -439,35 +467,37 @@ module.exports = `
         lista.forEach((o, i) => { o.farm += xp[i][k] / maior / hunts.length / NIVEIS_FARM.length; });
       });
     }
+    const temOutland = farmOutland(d, lista, permite);
     const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
-    const tetos = { farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
+    const tetos = { outland: temOutland ? maximo('outland') : 1, farm: maximo('farm'), ginasios: maximo('ginasios'), pvp: maximo('pvp') };
     return lista.map(({ dex, moves, ...o }) => {
-      const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100) };
+      const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100), outland: temOutland ? Math.round(o.outland / tetos.outland * 100) : null };
       return { dex, moves, tipos: x().especie(dex).types, ataque: ladoForte(dex) || 'misto', golpes: moves.map(m => ficha(d, dex, o, m)),
-        golpesFarm: (o.caca || moves).map(m => ficha(d, dex, o, m)), notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
+        golpesFarm: (o.caca || moves).map(m => ficha(d, dex, o, m)), golpesOutland: (o.cacaOutland || o.caca || moves).map(m => ficha(d, dex, o, m)), ondeOutland: o.ondeOutland || [], notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
   }
   // Tudo o que a tela mostra de um golpe: de onde vem, força, recarga e quanto do bando ele pega.
   const ficha = (d, dex, o, m) => ({ id: m, nome: d.golpes[m].name, tipo: d.golpes[m].type, tm: o.p.porTm.get(m) || null, area: pegaArea(m), poder: d.golpes[m].power, fisico: d.golpes[m].category === 'physical',
     recarga: d.taticas?.[m]?.cd ?? null, bando: pegaArea(m) ? Math.round(cobertura(d, m) * 100) : null, nv: o.sabe.get(m), fraco: !!o.forte && d.golpes[m].category !== o.forte, antes: !o.p.porTm.has(m) && !x().especie(dex).learnset.some(l => l[1] === m) });
   // As caçadas em volta de um nível e uma amostra dos selvagens delas.
-  function cacadasDoNivel(lv) {
-    const doNivel = window.__mapa.hunts.filter(h => h.recLv >= lv - 50 && h.recLv <= lv + 8);
+  function cacadasDoNivel(lv, semOutland) {
+    const doNivel = window.__mapa.hunts.filter(h => !(semOutland && h.region === 'outland') && h.recLv >= lv - 50 && h.recLv <= lv + 8);
     const hunts = doNivel.filter((_, i) => i % Math.ceil(doNivel.length / 25) === 0);   // amostra, para não demorar
     const bichos = [...new Set(hunts.flatMap(h => h.slots.filter(s => s.on === h.table).map(s => s.dex)))].filter(dex => x().especie(dex));
     return { lv, hunts, presas: bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv)) };
   }
   const soma = (l) => l.reduce((a, b) => a + b, 0);
   // Os melhores golpes de caça de um Pokémon ("o") nas caçadas do campo. "sabeAte" é o nível que limita o que ele aprende.
-  function melhorCaca(d, o, eu, { lv, hunts, presas }, sabeAte, permite) {
+  // "conta" troca a conta da caçada (a da Outland), "aperto" o nível do Pokémon e "seguro" a vida que pode perder por abate.
+  function melhorCaca(d, o, eu, { lv, hunts, presas, conta, aperto: apertoCampo = APERTO, seguro = 0.5 }, sabeAte, permite) {
     const caca = (moves, aperto) => { const f = rendimento(d, eu, presas, moves); return hunts.map(h => { try {
-      const r = globalThis.__pk.calcular({ ...o.p, moves, lv: Math.max(1, Math.round(lv * aperto)) }, h, lv, { xp: 1, drop: 1 });
+      const p = { ...o.p, moves, lv: Math.max(1, Math.round(lv * aperto)) }, r = conta ? conta(p, h) : globalThis.__pk.calcular(p, h, lv, { xp: 1, drop: 1 });
       // O jogo dá o mesmo alcance a toda área; aqui o tempo por selvagem é refeito com as casas que cada golpe pega.
       const ttk = Math.max(Math.min(2.6, r.ttk), 1.4 + (r.ttk - 1.4) / f);
-      return r.xpHour * r.ttk / ttk * Math.min(1, 0.5 / (r.hurt * ttk / r.ttk)) || 0;
+      return r.xpHour * r.ttk / ttk * Math.min(1, seguro / (r.hurt * ttk / r.ttk)) || 0;
     } catch { return 0; } }); };
     const melhorDo = (lado) => [true, false].map(area => {
-      const moves = golpesDeCaca(d, o, eu, presas, sabeAte, area, permite, lado), rende = moves.length ? caca(moves, APERTO) : [];
+      const moves = golpesDeCaca(d, o, eu, presas, sabeAte, area, permite, lado), rende = moves.length ? caca(moves, apertoCampo) : [];
       return { moves, rende, total: soma(rende) };
     }).reduce((a, b) => (b.total > a.total ? b : a));
     let fica = melhorDo(null);

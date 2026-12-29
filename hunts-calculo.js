@@ -128,14 +128,41 @@ const PAGINA = `
       return Object.fromEntries(Object.keys(sem).map(k => [k, com[k] === sem[k] ? sem[k] : com[k] * chance + sem[k] * (1 - chance)]));
     } finally { Math.random = sorteio; }
   };
+  // Itens que valem nas caçadas da Outland. O preço é por hora, porque os dois duram 1 hora.
+  // X Total: +10% em ataque, defesa, ataque e defesa especiais e velocidade (não na vida).
+  window.__itensOutland = (o) => ({ calmaria: o.blessing?.price ?? 100000, xtotal: 120000 });
+  const comXTotal = (poke, fazer) => {
+    // A conta do site não aceita atributos prontos: os atributos base sobem, só durante a conta, o tanto que dá +10% no final.
+    const esp = (poke.form && window.__pkx?.comForma?.(poke)) || window.__pkx?.especie(poke.dex);
+    if (!esp) return null;
+    const antes = esp.base, iv = poke.ivs || [], novo = { ...antes };
+    ['atk', 'def', 'spa', 'spd', 'spe'].forEach((k, i) => { novo[k] = antes[k] * 1.1 + (iv[i + 1] || 0) * 0.05 + 25 / poke.lv; });
+    try { esp.base = novo; if (esp.base !== novo) return null; return fazer(); } catch { return null; } finally { try { esp.base = antes; } catch {} }
+  };
+  // Uma caçada com ou sem itens, já com a força extra da Outland. Devolve null se não der para ler os números dela.
+  window.__cacada = (poke, h, lv, extra, itens = []) => {
+    const furia = window.__furia(h, poke.lv, itens.includes('calmaria'));
+    if (furia === null) return null;
+    const conta = () => window.__calcularMedio(poke, h, lv, extra);
+    const r = itens.includes('xtotal') ? comXTotal(poke, conta) : { ...conta() };
+    if (!r) return null;
+    const precos = itens.length ? window.__itensOutland(window.__pk.outland()) : {};
+    r.custoItens = itens.reduce((a, i) => a + precos[i], 0);
+    r.hurt *= furia;
+    r.lootHour -= r.healHour * (furia - 1) + r.custoItens;   // apanhando mais, gasta mais poção
+    r.healHour *= furia;
+    return r;
+  };
   window.__estimar = (me, uid, agora) => {
     const todos = [...(me.party || []), ...(me.box || [])];
     const poke = todos.find(p => p.uid === uid) || me.party?.[0];
     if (!poke) return [];
     const { acessivel, bonus, trava, passe, semente } = window.__pk;
     const extra = bonus(poke, me, agora);
-    const lista = [], regioes = new Map(), calmaria = me.blessUntil > agora;
+    const lista = [], regioes = new Map(), ativos = [me.blessUntil > agora && 'calmaria', poke.xBuffs?.all > agora && 'xtotal'].filter(Boolean);
     let semFuria = false;
+    const o = window.__pk.outland?.(), nivelItens = o?.sacred ? { treinador: o.sacred.shopLv, pokemon: o.sacred.monLv } : { treinador: 240, pokemon: 200 };
+    const podeItens = me.trainer.lv >= nivelItens.treinador && poke.lv >= nivelItens.pokemon;
     // O que falta para uma caçada trancada, para a tela explicar.
     const falta = (h, reg) => (reg.portao?.level > me.trainer.lv && reg.portao.by === 'trainer' ? 'Precisa de treinador Nv. ' + reg.portao.level + '.' : passe?.(me, h) || trava?.(me, h.id) || 'Precisa da roupa de Mergulhador (Mergulhadora de Cerulean).');
     for (const h of window.__mapa.hunts) {
@@ -149,18 +176,20 @@ const PAGINA = `
           continue;
         }
         reg.abertas++;
-        const furia = window.__furia(h, poke.lv, calmaria);
+        // Na Outland, a mesma caçada entra com cada combinação de itens; quem escolhe se compensa é escolher(), embaixo.
+        const outland = h.region === 'outland';
+        for (const itens of outland && podeItens ? [[], ['calmaria'], ['xtotal'], ['calmaria', 'xtotal']] : [[]]) {
+        const r = window.__cacada(poke, h, me.trainer.lv, extra, itens);
         // Sem os números da Outland, não indicar nada de lá é melhor do que indicar caçada que mata o Pokémon.
-        if (furia === null) { semFuria = true; continue; }
-        const r = window.__calcularMedio(poke, h, me.trainer.lv, extra);
-        r.hurt *= furia;
-        r.lootHour -= r.healHour * (furia - 1);   // apanhando mais, gasta mais poção
+        if (!r) { if (!itens.length) { semFuria = true; break; } continue; }
         r.xpHour *= semente?.(poke, h.region) ?? 1;
         // A conta do jogo trata as Megas de Orre como a forma comum: a estimativa sai otimista.
-        lista.push({ id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        lista.push({ itens, custoItens: r.custoItens, ativo: !outland || !podeItens || itens.join() === ativos.join(),
+          pocoes: outland && podeItens ? r.healHour / (o.sacred?.potion?.price || 720) : null, id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        }
       } catch (e) { window.__erro = String(e.stack || e); }
     }
-    return { lista, bonusXp: extra?.xp, semTravas: !trava, semFuria, calmaria, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
+    return { lista, bonusXp: extra?.xp, semTravas: !trava, semFuria, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
   };
 `;
 
@@ -235,11 +264,17 @@ function fechar() {
 const MAX_SEGUNDOS = 14;
 const MAX_DANO = 0.25;   // parte da vida perdida por abate
 
+// Item custa dinheiro e atenção: na XP, cada um só entra se render pelo menos 5% a mais. No dinheiro, o preço já saiu da conta.
+const GANHO_ITEM = 0.95;
+const xpComDesconto = (h) => h.xpHora * GANHO_ITEM ** h.itens.length;
+// A caçada como está agora: na Outland, com os itens que estão ativos.
+const achar = (lista, id) => lista.find(h => h.id === id && h.ativo) || lista.find(h => h.id === id);
+
 function escolher(lista) {
   const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && h.dano <= MAX_DANO);
   if (!boas.length) return null;
   const maior = (nota) => boas.reduce((a, b) => (nota(b) > nota(a) ? b : a));
-  const xp = maior(h => h.xpHora), dinheiro = maior(h => h.lootHora);
+  const xp = maior(xpComDesconto), dinheiro = maior(h => h.lootHora);
   const parte = (v, max) => (max > 0 ? Math.max(0, v) / max : 0);
   return { xp, dinheiro, ambos: maior(h => parte(h.xpHora, xp.xpHora) + parte(h.lootHora, dinheiro.lootHora)) };
 }
@@ -251,7 +286,14 @@ const POR_REGIAO = 10;   // o mesmo, em cada região, para o filtro da tela
 const NIVEIS_ACIMA = 8;   // o próprio jogo não indica caçada mais que isto acima do Pokémon
 
 function tabela(lista, lv) {
-  const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && h.dano <= DANO_TABELA);
+  // Uma linha por caçada: a melhor combinação de itens que deixa sem risco; se nenhuma deixa, a que menos apanha.
+  const porId = new Map();
+  for (const h of lista) {
+    if (h.ttk > MAX_SEGUNDOS || h.dano > DANO_TABELA) continue;
+    const a = porId.get(h.id), seguro = (x) => x.dano <= MAX_DANO;
+    if (!a || (seguro(h) !== seguro(a) ? seguro(h) : seguro(h) ? xpComDesconto(h) > xpComDesconto(a) : h.dano < a.dano)) porId.set(h.id, h);
+  }
+  const boas = [...porId.values()];
   const linhas = new Set();
   for (const campo of ['xpHora', 'lootHora', 'abatesHora']) {
     const naRegiao = {};
@@ -265,7 +307,7 @@ function tabela(lista, lv) {
 
 // Compara o ritmo da caçada atual, segundo o Analisador, com a estimativa sem ajuste.
 function comparar(lista, sessao) {
-  const h = sessao && lista.find(x => x.id === sessao.where);
+  const h = sessao && achar(lista, sessao.where);
   if (!h || !(sessao.ms >= 10 * 60000) || !(sessao.kills >= 50) || !(h.abatesHora > 0)) return null;
   const horas = sessao.ms / 3600000;
   const real = { abatesHora: sessao.kills / horas, xpHora: (sessao.monExp || 0) / horas };
@@ -280,7 +322,7 @@ function comparar(lista, sessao) {
 // Vale igual para todas as caçadas da conta, então não muda qual é a melhor.
 function ajuste(lista, sessao) {
   const nada = { abates: 1, xp: 1, medido: false };
-  const h = sessao && lista.find(x => x.id === sessao.where);
+  const h = sessao && achar(lista, sessao.where);
   if (!h || !(sessao.ms >= 10 * 60000) || !(sessao.kills >= 50) || !(h.abatesHora > 0)) return nada;
   const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
   const abates = limitar(sessao.kills / (sessao.ms / 3600000) / h.abatesHora, 0.6, 1.6);
@@ -289,6 +331,6 @@ function ajuste(lista, sessao) {
   return { abates, xp, medido: true };
 }
 
-const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: h.lootHora * f.abates, abatesHora: h.abatesHora * f.abates };
+const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: (h.lootHora + h.custoItens) * f.abates - h.custoItens, pocoes: h.pocoes && h.pocoes * f.abates, abatesHora: h.abatesHora * f.abates };
 
-module.exports = { arte: () => arte, rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes, exportarSaldo, interceptar };
+module.exports = { arte: () => arte, rodar, estimar, achar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes, exportarSaldo, interceptar };
