@@ -106,7 +106,7 @@ function filtro(c) {
     ${r ? `<div class="nota fraco">${esc(r.nome)}: ${r.abertas} de ${r.total} caçadas liberadas.${r.falta ? ` Próxima trancada: ${esc(r.falta)}` : ''}</div>` : ''}
     ${c.semTravas ? '<div class="nota ouro">O jogo mudou: não deu para conferir Símbolos e missões. Pode aparecer caçada ainda trancada.</div>' : ''}
     ${c.semFuria ? '<div class="nota ouro">O jogo mudou: não deu para ler a força dos selvagens da Outland, então as caçadas de lá ficam de fora.</div>' : ''}
-    ${r?.id === 'outland' && !c.semFuria ? `<div class="nota fraco">Na Outland os selvagens batem 4 vezes mais forte, e ainda mais em Pokémon de nível bem abaixo. Já está na conta. A Calmaria da Fenda corta 60% do dano e o X Total dá +10% nos atributos, por 1 hora cada; só entram quando compensam. O Reviver comum não funciona lá: leve o Sagrado. Para deixar sozinho, o Incenso da Névoa evita emboscadas e o Selo da Fenda evita o chefe (12 horas cada).</div>` : ''}`;
+    ${r?.id === 'outland' && !c.semFuria ? `<div class="nota fraco">Na Outland os selvagens batem 4 vezes mais forte, e ainda mais em Pokémon de nível bem abaixo. Já está na conta. ${c.tabela?.some(h => h.itens?.length) || r.melhores?.xp?.itens?.length ? 'Tudo daqui supõe a Calmaria da Fenda (60% menos dano) e o X Total (+10% nos atributos) ligados.' : 'Sem itens: a Calmaria da Fenda e o X Total pedem treinador Nv. 240 e Pokémon Nv. 200.'}</div>` : ''}`;
 }
 // As escolhidas da região marcada, ou o motivo de não haver nenhuma.
 function escolhidas(c) {
@@ -123,12 +123,12 @@ const SITUACOES = {
   nenhuma: 'Nenhuma caçada liberada que este Pokémon farme rápido e sem risco.',
 };
 
-const ITENS = { calmaria: ['Calmaria da Fenda', 'Calmaria', '₽100k'], xtotal: ['X Total', 'X Total', '₽120k'] };
+const ITENS = { calmaria: ['Calmaria da Fenda', '₽100k'], xtotal: ['X Total', '₽120k'] };
 // O que é preciso usar antes de começar a caçada, e o que a conta já tem.
 function precisa(c, h) {
   if (!h.itens?.length) return '';
-  const um = (k) => { const e = c.itens?.[k]; return `${ITENS[k][0]} (${ITENS[k][2]} por hora${e?.ativo ? ', <span class="verde">já ativo</span>' : e?.tem ? `, você tem ${e.tem}` : ''})`; };
-  return `<div class="linha nota ouro">⚠ Antes de ir, use: ${h.itens.map(um).join(' + ')}. Preço já descontado do ₽/h.</div>`;
+  const um = (k) => { const e = c.itens?.[k]; return `${ITENS[k][0]} (${ITENS[k][1]}/h${e?.ativo ? ', <span class="verde">já ativo</span>' : e?.tem ? `, você tem ${e.tem}` : ''})`; };
+  return `<div class="linha nota ouro">Use antes: ${h.itens.map(um).join(' + ')}, já descontados do ₽/h</div><div class="linha nota fraco" style="opacity:.7">Para deixar sozinho: Incenso da Névoa e Selo da Fenda</div>`;
 }
 const pocoes = (h) => (h.pocoes >= 1 ? ` · até ${inteiro(h.pocoes)} Poções Sagradas/h` : '');
 
@@ -149,9 +149,8 @@ function opcoes(c, melhores) {
   const grupos = new Map();
   for (const [campo, rotulo] of [['xp', ['XP', 'azul']], ['dinheiro', ['Dinheiro', 'ouro']], ['ambos', ['XP + ₽', 'verde']]]) {
     const h = melhores[campo];
-    const chave = h.id + h.itens;   // a mesma caçada com outros itens é outra indicação
-    if (!grupos.has(chave)) grupos.set(chave, { h, rotulos: [] });
-    grupos.get(chave).rotulos.push(rotulo);
+    if (!grupos.has(h.id)) grupos.set(h.id, { h, rotulos: [] });
+    grupos.get(h.id).rotulos.push(rotulo);
   }
   return [...grupos.values()].map(g => opcao(g.rotulos, g.h, c.atual, c)).join('');
 }
@@ -177,7 +176,7 @@ function tabela(c) {
   const daqui = c.regioes?.some(r => r.id === regiao) ? c.tabela.filter(h => h.regiao === regiao) : c.tabela;
   if (!daqui.length) return '';
   const linhas = [...daqui].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
-    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}${h.otimista ? ' <span class="selo ouro" title="O jogo calcula esta Mega como a forma comum: na prática ela é mais forte">otimista</span>' : ''}${(h.itens || []).map(k => ` <span class="selo ouro" title="Use antes de ir: ${ITENS[k][0]}, ${ITENS[k][2]} por hora, já descontado do ₽/h">+ ${ITENS[k][1]}</span>`).join('')}</td>
+    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}${h.otimista ? ' <span class="selo ouro" title="O jogo calcula esta Mega como a forma comum: na prática ela é mais forte">otimista</span>' : ''}</td>
     <td class="fraco">${esc(nomeRegiao(c, h.regiao))}</td>
     <td class="fraco">${h.niveis ? h.niveis.join('–') : '—'}</td>
     <td class="azul">${n(h.xpHora)}</td>

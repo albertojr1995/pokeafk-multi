@@ -39,7 +39,7 @@ const nomeDe = (p) => p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`;
 // Muda quando muda algo que altera as caçadas liberadas ou os números.
 function chaveDe(me, p) {
   return JSON.stringify([p.uid, p.lv, p.moves, me.trainer?.lv, Object.keys(me.bag || {}).filter(k => k.endsWith('-pass')),
-    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), me.blessUntil > Date.now(), p.xBuffs?.all > Date.now(), p.ivs, p.nature, p.form, p.starSign, p.arceusSeed,
+    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), p.ivs, p.nature, p.form, p.starSign, p.arceusSeed,
     // Missões abrem a Fronteira, a Outland, Sinnoh e algumas caçadas; a roupa abre as de mergulho.
     me.outfit, me.quests?.flags, Object.values(me.quests?.entries || {}).map(q => (q.doneAt ? 1 : -(q.stage || 0)))]);
 }
@@ -95,7 +95,7 @@ function conta(i) {
   const sessao = lider ? sessaoDoLider(c) : null;
   const f = calculo.ajuste(g.lista, sessao);
   const melhores = calculo.escolher(g.lista);
-  const atual = lider && c.sessao && calculo.achar(g.lista, c.sessao.where);
+  const atual = lider && c.sessao && g.lista.find(h => h.id === c.sessao.where);
   // Abateu bastante e não ganhou XP: está no nível máximo dele.
   const semXp = sessao?.kills >= 50 && !sessao.monExp;
   const agora = atual ? calculo.ajustar(atual, f) : null;

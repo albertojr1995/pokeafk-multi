@@ -393,7 +393,7 @@ module.exports = `
   // batem 4x mais forte (window.__cacada, em hunts-calculo.js), e aguentar vale tanto quanto matar rápido.
   const NIVEIS_FARM = [150, 250, 350, 450, 495], APERTO = 0.55, BANDO = 4, DESVIO_PVP = 0.6;   // o desvio é o da Arena Ranqueada
   // Farm na Outland: três faixas de nível, com o Pokémon a 85% do nível da caçada, que é como se chega lá (254 numa de 300),
-  // e com a Calmaria da Fenda, porque sem ela quase ninguém aguenta. Vale a média das 5 melhores caçadas de cada um em cada
+  // e com a Calmaria da Fenda e o X Total ligados, como nas Hunts. Vale a média das 5 melhores caçadas de cada um em cada
   // faixa: ninguém precisa caçar onde vai mal.
   const FAIXAS_OUTLAND = [[300, 330], [330, 365], [365, 401]], APERTO_OUTLAND = 0.85, MELHORES = 5, DANO_SEGURO = 0.25;
   function farmOutland(d, lista, permite) {
@@ -403,7 +403,7 @@ module.exports = `
       const hunts = window.__mapa.hunts.filter(h => h.region === 'outland' && h.recLv >= de && h.recLv < ate);
       if (!hunts.length) continue;
       const lv = Math.round(soma(hunts.map(h => h.recLv)) / hunts.length), bichos = [...new Set(hunts.flatMap(h => h.slots.filter(s => s.on === h.table).map(s => s.dex)))].filter(dex => x().especie(dex));
-      const campo = { lv, hunts, presas: bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv)), aperto: APERTO_OUTLAND, seguro: DANO_SEGURO, conta: (p, h) => window.__cacada(p, h, lv, { xp: 1, drop: 1 }, ['calmaria']) };
+      const campo = { lv, hunts, presas: bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv)), aperto: APERTO_OUTLAND, seguro: DANO_SEGURO, conta: (p, h) => window.__cacada(p, h, lv, { xp: 1, drop: 1 }, ['calmaria', 'xtotal']) };
       const notas = lista.map(o => {
         const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
         if (!fica.total) return 0;
