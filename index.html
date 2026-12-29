@@ -182,6 +182,54 @@
   #huntsPainel { flex: 1 0 280px; }
   /* Com os dois abertos, o Monitor fica do tamanho do conteúdo e as hunts ocupam o resto. */
   #lateral:has(> #huntsPainel:not([hidden])) #monitorPainel { flex: 0 1 var(--altura-monitor, 60%); }
+  #mercadoPainel { flex: 1 1 280px; }
+  #mercadoBtn i { font: 700 10.5px/16px inherit; font-style: normal; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--on); color: #14200a; text-align: center; }
+  #mercadoBtn i:empty { display: none; }
+
+  /* Notificações: aviso grande de shiny e banners no canto. O fundo não bloqueia os jogos. */
+  #avisoShiny { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(8,6,14,.55); pointer-events: none; }
+  #avisoShiny[hidden], #banners[hidden] { display: none; }
+  .cartaoShiny { pointer-events: auto; width: min(620px, 92vw); padding: 26px 30px 24px; text-align: center; border-radius: 24px; color: #fff; background: radial-gradient(420px 260px at 50% 24%, #6a3f00, transparent 75%), #1a1327; border: 2px solid #ffcb47; box-shadow: 0 0 60px rgba(255,203,71,.45), 0 24px 70px rgba(0,0,0,.6); animation: pop .3s cubic-bezier(.2,.9,.3,1.2); }
+  .cartaoShiny h2 { margin: 0; font-size: 34px; color: #ffcb47; }
+  .cartaoShiny img { width: 190px; height: 190px; object-fit: contain; image-rendering: pixelated; }
+  .cartaoShiny h3 { margin: 0; font-size: 26px; }
+  .cartaoShiny p { margin: 4px 0 0; font-size: 15px; color: #cfc8de; }
+  .cartaoShiny .onde b { color: #fff; }
+  .cartaoShiny table { width: 100%; margin: 16px 0 20px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .cartaoShiny th { padding: 4px; font-size: 11.5px; font-weight: 500; color: #ada6c0; }
+  .cartaoShiny td { padding: 6px 4px; font-size: 18px; font-weight: 700; border-top: 1px solid rgba(255,255,255,.12); }
+  .cartaoShiny td.max { color: #ffcb47; }
+  .cartaoShiny .btn { height: 38px; padding: 0 34px; font-size: 14px; justify-content: center; }
+  #banners { position: fixed; z-index: 70; width: 290px; max-height: calc(100vh - 70px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 8px; }
+  #banners.ie { left: 58px; bottom: 14px; } #banners.id { right: 14px; bottom: 14px; }
+  #banners.se { left: 58px; top: 52px; } #banners.sd { right: 14px; top: 52px; }
+  /* Com um painel aberto na lateral, os avisos da esquerda ficam ao lado dele, sem cobrir. */
+  body:not(.simples):not(.jogo-valor):has(#lateral > aside:not([hidden])) #banners:is(.ie, .se) { left: 408px; }
+  #banners .todos { flex: none; align-self: flex-end; height: 24px; font-size: 11.5px; background: var(--glass-strong); }
+  .banner { flex: none; display: flex; gap: 10px; align-items: center; padding: 9px 8px 9px 10px; border-radius: 13px; background: var(--glass-strong); border: 1px solid var(--accent-ring); box-shadow: var(--shadow); }
+  .banner.queda { border-color: var(--off); } .banner.queda svg { color: var(--off); }
+  .banner > img { width: 38px; height: 38px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  .banner > svg { width: 26px; height: 26px; margin: 0 6px; flex: none; color: var(--accent-text); }
+  .banner > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .banner b { display: block; font-size: 13px; } .banner span { display: block; font-size: 12px; } .banner small { color: var(--text-2); font-size: 11px; }
+  .banner > button { align-self: flex-start; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 17px; line-height: 1; }
+  .banner > button:hover { background: var(--hover); color: var(--text); }
+
+  /* Configurações: abas e a aba Notificações */
+  #setDlg { width: 540px; }
+  #setDlg .dbody { max-height: calc(100vh - 230px); overflow-y: auto; scrollbar-width: thin; }
+  #setAbas { display: flex; gap: 4px; margin: 14px 22px 0; padding: 3px; border-radius: 10px; background: var(--fill-2); border: .5px solid var(--stroke); }
+  #setAbas button { flex: 1; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: 500 12.5px inherit; font-family: inherit; }
+  #setAbas button.on { background: var(--neon); color: #fff; }
+  #abaNotif[hidden], #abaGeral[hidden], #nDesligado[hidden] { display: none; }
+  #abaNotif h4 { margin: 16px 2px -4px; font-size: 12px; color: var(--text-2); }
+  #abaNotif .row .tl { flex: 1; }
+  #abaNotif .row img { width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; }
+  #abaNotif input:not([type=checkbox]) { height: 26px; padding: 0 8px; border-radius: 7px; background: var(--fill); color: var(--text); border: .5px solid var(--stroke); font: inherit; font-size: 12.5px; min-width: 0; }
+  #nAfk { width: 58px; height: 20px !important; }
+  .novaMeta { display: grid; grid-template-columns: auto 1fr; gap: 8px; padding: 10px 12px; }
+  .novaMeta select { min-width: 0; width: 100%; }
+  #nErro { padding: 0 12px 8px; color: var(--off); font-size: 11.5px; } #nErro:empty { display: none; }
   /* Modo simples: as contas continuam abertas e do mesmo tamanho, só escondidas; o Monitor toma a tela. */
   .palco { position: relative; flex: 1; display: flex; min-width: 0; min-height: 0; }
 
@@ -241,7 +289,7 @@
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
   body.simples #monitorPainel { flex: 1 !important; }
-  body.simples #huntsPainel, body.simples #huntsBtn, body.simples header .seg { display: none; }
+  body.simples #huntsPainel, body.simples #huntsBtn, body.simples #mercadoPainel, body.simples #mercadoBtn, body.simples header .seg { display: none; }
   .grid { flex: 1; display: grid; gap: 8px; padding: 2px 8px 8px; min-height: 0; }
   .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
@@ -445,6 +493,7 @@
   <div class="juntos" id="ferramentasAfk">
     <button class="btn" id="monitorBtn" title="Números das 4 contas numa janela pequena"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Monitor</button>
     <button class="btn" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Hunts</button>
+    <button class="btn" id="mercadoBtn" title="Filtros de shiny: mostra os anúncios que servem quando você abre o Mercado"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>Mercado<i></i></button>
     <button class="btn" id="ferBtn" title="Box, comparador e ginásios do PokeAFK"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>Ferramentas</button>
   </div>
   <div class="juntos">
@@ -455,6 +504,8 @@
 </header>
 
 <div id="ramPainel" hidden></div>
+<div id="avisoShiny" hidden></div>
+<div id="banners" hidden></div>
 <div id="menuJogo" hidden><button type="button"></button></div>
 
 <div class="corpo">
@@ -463,6 +514,7 @@
   <div id="lateral">
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
+    <aside id="mercadoPainel" hidden><iframe src="mercado.html" title="Filtros do Mercado"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
   <main class="grid valor" id="valor"></main>
@@ -501,9 +553,10 @@
   <form method="dialog" id="setForm">
     <div class="dhead">
       <div class="logo" id="setIcon"></div>
-      <div><h2>Configurações</h2><small>Login automático, verificação e energia</small></div>
+      <div><h2>Configurações</h2><small>Login, energia e notificações</small></div>
     </div>
-    <div class="dbody">
+    <div id="setAbas"><button type="button" data-aba="geral" class="on">Geral</button><button type="button" data-aba="notif">Notificações</button></div>
+    <div class="dbody" id="abaGeral">
       <div class="group">
         <label class="row toggle"><span class="tl"><b>Login automático</b><span>Preenche e-mail e senha quando aparecer a tela de login</span></span><input type="checkbox" id="sAuto"></label>
         <label class="row toggle"><span class="tl"><b>Recarregar se deslogar</b><span>Se a conta estava online e caiu, recarrega a página</span></span><input type="checkbox" id="sReload"></label>
@@ -541,6 +594,27 @@
           <span class="tl"><b>Versão <span id="verAtual">…</span></b><span id="verInfo">O app confere atualizações sozinho a cada hora</span></span>
           <button type="button" class="btn" id="verBtn">Verificar agora</button>
         </div>
+      </div>
+    </div>
+    <div class="dbody" id="abaNotif" hidden>
+      <div class="note" id="nDesligado" hidden><span>Os avisos usam o que o Monitor escuta, e ele está desligado. Ligar recarrega as contas.</span><button type="button" class="btn" id="nLigar">Ligar</button></div>
+      <h4>Avisos e tempo na tela</h4>
+      <div class="group" id="nTipos"></div>
+      <h4>Metas por Pokémon</h4>
+      <div class="group">
+        <div id="nMetas"></div>
+        <div class="novaMeta">
+          <select id="nConta" aria-label="Conta"><option value="0">Conta 1</option><option value="1">Conta 2</option><option value="2">Conta 3</option><option value="3">Conta 4</option></select>
+          <input id="nBusca" placeholder="Buscar Pokémon" autocomplete="off">
+          <input id="nNivel" type="number" min="2" max="1000" placeholder="Nível" style="width:92px">
+          <select id="nPoke" aria-label="Pokémon"></select>
+          <button type="button" class="btn" id="nAdd" style="grid-column:1/-1;justify-content:center">Adicionar meta</button>
+        </div>
+        <div id="nErro" role="alert"></div>
+      </div>
+      <div class="group">
+        <div class="row"><span class="tl"><b>Canto dos avisos pequenos</b></span><select id="nCanto"><option value="ie">Inferior esquerdo</option><option value="id">Inferior direito</option><option value="se">Superior esquerdo</option><option value="sd">Superior direito</option></select></div>
+        <div class="row"><span class="tl"><b>Ver um exemplo</b><span>Fecha as Configurações sem salvar</span></span><button type="button" class="btn" data-exemplo="afkball">Pequeno</button><button type="button" class="btn" data-exemplo="shiny">Shiny</button></div>
       </div>
     </div>
     <div class="dfoot">
@@ -1145,6 +1219,7 @@ document.getElementById('settingsBtn').onclick = () => {
   sAwake.checked = !!cfg.keepAwake;
   sMem.value = String(cfg.memLimit || 0);
   sEvery.value = String(cfg.every);
+  window.abrirNotificacoes?.();
   setDlg.showModal();
 };
 document.getElementById('setForm').addEventListener('submit', (e) => {
@@ -1152,6 +1227,7 @@ document.getElementById('setForm').addEventListener('submit', (e) => {
   Object.assign(cfg, { autoLogin: sAuto.checked, reloadOnLogout: sReload.checked, every: Number(sEvery.value), keepAwake: sAwake.checked, memLimit: Number(sMem.value) });
   store.set(key('cfg'), cfg);
   window.energia?.manterTela(cfg.keepAwake);
+  window.salvarNotificacoes?.();
   setDlg.close();
   panes.forEach(p => { p.fast = 2; schedule(p, 500); });
 });
@@ -1403,5 +1479,6 @@ if (window.atualizador) {
 }
 </script>
 <script src="valoridle.js"></script>
+<script src="avisos.js"></script>
 </body>
 </html>

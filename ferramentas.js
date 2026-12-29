@@ -152,6 +152,12 @@ async function compras(id, conta, todas) {
   return { iv: r.iv, teto: r.teto, metas: grupo(r.metas), shinies: grupo(r.shinies) };
 }
 
+// Status e tipos de um Pokémon, pelas contas do próprio jogo.
+async function montar(p) {
+  const [r] = await chamar(`window.__fer.box(${JSON.stringify([p])})`);
+  return r && { ...r, nome: especie(p.dex) };
+}
+
 const resposta = (f) => async (_e, ...args) => {
   try { return { ok: true, dados: await f(...args) }; }
   catch (e) { return { ok: false, erro: e.message }; }
@@ -179,10 +185,7 @@ module.exports = function ferramentas(m) {
   ipcMain.handle('fer:box', resposta(box));
   ipcMain.handle('fer:golpes', resposta(golpes));
   ipcMain.handle('fer:especies', resposta(() => Object.entries(usarDados().especies).map(([dex, v]) => [Number(dex), v[0]])));
-  ipcMain.handle('fer:montar', resposta(async (p) => {
-    const [r] = await chamar(`window.__fer.box(${JSON.stringify([p])})`);
-    return r && { ...r, nome: especie(p.dex) };
-  }));
+  ipcMain.handle('fer:montar', resposta(montar));
   ipcMain.handle('fer:ginasios', resposta(() => chamar('window.__fer.ginasios()')));
   ipcMain.handle('fer:lutar', resposta(lutar));
   ipcMain.handle('fer:nivel', resposta(nivel));
@@ -200,4 +203,5 @@ module.exports = function ferramentas(m) {
       if (win.webContents.getURL().endsWith('/index.html')) win.on('closed', () => { janela?.close(); calculo.fechar(); });
     });
   });
+  return { montar };
 };

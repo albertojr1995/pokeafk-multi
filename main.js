@@ -24,7 +24,9 @@ const monitor = require('./monitor')();
 // Painel "Melhores hunts": usa o que o Monitor escuta.
 require('./hunts')(monitor);
 // Box, comparador e ginásios, numa janela própria.
-require('./ferramentas')(monitor);
+const { montar } = require('./ferramentas')(monitor);
+// Notificações e filtros do Mercado: usam o que o Monitor escuta.
+require('./alertas')(monitor, montar);
 // Controle pelo celular (rede de casa ou privada; vem desligado).
 require('./celular')(monitor);
 // Atalhos de teclado.

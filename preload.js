@@ -66,6 +66,26 @@ contextBridge.exposeInMainWorld('huntsLateral', {
 
 contextBridge.exposeInMainWorld('ferramentas', { abrir: () => ipcRenderer.send('ferramentas:abrir') });
 
+// Notificações na tela e a aba delas nas Configurações.
+contextBridge.exposeInMainWorld('alertasApp', {
+  aoMudar: (cb) => ipcRenderer.on('alertas:avisos', (_e, d) => cb(d)),
+  fechar: (id) => ipcRenderer.send('alertas:fechar', id),
+  exemplo: (tipo) => ipcRenderer.send('alertas:exemplo', tipo),
+  ligar: () => ipcRenderer.send('alertas:ligar'),
+  config: () => ipcRenderer.invoke('alertas:config'),
+  salvar: (c) => ipcRenderer.invoke('alertas:salvar', c),
+  pokes: (i) => ipcRenderer.invoke('alertas:pokes', i),
+});
+
+// Filtros do Mercado: botão do topo e painel na lateral.
+contextBridge.exposeInMainWorld('mercadoApp', {
+  aoMudar: (cb) => ipcRenderer.on('mercado:estado', (_e, d) => cb(d)),
+  abrir: () => ipcRenderer.send('mercado:abrir'),
+  salvar: (f) => ipcRenderer.send('mercado:salvar', f),
+  remover: (id) => ipcRenderer.send('mercado:remover', id),
+  especies: () => ipcRenderer.invoke('mercado:especies'),
+});
+
 contextBridge.exposeInMainWorld('conforto', {
   aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });

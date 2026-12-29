@@ -14,6 +14,7 @@ let janela = null;          // Monitor destacado
 let principal = null;       // janela do app, onde fica o Monitor preso na lateral
 let cfg = null;
 const aoDesligar = [];      // quem depende da escuta (painel de hunts)
+const ouvintes = [];        // quem quer as mensagens cruas (filtros do Mercado)
 
 const arquivo = () => path.join(app.getPath('userData'), 'monitor.json');
 function ler() {
@@ -51,7 +52,11 @@ function ouvir(contents) {
   const i = indiceDe(contents);
   if (i === undefined) return false;
   return escutar(contents, {
-    mensagem: (m) => { if (vivas[i] === contents && cfg.ligado) receber(contas[i], m); },
+    mensagem: (m) => {
+      if (vivas[i] !== contents || !cfg.ligado) return;
+      receber(contas[i], m);
+      for (const f of ouvintes) { try { f(i, m); } catch {} }
+    },
     fechou: () => { if (vivas[i] === contents) contas[i].caiuEm = Date.now(); },
   });
 }
@@ -143,7 +148,7 @@ function passo() {
 }
 
 // O que o painel de hunts usa: o que a escuta já recebeu de cada conta.
-const api = { ligar, estado: () => ({ ligado: ler().ligado, contas: retratos(), arte: require('./hunts-calculo').arte() }), conta: (i) => (ler().ligado && vivas[i] ? contas[i] : null), aoDesligar: (f) => aoDesligar.push(f) };
+const api = { ligar, estado: () => ({ ligado: ler().ligado, meta: ler().meta, contas: retratos(), arte: require('./hunts-calculo').arte() }), conta: (i) => (ler().ligado && vivas[i] ? contas[i] : null), aoDesligar: (f) => aoDesligar.push(f), aoMensagem: (f) => ouvintes.push(f) };
 
 module.exports = function monitor() {
   ler();

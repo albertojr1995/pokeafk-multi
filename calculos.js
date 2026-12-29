@@ -153,7 +153,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
   };
 
   const ovos = (me.eggs || []).filter(o => o.inc)
-    .map(o => ({ id: o.id, nome: especie(o.dex), prontoEm: o.incAt + (dados.incubadorasMs[o.inc] || 0) }))
+    .map(o => ({ id: o.id, dex: o.dex, nome: especie(o.dex), prontoEm: o.incAt + (dados.incubadorasMs[o.inc] || 0) }))
     .sort((a, b) => a.prontoEm - b.prontoEm);
   const casais = [me.daycare, me.castleDaycare, ...Object.values(me.castleDaycares || {})].filter(x => x?.at);
 
@@ -212,6 +212,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
     loot: Object.entries(s?.loot || {}).map(([k, n]) => ({ item: k, n, valor: n * (dados.precos[k]?.[0] || 0) }))
       .sort((a, b) => b.valor - a.valor).slice(0, 6),
     gasto: Object.entries(s?.used || {}).reduce((t, [k, n]) => t + Math.max(0, n - (s.freeUsed?.[k] || 0)) * (dados.precos[k]?.[1] || 0), 0),
+    casais: casais.map(x => x.at + CRIADOR_MS),
     casalEm: casais.length ? Math.min(...casais.map(x => x.at + CRIADOR_MS)) : null,
     voto: c.votoLigado ? { liberado: (me.voteNext || 0) <= agora, em: me.voteNext || 0 } : null,
   };
@@ -235,4 +236,4 @@ function avisos(antes, depois) {
   return lista;
 }
 
-module.exports = { usarDados, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES };
+module.exports = { usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES };
