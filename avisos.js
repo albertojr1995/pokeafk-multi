@@ -19,7 +19,8 @@
   // ---- Na tela ----
   const ATR = ['HP', 'Ataque', 'Defesa', 'At. Esp.', 'Def. Esp.', 'Velocidade'];
   function desenhar({ avisos, canto, arte, naturezas }) {
-    const shinies = avisos.filter(a => a.tipo === 'shiny'), pequenos = avisos.filter(a => a.tipo !== 'shiny').reverse();
+    const shinies = avisos.filter(a => a.tipo === 'shiny'), pequenos = avisos.filter(a => a.tipo !== 'shiny');
+    if (canto[0] === 'i') pequenos.reverse();   // em cima, a pilha desce; embaixo, ela sobe
     const s = shinies[0], grande = el('avisoShiny');
     grande.hidden = !s;
     if (s) {

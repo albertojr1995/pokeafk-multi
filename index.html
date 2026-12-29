@@ -200,9 +200,9 @@
   .cartaoShiny td { padding: 6px 4px; font-size: 18px; font-weight: 700; border-top: 1px solid rgba(255,255,255,.12); }
   .cartaoShiny td.max { color: #ffcb47; }
   .cartaoShiny .btn { height: 38px; padding: 0 34px; font-size: 14px; justify-content: center; }
-  #banners { position: fixed; z-index: 70; width: 290px; max-height: calc(100vh - 70px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 8px; }
+  #banners { position: fixed; z-index: 70; width: 290px; max-height: calc(100vh - 98px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 8px; }
   #banners.ie { left: 58px; bottom: 14px; } #banners.id { right: 14px; bottom: 14px; }
-  #banners.se { left: 58px; top: 52px; } #banners.sd { right: 14px; top: 52px; }
+  #banners.se { left: 58px; top: 84px; } #banners.sd { right: 14px; top: 84px; }   /* abaixo da barra das contas */
   /* Com um painel aberto na lateral, os avisos da esquerda ficam ao lado dele, sem cobrir. */
   body:not(.simples):not(.jogo-valor):has(#lateral > aside:not([hidden])) #banners:is(.ie, .se) { left: 408px; }
   #banners .todos { flex: none; align-self: flex-end; height: 24px; font-size: 11.5px; background: var(--glass-strong); }
@@ -613,7 +613,7 @@
         <div id="nErro" role="alert"></div>
       </div>
       <div class="group">
-        <div class="row"><span class="tl"><b>Canto dos avisos pequenos</b></span><select id="nCanto"><option value="ie">Inferior esquerdo</option><option value="id">Inferior direito</option><option value="se">Superior esquerdo</option><option value="sd">Superior direito</option></select></div>
+        <div class="row"><span class="tl"><b>Canto dos avisos pequenos</b></span><select id="nCanto"><option value="sd">Superior direito</option><option value="id">Inferior direito</option><option value="se">Superior esquerdo</option><option value="ie">Inferior esquerdo</option></select></div>
         <div class="row"><span class="tl"><b>Ver um exemplo</b><span>Fecha as Configurações sem salvar</span></span><button type="button" class="btn" data-exemplo="afkball">Pequeno</button><button type="button" class="btn" data-exemplo="shiny">Shiny</button></div>
       </div>
     </div>

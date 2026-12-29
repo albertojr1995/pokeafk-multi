@@ -8,7 +8,7 @@ const MAX_FILTROS = 10, MAX_METAS = 50;
 const NATUREZAS = 'Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky'.split(' ');
 
 const PADRAO = () => ({
-  canto: 'ie', limiteAfk: 10, metas: [], filtros: [],
+  canto: 'sd', limiteAfk: 10, metas: [], filtros: [],
   tipos: Object.fromEntries(TIPOS.map(t => [t, { on: true, min: t === 'shiny' ? 0 : 5 }])),
 });
 
