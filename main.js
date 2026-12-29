@@ -27,6 +27,8 @@ require('./hunts')(monitor);
 const { montar, pesosDeIv } = require('./ferramentas')(monitor);
 // Notificações e filtros do Mercado: usam o que o Monitor escuta.
 require('./alertas')(monitor, montar, pesosDeIv);
+// Painel "Captura": bolas, sorte e chance de cada shiny.
+require('./captura')(monitor);
 // Controle pelo celular (rede de casa ou privada; vem desligado).
 require('./celular')(monitor);
 // Atalhos de teclado.

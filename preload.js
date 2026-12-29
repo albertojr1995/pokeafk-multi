@@ -87,6 +87,13 @@ contextBridge.exposeInMainWorld('mercadoApp', {
   recomendar: (dex, alvo) => ipcRenderer.invoke('mercado:recomendar', dex, alvo),
 });
 
+// Captura de shiny: painel na lateral.
+contextBridge.exposeInMainWorld('capturaApp', {
+  aoMudar: (cb) => ipcRenderer.on('captura:estado', (_e, d) => cb(d)),
+  abrir: () => ipcRenderer.send('captura:abrir'),
+  opcao: (nome, valor) => ipcRenderer.send('captura:opcao', nome, valor),
+});
+
 contextBridge.exposeInMainWorld('conforto', {
   aoAtalho: (cb) => ipcRenderer.on('atalho', (_e, tecla) => cb(tecla)),
 });

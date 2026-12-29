@@ -137,6 +137,7 @@
     const n = e.filtros.filter(f => f.achados.length).length;
     botao.classList.toggle('active', e.aberto);
     botao.querySelector('i').textContent = n || '';
+    document.querySelector('#menuBtn i').textContent = n || '';
     if (e.aberto && !especies) especies = await api.especies();
     passar();
   });
@@ -149,6 +150,30 @@
     if (fazer === 'pronto') passar();
     if (fazer === 'salvar') api.salvar(filtro);
     if (fazer === 'remover') api.remover(id);
+    if (fazer === 'fechar') api.abrir();
+  });
+})();
+
+// ---- Captura de shiny, na lateral ----
+(() => {
+  const api = window.capturaApp;
+  if (!api) return;
+  const painel = document.getElementById('capturaPainel'), quadro = painel.querySelector('iframe'), botao = document.getElementById('capturaBtn');
+  let estado = null;
+  const passar = () => { if (estado && !painel.hidden) quadro.contentWindow.postMessage(estado, '*'); };
+  api.aoMudar((e) => {
+    estado = e;
+    painel.hidden = !e.cfg.aberto;
+    botao.classList.toggle('active', e.cfg.aberto);
+    passar();
+  });
+  quadro.addEventListener('load', passar);
+  botao.onclick = () => api.abrir();
+  window.addEventListener('message', (e) => {
+    if (e.source !== quadro.contentWindow) return;
+    const { fazer, nome, valor } = e.data || {};
+    if (fazer === 'pronto') passar();
+    if (fazer === 'opcao') api.opcao(nome, valor);
     if (fazer === 'fechar') api.abrir();
   });
 })();

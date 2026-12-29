@@ -191,13 +191,16 @@
   #lateralAbas button.on { background: var(--neon); color: #fff; }
   #lateralAbas button.fixo, #lateralAjustar.on { background: var(--accent-soft); color: var(--accent-text); }
   #lateralAbas svg { width: 13px; height: 13px; } #lateralAjustar svg { width: 15px; height: 15px; }
+  /* Quatro abas: Ajustes fica só com o ícone, para os nomes caberem. */
+  #lateralAbas:has([role=tab]:nth-child(4)) #lateralAjustar { font-size: 0; gap: 0; }
+  #lateralAbas:has([role=tab]:nth-child(4)) [role=tab] { padding: 0 3px; font-size: 12px; gap: 3px; }
   #lateralAjustes { flex: none; padding: 4px 0 8px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); }
   #lateralAjustes[hidden] { display: none; }
   #lateralAjustes .row { min-height: 34px; padding: 5px 12px; font-size: 12.5px; }
   #lateralAjustes p { margin: 4px 12px 0; color: var(--text-2); font-size: 11.5px; }
   body.simples #lateralAbas, body.simples #lateralAjustes { display: none; }
-  #mercadoBtn i { font: 700 10.5px/16px inherit; font-style: normal; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--on); color: #14200a; text-align: center; }
-  #mercadoBtn i:empty { display: none; }
+  :is(#mercadoBtn, #menuBtn) i { font: 700 10.5px/16px inherit; font-style: normal; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--on); color: #14200a; text-align: center; }
+  :is(#mercadoBtn, #menuBtn) i:empty { display: none; }
 
   /* Notificações: aviso grande de shiny e banners no canto. O fundo não bloqueia os jogos. */
   #avisoShiny { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(8,6,14,.55); pointer-events: none; }
@@ -302,7 +305,7 @@
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
   body.simples #monitorPainel { flex: 1 !important; }
-  body.simples #huntsPainel, body.simples #huntsBtn, body.simples #mercadoPainel, body.simples #mercadoBtn, body.simples header .seg { display: none; }
+  body.simples #huntsPainel, body.simples #huntsBtn, body.simples #mercadoPainel, body.simples #mercadoBtn, body.simples #capturaPainel, body.simples #capturaBtn, body.simples header .seg { display: none; }
   .grid { flex: 1; display: grid; gap: 8px; padding: 2px 8px 8px; min-height: 0; }
   .grid.l-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
   .grid.l-1x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
@@ -358,6 +361,14 @@
   @keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
 
   .ram { height: 24px; padding: 0 4px; font-size: 11px; flex: none; font-variant-numeric: tabular-nums; cursor: default; color: var(--text-2); }
+  /* Menu do topo: liga e desliga os painéis da esquerda; fica aberto para escolher mais de um. */
+  #menuPaineis { position: fixed; z-index: 60; width: 210px; padding: 6px; display: grid; gap: 2px; border-radius: 14px; background: var(--glass-strong); border: 1px solid var(--stroke); box-shadow: 0 14px 40px rgba(0,0,0,.4); }
+  #menuPaineis[hidden] { display: none; }
+  #menuPaineis .btn { height: 34px; justify-content: flex-start; gap: 9px; border-color: transparent; background: transparent; box-shadow: none; border-radius: 9px; }
+  #menuPaineis .btn:hover { background: var(--hover); }
+  #menuPaineis .btn.active { background: var(--accent-soft); color: var(--accent-text); }
+  #menuPaineis .btn.active::after { content: "✓"; margin-left: auto; font-weight: 700; }
+  #menuPaineis hr { width: auto; margin: 3px 6px; border: 0; border-top: 1px solid var(--stroke); }
   #ramPainel { position: fixed; z-index: 60; width: 340px; padding: 14px 16px; border-radius: 14px; background: var(--glass-strong); color: var(--text); border: 1px solid var(--stroke); box-shadow: 0 14px 40px rgba(0,0,0,.4); font-size: 12.5px; line-height: 1.45; }
   #ramPainel[hidden] { display: none; }
   #ramPainel .tit { font-size: 15px; font-weight: 700; color: var(--accent-text); }
@@ -503,12 +514,8 @@
   <span class="spacer"></span>
   <button class="btn primary upd" id="updBtn" style="display:none"></button>
   <button class="btn" id="simplesBtn" title="Só os números: o jogo continua rodando, sem desenhar a tela"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg><span>Modo simples</span></button>
-  <div class="juntos" id="ferramentasAfk">
-    <button class="btn" id="monitorBtn" title="Números das 4 contas numa janela pequena"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Monitor</button>
-    <button class="btn" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Hunts</button>
-    <button class="btn" id="mercadoBtn" title="Filtros de shiny: mostra os anúncios que servem quando você abre o Mercado"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>Mercado<i></i></button>
-    <button class="btn" id="ferBtn" title="Box, comparador e ginásios do PokeAFK"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>Ferramentas</button>
-  </div>
+  <button class="btn" id="buscarUpd" title="Procurar uma versão nova do app"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg><span>Buscar atualização</span></button>
+  <div id="ferramentasAfk"><button class="btn" id="menuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="menuPaineis" title="Escolher os painéis que aparecem na esquerda"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="14" y="14" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/></svg>Menu<i></i></button></div>
   <div class="juntos">
     <button class="btn icon" id="muteAll"></button>
     <button class="btn icon" id="reloadAll" title="Recarregar todas"></button>
@@ -517,6 +524,14 @@
 </header>
 
 <div id="ramPainel" hidden></div>
+<div id="menuPaineis" hidden>
+  <button class="btn" id="monitorBtn" title="Números das 4 contas numa janela pequena"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Monitor</button>
+  <button class="btn" id="huntsBtn" title="Melhores caçadas para o Pokémon de cada conta"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Hunts</button>
+  <button class="btn" id="mercadoBtn" title="Filtros de shiny: mostra os anúncios que servem quando você abre o Mercado"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>Mercado<i></i></button>
+  <button class="btn" id="capturaBtn" title="Bolas jogadas, sorte acumulada e chance de captura de cada shiny"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h6M15 12h6"/><circle cx="12" cy="12" r="3"/></svg>Captura</button>
+  <hr>
+  <button class="btn" id="ferBtn" title="Box, comparador e ginásios do PokeAFK"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>Ferramentas</button>
+</div>
 <div id="avisoShiny" hidden></div>
 <div id="banners" hidden></div>
 <div id="menuJogo" hidden><button type="button"></button></div>
@@ -530,11 +545,13 @@
       <label class="row toggle">Fixar o Monitor<input type="checkbox" value="monitorPainel"></label>
       <label class="row toggle">Fixar as Hunts<input type="checkbox" value="huntsPainel"></label>
       <label class="row toggle">Fixar o Mercado<input type="checkbox" value="mercadoPainel"></label>
+      <label class="row toggle">Fixar a Captura<input type="checkbox" value="capturaPainel"></label>
       <p>O que está fixado fica sempre à mostra, um embaixo do outro. Os outros continuam como abas.</p>
     </div>
     <aside id="monitorPainel" hidden><iframe src="monitor.html" title="Monitor"></iframe></aside>
     <aside id="huntsPainel" hidden><iframe src="hunts.html" title="Melhores hunts"></iframe></aside>
     <aside id="mercadoPainel" hidden><iframe src="mercado.html" title="Filtros do Mercado"></iframe></aside>
+    <aside id="capturaPainel" hidden><iframe src="captura.html" title="Captura de shiny"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
   <main class="grid valor" id="valor"></main>
@@ -1288,7 +1305,20 @@ window.controleCelular?.aoMudar(mostrarCelular);
 window.aoMudarTelaCheia?.(v => document.body.classList.toggle('fs', v));
 window.energia?.manterTela(cfg.keepAwake);
 document.getElementById('monitorBtn').onclick = () => window.abrirMonitor?.();
-document.getElementById('ferBtn').onclick = () => window.ferramentas?.abrir();
+document.getElementById('ferBtn').onclick = () => { fecharMenu(); window.ferramentas?.abrir(); };
+const menuBtn = document.getElementById('menuBtn'), menuPaineis = document.getElementById('menuPaineis');
+function fecharMenu() { menuPaineis.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.classList.remove('active'); }
+menuBtn.onclick = () => {
+  if (!menuPaineis.hidden) return fecharMenu();
+  menuPaineis.hidden = false;
+  menuBtn.setAttribute('aria-expanded', 'true'); menuBtn.classList.add('active');
+  const r = menuBtn.getBoundingClientRect();
+  menuPaineis.style.left = Math.max(8, Math.min(r.left, innerWidth - menuPaineis.offsetWidth - 8)) + 'px';
+  menuPaineis.style.top = r.bottom + 8 + 'px';
+};
+document.addEventListener('pointerdown', (e) => { if (!menuPaineis.contains(e.target) && !menuBtn.contains(e.target)) fecharMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menuPaineis.hidden) { fecharMenu(); menuBtn.focus(); } });
+window.addEventListener('blur', fecharMenu);   // clique dentro de uma conta ou de um painel
 
 // Monitor preso na lateral: repassa os dados ao painel e os pedidos do painel ao app.
 const painel = document.getElementById('monitorPainel');
@@ -1459,11 +1489,13 @@ setTimeout(medirMemoria, 3000);
 const updBtn = document.getElementById('updBtn');
 const verBtn = document.getElementById('verBtn'), verInfo = document.getElementById('verInfo');
 const IC_DOWN = svg('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>');
+const buscarUpd = document.getElementById('buscarUpd');
 let novaVersao = null;
 
 function mostrarAtualizacao(v) {
   novaVersao = v;
   updBtn.style.display = '';
+  buscarUpd.style.display = 'none';   // o botão de atualizar toma o lugar
   updBtn.disabled = false;
   updBtn.innerHTML = IC_DOWN + `Atualizar para ${v}`;
   updBtn.title = `Versão ${v} disponível. Clique para baixar e instalar (o app reabre sozinho).`;
@@ -1487,14 +1519,21 @@ if (window.atualizador) {
     updBtn.innerHTML = IC_DOWN + (d.instalando ? 'Instalando…' : `Baixando ${d.pct}%`);
   });
   updBtn.onclick = instalarAtualizacao;
-  verBtn.onclick = async () => {
-    verBtn.disabled = true; verInfo.textContent = 'Verificando…';
-    const r = await window.atualizador.verificar();
-    verBtn.disabled = false;
-    if (r.erro) verInfo.textContent = 'Não deu para verificar: ' + r.erro;
+  // A mesma busca no topo e nas Configurações; o botão do topo mostra o resultado por alguns segundos.
+  const rotulo = buscarUpd.querySelector('span'), nomeBotao = rotulo.textContent;
+  let volta = null;
+  const buscar = async () => {
+    clearTimeout(volta);
+    verBtn.disabled = buscarUpd.disabled = true;
+    verInfo.textContent = 'Verificando…'; rotulo.textContent = 'Buscando…';
+    const r = await window.atualizador.verificar().catch(e => ({ erro: e.message }));
+    verBtn.disabled = buscarUpd.disabled = false;
+    if (r.erro) { verInfo.textContent = 'Não deu para verificar: ' + r.erro; rotulo.textContent = 'Não deu para buscar'; }
     else if (r.nova) mostrarAtualizacao(r.nova);
-    else verInfo.textContent = 'Você está na versão mais nova';
+    else { verInfo.textContent = 'Você está na versão mais nova'; rotulo.textContent = 'Já é a mais nova'; }
+    volta = setTimeout(() => { rotulo.textContent = nomeBotao; }, 4000);
   };
+  verBtn.onclick = buscarUpd.onclick = buscar;
 }
 </script>
 <script src="valoridle.js"></script>

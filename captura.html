@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://pokeafk.io; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Captura de shiny · IDLEhub</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: #30303d transparent; }
+  body { background: #14141b; color: #eceef3; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; padding: 8px; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+  button, input, select { background: #1f1f29; color: #eceef3; border: 1px solid #30303d; border-radius: 7px; padding: 4px 8px; font: inherit; min-width: 0; }
+  button { cursor: pointer; color: #b4b6c6; }
+  button:hover { border-color: #5a5a80; }
+  button:focus-visible, input:focus, select:focus { outline: 2px solid #a03cff; outline-offset: -1px; }
+  option { background: #1f1f29; color: #eceef3; }
+  .barra { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .barra b { flex: 1; font-size: 13px; }
+  .contas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 7px; }
+  .contas button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px; }
+  .contas button.on { color: #fff; background: linear-gradient(135deg, #8a2bff, #d13abf); border-color: transparent; }
+  .contas button.off { opacity: .5; }
+  .filtros { display: grid; grid-template-columns: 1fr 1.25fr .8fr; gap: 4px; margin-bottom: 7px; }
+  .fraco { color: #8b8d9c; } .ouro { color: #ffcb47; } .verde { color: #4fd68a; } .aviso { color: #ffb35c; }
+  .dica { color: #8b8d9c; font-size: 11px; margin-bottom: 7px; }
+  .caixa { background: #1c1c25; border: 1px solid #2c2c38; border-radius: 10px; padding: 9px 10px; margin-bottom: 7px; }
+  .topo { display: flex; gap: 8px; align-items: center; width: 100%; padding: 0; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left; }
+  .topo img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  .topo > span { flex: 1; min-width: 0; }
+  .topo b { font-size: 13px; }
+  .seta { flex: none !important; color: #8b8d9c; }
+  .quadros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 7px; }
+  .quadros div { background: #ffffff0a; border-radius: 7px; padding: 4px 7px; min-width: 0; }
+  .quadros small, .sorte small { display: block; color: #8b8d9c; font-size: 10.5px; }
+  .quadros b { font-size: 13px; }
+  .sorte { margin-top: 7px; }
+  .sorte .linha { display: flex; justify-content: space-between; }
+  .trilho { height: 6px; margin-top: 3px; border-radius: 99px; background: #ffffff14; overflow: hidden; }
+  .trilho i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #8a2bff, #ff6bd0); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+  th, td { padding: 3px 2px; text-align: right; border-top: 1px solid #2c2c38; }
+  th { color: #8b8d9c; font-weight: 500; border: 0; } th:first-child, td:first-child { text-align: left; }
+  tr.usa td { color: #d9b3ff; }
+  .junto { color: #8b8d9c; font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="barra"><b>Captura de shiny</b><button id="fechar" title="Fechar" aria-label="Fechar">×</button></div>
+<div class="contas" id="contas" role="tablist"></div>
+<div class="filtros">
+  <input id="busca" type="search" placeholder="Buscar" aria-label="Buscar Pokémon" autocomplete="off">
+  <select id="ordem" aria-label="Ordem"><option value="bolas">Mais bolas</option><option value="sorte">Maior sorte</option><option value="chance">Maior chance</option><option value="taxa">Maior taxa própria</option><option value="nome">Nome</option></select>
+  <select id="quantos" aria-label="Quantos mostrar"><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="0">Todos</option></select>
+</div>
+<p class="dica" id="dica"></p>
+<div id="lista"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (v, casas = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas });
+const pct = (v) => v >= 1 ? '100%' : v > 0 && v < 0.0001 ? 'menos de 0,01%' : num(v * 100, v >= 0.1 ? 1 : 2) + '%';
+const BOLAS = { 'poke-ball': 'Poké Ball', 'great-ball': 'Great Ball', 'net-ball': 'Net Ball', 'ultra-ball': 'Ultra Ball', 'afk-ball': 'AFK Ball' };
+const CALC = ['', 'Calculadora Simples', 'Calculadora Intermediária', 'Calculadora Avançada'];
+const pedir = (d) => parent.postMessage(d, '*');
+const opcao = (nome, valor) => pedir({ fazer: 'opcao', nome, valor });
+const abertos = new Set();
+let E = null;
+
+// A bola que vale no cartão: a que o usuário mais jogou nesse shiny.
+const bolaDe = (p) => p.bolas[0]?.bola in BOLAS ? p.bolas[0].bola : 'afk-ball';
+const taxa = (p) => p.jogadas ? p.capturas / p.jogadas : 0;
+const NOTA = { bolas: p => p.jogadas, taxa, sorte: p => p.chances?.[bolaDe(p)]?.sorte ?? 0, chance: p => p.chances?.[bolaDe(p)]?.chance ?? 0 };
+
+function detalhes(p, c) {
+  const jogadas = Object.fromEntries(p.bolas.map(b => [b.bola, b]));
+  const linhas = Object.keys(BOLAS).map(b => ({ b, j: jogadas[b], x: p.chances?.[b] })).filter(l => l.j || l.x);
+  return `<table><tr><th>Bola</th><th>Jogadas</th><th>Taxa</th>${p.chances ? `<th>Próxima</th><th>Média</th>${c.nivel >= 2 && c.vip ? '<th>Garantia</th>' : ''}` : ''}</tr>${linhas.map(({ b, j, x }) =>
+    `<tr class="${b === bolaDe(p) ? 'usa' : ''}"><td>${BOLAS[b]}</td><td>${j ? num(j.jogadas) : '—'}</td><td>${j ? pct(j.capturas / j.jogadas) : '—'}</td>${p.chances ? `<td>${x ? pct(x.chance) : '—'}</td><td>${x ? '≈ ' + num(x.media) : '—'}</td>${c.nivel >= 2 && c.vip ? `<td>${x?.garantia ? num(x.garantia) : '—'}</td>` : ''}` : ''}</tr>`).join('')}</table>
+    ${p.vistos !== null ? `<div class="junto">Shinies vistos: ${num(p.vistos)}</div>` : ''}`;
+}
+function cartao(p, c) {
+  const b = bolaDe(p), x = p.chances?.[b], aberto = abertos.has(p.dex);
+  return `<section class="caixa"><button class="topo" data-dex="${p.dex}" aria-expanded="${aberto}"><img src="${esc(E.arte)}${p.dex}s.png" alt="">
+    <span><b>${esc(p.nome)}</b><br><span class="fraco">${num(p.jogadas)} ${p.jogadas === 1 ? 'bola jogada' : 'bolas jogadas'} · ${num(p.capturas)} ${p.capturas === 1 ? 'captura' : 'capturas'}</span>${p.atrasado ? ' <span class="aviso" title="Você jogou bolas depois da última contagem">+</span>' : ''}</span><span class="seta">${aberto ? '▴' : '▾'}</span></button>
+    ${x ? `<div class="sorte"><div class="linha"><span class="fraco">${c.vip ? 'Sorte acumulada' : 'Sorte guardada (só vale com VIP)'}</span><b>${pct(x.sorte)}</b></div><div class="trilho"><i style="width:${Math.min(100, x.sorte * 100)}%"></i></div></div>` : ''}
+    <div class="quadros"><div><small>Taxa própria</small><b>${p.jogadas ? pct(taxa(p)) : '—'}</b></div>
+    ${x ? `<div title="Com ${BOLAS[b]}"><small>Próxima bola</small><b class="ouro">${pct(x.chance)}</b></div>${x.garantia ? `<div title="Com ${BOLAS[b]}"><small>Garantida em até</small><b class="verde">${num(x.garantia)}</b></div>` : `<div title="Com ${BOLAS[b]}"><small>Média que falta</small><b>≈ ${num(x.media)}</b></div>`}` : ''}</div>
+    ${aberto ? detalhes(p, c) : ''}</section>`;
+}
+function mostrar() {
+  const { cfg, contas } = E, c = contas[cfg.conta];
+  if (!c) return;
+  $('contas').innerHTML = contas.map((x, i) => `<button role="tab" data-conta="${i}" aria-selected="${i === cfg.conta}" class="${i === cfg.conta ? 'on' : x.situacao === 'desligada' ? 'off' : ''}" title="${esc(x.nome || 'Conta ' + (i + 1))}">C${i + 1}</button>`).join('');
+  $('ordem').value = cfg.ordem; $('quantos').value = cfg.quantos;
+  if (c.situacao !== 'pronto') {
+    $('dica').textContent = '';
+    $('lista').innerHTML = `<div class="caixa fraco">${c.situacao === 'desligada' ? 'Esta conta está desligada.' : 'Esperando a conta entrar no jogo…'}</div>`;
+    return;
+  }
+  const dica = [`<b>${esc(c.nome)}</b>`];
+  if (c.nivel) dica.push(CALC[c.nivel], `bônus de captura ×${num(c.bonus, 2)}`);
+  if (c.nivel === null && !c.erro) dica.push('calculando as chances…');
+  let texto = dica.join(' · ') + '.';
+  if (c.nivel === 0) texto += ' Sem calculadora na Bolsa, o jogo só mostra as bolas e a taxa própria. A Simples (₽250 mil, 5º andar da loja de Celadon) libera a sorte e as chances.';
+  if (c.erro) texto += ` <span class="aviso">Não deu para calcular as chances: ${esc(c.erro)}.</span>`;
+  texto += c.lidoEm ? ` Bolas contadas às ${new Date(c.lidoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : ' A contagem de bolas ainda não chegou.';
+  if (!c.lidoEm || c.lista.some(p => p.atrasado)) texto += ' <span class="aviso">Para atualizar a contagem, abra "Gerenciar captura" no jogo.</span>';
+  $('dica').innerHTML = texto;
+  const q = $('busca').value.trim().toLowerCase();
+  const nota = NOTA[cfg.ordem], porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+  const todos = c.lista.filter(p => !q || p.nome.toLowerCase().includes(q)).sort((a, b) => (nota ? nota(b) - nota(a) : 0) || porNome(a, b));
+  const lista = cfg.quantos ? todos.slice(0, cfg.quantos) : todos;
+  $('lista').innerHTML = lista.map(p => cartao(p, c)).join('') + (todos.length > lista.length ? `<p class="dica">Mostrando ${lista.length} de ${todos.length}.</p>` : '')
+    || `<div class="caixa fraco">${q ? 'Nenhum shiny com esse nome.' : 'Nenhuma bola jogada em shiny nesta conta ainda.'}</div>`;
+}
+// Só redesenha quando algo muda: o estado chega a cada 5 segundos.
+let ultimo = '';
+window.addEventListener('message', (e) => {
+  if (e.source !== parent || !e.data?.cfg) return;
+  const texto = JSON.stringify(e.data);
+  if (texto === ultimo) return;
+  ultimo = texto; E = e.data; mostrar();
+});
+$('contas').onclick = (e) => { const b = e.target.closest('[data-conta]'); if (b) { abertos.clear(); opcao('conta', Number(b.dataset.conta)); } };
+$('lista').onclick = (e) => {
+  const dex = Number(e.target.closest('[data-dex]')?.dataset.dex);
+  if (!dex) return;
+  if (!abertos.delete(dex)) abertos.add(dex);
+  mostrar();
+};
+$('busca').oninput = () => E && mostrar();
+$('ordem').onchange = (e) => opcao('ordem', e.target.value);
+$('quantos').onchange = (e) => opcao('quantos', Number(e.target.value));
+$('fechar').onclick = () => pedir({ fazer: 'fechar' });
+new ResizeObserver(() => pedir({ fazer: 'altura', valor: document.body.offsetHeight })).observe(document.body);
+pedir({ fazer: 'pronto' });
+</script>
+</body>
+</html>

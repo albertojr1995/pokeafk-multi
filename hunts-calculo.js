@@ -21,7 +21,7 @@ function exportarFuncoes(fonte) {
   const bonus = varBonus && new RegExp(`(?<![\\w$])${escapar(varBonus)}=([\\w$]+)\\(`).exec(corpo)?.[1];
   const carregar = new RegExp(`function ([\\w$]+)\\([\\w$]+\\)\\{return [^{}]{0,250}?(?<![\\w$])${escapar(montar)}\\(`).exec(fonte)?.[1];
   if (!(acessivel && calcular && bonus && carregar)) return null;
-  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}${exportarTravas(fonte, acessivel)}${exportarFuria(fonte)}};` + exportarLuta(fonte, calcular);
+  return `\n;globalThis.__pk={acessivel:${acessivel},bonus:${bonus},calcular:${calcular},mapa:${carregar}${exportarTravas(fonte, acessivel)}${exportarFuria(fonte)}};` + exportarLuta(fonte, calcular) + exportarCaptura(fonte);
 }
 
 // O que a conta de "acessível" do jogo deixa de fora, mas o mapa dele confere:
@@ -58,6 +58,19 @@ function exportarLuta(fonte, calcular) {
   const conta = dano ? fonte.slice(fonte.indexOf(`function ${dano}(`)).slice(0, 900) : '';
   const intervalo = /=([\w$]+)\([\w$]+\.stats\.spe,[\w$]+\.lv\)/.exec(conta)?.[1], recarga = /,cd:([\w$]+)\([\w$]+\.id,/.exec(conta)?.[1];
   return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${intervalo && recarga ? `,intervalo:${intervalo},recarga:${recarga}` : ''}${comForma ? `,comForma:${comForma}` : ''}};` : '';
+}
+
+// Para o painel Captura: a conta da calculadora do jogo (Gerenciar captura), com a sorte e os bônus.
+// Se o formato mudar, só esse painel fica sem as chances.
+function exportarCaptura(fonte) {
+  const [, bolas, estimar] = /=([\w$]+)\.map\([\w$]+=>\(\{ball:[\w$]+,estimate:([\w$]+)\(\{dex:/.exec(fonte) || [];
+  const [, gasto, chave] = /\{spent:[\w$]+,rule:[\w$]+\}=([\w$]+)\([\w$]+,([\w$]+)\([\w$]+\.dex,[\w$]+\)\)/.exec(fonte) || [];
+  const [, tag, bonus] = /=([\w$]+)\(([\w$]+)\([\w$]+\.vipUntil,[\w$]+\.boosts,[\w$]+,void 0,void 0,void 0,[\w$]+\)\.capture,[\w$]+\.discordTag\)/.exec(fonte) || [];
+  const sorteVale = /=([\w$]+)\([\w$]+\.vipUntil,[\w$]+\),[\w$]+=[\w$]+\.map\([\w$]+=>\(\{ball:[\w$]+,estimate:/.exec(fonte)?.[1];
+  const [, calculadora, especie] = /const [\w$]+=([\w$]+)\([\w$]+\),[\w$]+=([\w$]+)\([\w$]+\.dex\);if\(![\w$]+\)return"";if\(![\w$]+\)return`<section class="cmg-calc-panel/.exec(fonte) || [];
+  const mundo = /function [\w$]+\(([\w$]+)\)\{([\w$]+)\(\1\?\?\[\]\),[\w$]+\(\)\}/.exec(fonte)?.[2];   // bônus mundiais; opcional
+  return bolas && estimar && gasto && bonus && sorteVale && calculadora
+    ? `\n;globalThis.__pkc={bolas:${bolas},estimar:${estimar},gasto:${gasto},chave:${chave},tag:${tag},bonus:${bonus},sorteVale:${sorteVale},calculadora:${calculadora},especie:${especie}${mundo ? `,mundo:${mundo}` : ''}};` : '';
 }
 
 // Os times dos ginásios e da Liga de Sinnoh ficam guardados dentro de um arquivo do jogo, sem serem exportados.

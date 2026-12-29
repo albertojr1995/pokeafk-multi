@@ -1,8 +1,8 @@
-// Lateral do PokeAFK: Monitor, Hunts e Mercado viram abas. O que for fixado fica sempre à mostra, um embaixo do
+// Lateral do PokeAFK: Monitor, Hunts, Mercado e Captura viram abas. O que for fixado fica sempre à mostra, um embaixo do
 // outro, e a lateral inteira rola; os demais continuam como abas.
 (() => {
   const lateral = document.getElementById('lateral'), abas = document.getElementById('lateralAbas'), ajustes = document.getElementById('lateralAjustes');
-  const PAINEIS = [['monitorPainel', 'Monitor', 'monitorBtn'], ['huntsPainel', 'Hunts', 'huntsBtn'], ['mercadoPainel', 'Mercado', 'mercadoBtn']]
+  const PAINEIS = [['monitorPainel', 'Monitor', 'monitorBtn'], ['huntsPainel', 'Hunts', 'huntsBtn'], ['mercadoPainel', 'Mercado', 'mercadoBtn'], ['capturaPainel', 'Captura', 'capturaBtn']]
     .map(([id, nome, botao]) => ({ id, nome, botao, el: document.getElementById(id) }));
   const salvo = store.get(key('lateral'), {}) || {};
   const cfg = { aba: salvo.aba || 'monitorPainel', fixos: Array.isArray(salvo.fixos) ? salvo.fixos : [] };
@@ -40,7 +40,7 @@
     gravar(); desenhar();
   });
 
-  // Botão do topo: se o painel está aberto noutra aba, traz para a frente em vez de fechar.
+  // Botão do Menu: se o painel está aberto noutra aba, traz para a frente em vez de fechar.
   document.addEventListener('click', (e) => {
     const p = PAINEIS.find(x => e.target.closest?.('#' + x.botao));
     if (!p) return;
