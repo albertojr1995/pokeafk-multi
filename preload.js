@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('mercadoApp', {
   salvar: (f) => ipcRenderer.send('mercado:salvar', f),
   remover: (id) => ipcRenderer.send('mercado:remover', id),
   especies: () => ipcRenderer.invoke('mercado:especies'),
+  recomendar: (dex, alvo) => ipcRenderer.invoke('mercado:recomendar', dex, alvo),
 });
 
 contextBridge.exposeInMainWorld('conforto', {

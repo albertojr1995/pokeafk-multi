@@ -53,6 +53,36 @@ function precoServe(f, a) {
 const serve = (f, a) => a.shiny && a.dex === f.dex && a.lv >= f.lvMin && a.lv <= f.lvMax
   && (f.nature === null || a.nature === f.nature) && f.ivs.every((v, i) => (a.ivs[i] ?? -1) >= v) && precoServe(f, a);
 
+// Filtro recomendado: transforma o peso de cada IV (de ferramentas-pagina.js) no mínimo para valer a compra.
+// Todo shiny novo já tem pelo menos 133 de IV total (média 22), então o mínimo precisa ficar acima disso no que importa.
+// A natureza fica de fora: troca-se com menta (decisão do usuário); o IV não muda.
+// O piso é só do total: um IV sozinho pode vir 0 (o usuário tem um Charizard com 0 de HP).
+const PISO_SHINY = 133, DEGRAUS = [[1, 28], [0.7, 25], [0.4, 20]], RARO_DEMAIS = 15;
+function ivsMinimos(pesos, ataque) {
+  const maior = Math.max(...pesos), forte = { physical: 1, special: 3 }[ataque];
+  const ivs = pesos.map(p => (maior > 0 ? DEGRAUS.find(([parte]) => p >= maior * parte)?.[1] || 0 : 0));
+  if (ivs[forte]) ivs[forte] = Math.max(25, ivs[forte]);   // o ataque dele decide a velocidade da caçada
+  // Exigir muito deixaria o filtro vazio: afrouxa do menos importante para o mais importante.
+  const ordem = [0, 1, 2, 3, 4, 5].filter(i => ivs[i] && i !== forte).sort((a, b) => pesos[a] - pesos[b]);
+  for (const i of ordem) {
+    if ((umEmCada(ivs) ?? Infinity) <= RARO_DEMAIS || ivs.filter(Boolean).length < 2) break;
+    ivs[i] = ivs[i] > 20 ? 20 : 0;
+  }
+  return ivs;
+}
+// De cada quantos shinies novos um passa nestes mínimos: sorteio com semente fixa, para o número não mudar à toa.
+let amostra = null;
+function umEmCada(ivs) {
+  if (!amostra) {
+    amostra = [];
+    let s = 7;
+    const sorte = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return Math.floor(s / 4294967296 * 32); };
+    while (amostra.length < 6000) { const v = [sorte(), sorte(), sorte(), sorte(), sorte(), sorte()]; if (v.reduce((a, b) => a + b) >= PISO_SHINY) amostra.push(v); }
+  }
+  const passa = amostra.filter(v => v.every((x, i) => x >= ivs[i])).length;
+  return passa ? Math.max(1, Math.round(amostra.length / passa)) : null;
+}
+
 // Anúncios de Pokémon numa mensagem do jogo; null se ela não é do Mercado.
 // `espera`: o jogo segura alguns anúncios novos por um instante antes de mostrar, e aqui também esperam.
 function lerMercado(m) {
@@ -118,4 +148,4 @@ function metasFeitas(me, i, metas) {
   return abertas.filter(m => todos.get(m.uid)?.lv >= m.nivel).map(m => { m.feita = true; return avisoMeta(todos.get(m.uid), m.nivel); });
 }
 
-module.exports = { TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, shiniesNovos, foto, mudancas, metasFeitas };
+module.exports = { ivsMinimos, umEmCada, TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, shiniesNovos, foto, mudancas, metasFeitas };

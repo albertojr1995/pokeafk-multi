@@ -11,7 +11,7 @@ const R = require('./alertas-regras');
 const ACHADO_MS = 60 * 60000;    // um anúncio não visto de novo some depois disso
 const MAX_BANNERS = 30;
 
-let monitor = null, montar = null, principal = null;
+let monitor = null, montar = null, pesosDeIv = null, principal = null;
 let cfg = null, vistos = {}, abertos = [];     // abertos: avisos na tela; os de shiny ficam guardados até fechar
 const fotos = [null, null, null, null], listas = [null, null, null, null];
 const achados = new Map();       // id do anúncio -> anúncio
@@ -111,7 +111,8 @@ function mensagem(i, m) {
 
 const daTela = (f) => (e, ...args) => { if (principal && e.sender === principal.webContents) return f(...args); };
 
-module.exports = function alertas(m, montarPokemon) {
+module.exports = function alertas(m, montarPokemon, p) {
+  pesosDeIv = p;
   monitor = m; montar = montarPokemon;
   monitor.aoMensagem(mensagem);
   monitor.aoDesligar(() => { fotos.fill(null); listas.fill(null); enviarMercado(); });
@@ -154,6 +155,20 @@ module.exports = function alertas(m, montarPokemon) {
   }));
   ipcMain.on('mercado:remover', daTela((id) => { cfg.filtros = ler().filtros.filter(f => f.id !== id); gravar(); enviarMercado(); }));
   ipcMain.handle('mercado:especies', daTela(() => Object.entries(usarDados().especies).map(([dex, v]) => [Number(dex), v[0]])));
+
+  // IVs mínimos para um Pokémon valer a compra, pela conta do próprio jogo. Vale até fechar o app.
+  const prontos = new Map();
+  ipcMain.handle('mercado:recomendar', daTela(async (dex, alvo) => {
+    const k = `${dex}:${alvo || ''}`;
+    try {
+      if (!usarDados().especies[dex]) throw new Error('não achei esse Pokémon');
+      if (!prontos.has(k)) {
+        const r = await pesosDeIv(dex, alvo), ivs = R.ivsMinimos(r.pesos, r.ataque);
+        prontos.set(k, { ivs, pesos: r.pesos, umEm: R.umEmCada(ivs), natureza: r.natureza, ataque: r.ataque, final: r.final, finais: r.finais.map(n => [n, especie(n)]) });
+      }
+      return prontos.get(k);
+    } catch (e) { return { erro: e.message }; }
+  }));
 
   app.whenReady().then(() => {
     ler();

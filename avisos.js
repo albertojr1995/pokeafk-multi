@@ -142,9 +142,10 @@
   });
   quadro.addEventListener('load', passar);
   botao.onclick = () => api.abrir();
-  window.addEventListener('message', (e) => {
+  window.addEventListener('message', async (e) => {
     if (e.source !== quadro.contentWindow) return;
-    const { fazer, filtro, id } = e.data || {};
+    const { fazer, filtro, id, dex, alvo } = e.data || {};
+    if (fazer === 'recomendar') quadro.contentWindow.postMessage({ recomendado: await api.recomendar(dex, alvo), dex }, '*');
     if (fazer === 'pronto') passar();
     if (fazer === 'salvar') api.salvar(filtro);
     if (fazer === 'remover') api.remover(id);

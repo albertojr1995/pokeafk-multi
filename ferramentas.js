@@ -203,5 +203,5 @@ module.exports = function ferramentas(m) {
       if (win.webContents.getURL().endsWith('/index.html')) win.on('closed', () => { janela?.close(); calculo.fechar(); });
     });
   });
-  return { montar };
+  return { montar, pesosDeIv: (dex, alvo) => chamar(`window.__fer.pesosDeIv(${Number(dex)}, ${Number(alvo) || 0})`) };
 };

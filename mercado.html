@@ -42,6 +42,10 @@
   .par label.liga { display: flex; gap: 5px; align-items: center; margin-top: 0; }
   form .ivs input { padding: 4px 2px; text-align: center; }
   form .ivs label { margin: 0; text-align: center; font-size: 10px; }
+  .rec { margin-top: 10px; padding: 8px 9px; border-radius: 8px; background: #a03cff1c; border: 1px solid #a03cff66; }
+  .rec .linha { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .rec p { margin-top: 5px; color: #b4b6c6; font-size: 11px; }
+  form .rec select { width: auto; margin: 0; padding: 2px 4px; font-size: 11px; }
   .pe { display: flex; gap: 6px; margin-top: 11px; } .pe button { flex: 1; padding: 6px; }
   #erro { color: #ff7b7b; margin-top: 6px; }
 </style>
@@ -56,6 +60,7 @@
     <div><label class="liga"><input type="checkbox" id="gOn"> Máximo em gemas</label><input id="gMax" inputmode="numeric" placeholder="qualquer"></div>
     <div><label class="liga"><input type="checkbox" id="oOn"> Máximo em dinheiro (₽)</label><input id="oMax" inputmode="numeric" placeholder="qualquer"></div>
   </div>
+  <div id="rec" class="rec" hidden aria-live="polite"></div>
   <div class="campo">IV mínimo de cada atributo (0 = qualquer)<div class="ivs" id="fIvs"></div></div>
   <label>Natureza<select id="fNat"></select></label>
   <div class="par"><label>Nível mínimo<input id="lMin" inputmode="numeric" placeholder="1"></label><label>Nível máximo<input id="lMax" inputmode="numeric" placeholder="1000"></label></div>
@@ -112,7 +117,32 @@ function abrirForm(f) {
   $('lMin').value = f && f.lvMin > 1 ? f.lvMin : ''; $('lMax').value = f && f.lvMax < 1000 ? f.lvMax : '';
   $('erro').textContent = '';
   $('form').hidden = false; $('fPoke').focus();
+  recDex = 0; recomendar();
 }
+// Filtro recomendado: o app calcula ao escolher o Pokémon; só entra no filtro quando o usuário clica em Usar.
+let rec = null, recDex = 0;
+const especieEscrita = () => { const n = $('fPoke').value.trim().toLowerCase(); return E.especies?.find(([, x]) => x.toLowerCase() === n); };
+function recomendar(alvo) {
+  const achou = especieEscrita();
+  if (achou && achou[0] === recDex && !alvo && !rec?.erro) return;
+  rec = null; recDex = achou?.[0] || 0;
+  $('rec').hidden = !achou;
+  if (!achou) return;
+  $('rec').innerHTML = '<span class="fraco">Calculando o filtro recomendado…</span>';
+  pedir({ fazer: 'recomendar', dex: recDex, alvo });
+}
+function mostrarRec() {
+  if (rec.erro) { $('rec').innerHTML = `<span class="fraco">Não deu para calcular o recomendado: ${esc(rec.erro)}</span>`; return; }
+  const ordem = rec.ivs.map((v, i) => ({ v, i })).filter(o => o.v).sort((a, b) => rec.pesos[b.i] - rec.pesos[a.i]);
+  const final = rec.finais.find(([n]) => n === rec.final)[1], evolui = rec.final !== recDex || rec.finais.length > 1;
+  $('rec').innerHTML = `<div class="linha"><b>Recomendado</b><button type="button" class="forte" id="recUsar">Usar</button></div>
+    <div>${ordem.map(o => `${ATR[o.i]} <b>${o.v}+</b>`).join(' · ')}</div>
+    ${rec.finais.length > 1 ? `<p>Pensado para evoluir para <select id="recAlvo" aria-label="Evolução">${rec.finais.map(([n, x]) => `<option value="${n}" ${n === rec.final ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></p>` : evolui ? `<p>Pensado para quando virar ${esc(final)}.</p>` : ''}
+    <p>${rec.umEm ? `Cerca de 1 em cada ${rec.umEm} shinies passa. ` : ''}Nos outros IVs, qualquer valor serve. Natureza ideal: ${esc(natureza(rec.natureza))}, que dá para buscar depois com menta.</p>`;
+  $('recUsar').onclick = () => { document.querySelectorAll('[data-iv]').forEach((x, i) => { x.value = rec.ivs[i]; }); $('fNat').value = ''; };
+  if ($('recAlvo')) $('recAlvo').onchange = (e) => recomendar(Number(e.target.value));
+}
+$('fPoke').addEventListener('input', () => recomendar());
 for (const k of ['g', 'o']) $(k + 'Max').oninput = (e) => { const n = digitos(e.target.value); e.target.value = n ? num(n) : ''; $(k + 'On').checked = n > 0; };
 $('fIvs').addEventListener('focusin', (e) => e.target.select?.());
 $('novo').onclick = () => abrirForm();
@@ -136,7 +166,9 @@ $('form').onsubmit = (e) => {
   $('form').hidden = true;
 };
 window.addEventListener('message', (e) => {
-  if (e.source !== parent || !e.data?.filtros) return;
+  if (e.source !== parent) return;
+  if (e.data?.recomendado) { if (e.data.dex === recDex) { rec = e.data.recomendado; mostrarRec(); } return; }
+  if (!e.data?.filtros) return;
   E = e.data;
   if (vazio && E.especies) {
     vazio = false;

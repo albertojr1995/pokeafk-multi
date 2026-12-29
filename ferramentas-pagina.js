@@ -526,6 +526,39 @@ module.exports = `
 
     return { atuais: atuais.map(mostrar), farm: farm.map(mostrar), batalha: batalha.map(mostrar), ganhoFarm, ganhoBatalha, ataque: o.forte || 'misto' };
   }
+  // ---- Quanto cada IV pesa numa espécie, para o filtro recomendado do Mercado ----
+  // IV e natureza passam na evolução: a conta é feita com a forma final (ou com a escolhida em "alvo").
+  function finaisDe(dex, visto = new Set()) {
+    if (visto.has(dex) || !x().especie(dex)) return [];
+    visto.add(dex);
+    const r = (x().especie(dex).evolutions || []).flatMap(ev => finaisDe(ev.into, visto));
+    return r.length ? [...new Set(r)] : [dex];
+  }
+  const NIVEL_PESO = 250;
+  async function pesosDeIv(dex, alvo) {
+    const finais = finaisDe(dex), total = (n) => soma(CHAVES.map(k => x().especie(n).base[k]));
+    if (!finais.length) throw new Error('não achei esse Pokémon no jogo');
+    const final = finais.includes(alvo) ? alvo : finais.reduce((a, b) => (total(b) > total(a) ? b : a));
+    const d = await carregar(), base = { uid: 'x', dex: final, lv: NIVEL_PESO, shiny: true, ivs: Array(6).fill(IV_COMPRA), nature: 0, starSign: 0 };
+    const g = await golpesDe({ ...base, moves: [] }, []), farm = g.farm.map(m => m.id), batalha = g.batalha.map(m => m.id);
+    const times = d.regioes.flatMap(r => [...(r.gyms || []), ...(r.league || [])]).flatMap(o => d.times[o.trainer]?.party || []);
+    const alvos = times.filter((_, i) => i % Math.ceil(times.length / 24) === 0).map(e => ({ l: noNivel(e.dex, NIVEL_PESO), moves: e.moves?.length ? e.moves : golpesDoNivel(x().especie(e.dex), NIVEL_PESO) }));
+    const campo = cacadasDoNivel(NIVEL_PESO), log = (v) => (v > 0 ? Math.log(v) : 0);
+    // Em logaritmo, para somar ganhos em porcentagem: [ginásios e PvP, caçadas]. Imune a um lado não entra.
+    const notas = (ivs, nature) => {
+      const p = { ...base, ivs, nature }, eu = montar(p).lutador;
+      const luta1 = soma(alvos.map(e => log(danoMeu({ d, desvio: 0.4 }, eu, e.l, batalha)) - log(luta.ritmo(golpesEm(d, e.l, eu, e.moves, () => 0), true) / eu.stats.hp))) / alvos.length;
+      const caca = (aperto) => soma(campo.hunts.map(h => { try { const r = globalThis.__pk.calcular({ ...p, moves: farm, lv: Math.round(NIVEL_PESO * aperto) }, h, NIVEL_PESO, { xp: 1, drop: 1 }); return r.xpHour * Math.min(1, 0.5 / r.hurt) || 0; } catch { return 0; } }));
+      return [luta1, farm.length ? log(caca(APERTO)) + log(caca(1)) : 0];
+    };
+    const zero = notas(Array(6).fill(0), 0);
+    const ganhos = CHAVES.map((_, i) => notas(Array(6).fill(0).with(i, 31), 0).map((v, k) => Math.max(0, v - zero[k])));
+    const parte = [0, 1].map(k => soma(ganhos.map(g => g[k])));
+    const pesos = ganhos.map(g => soma(g.map((v, k) => (parte[k] > 0 ? v / parte[k] : 0))));
+    const meio = Array(6).fill(IV_COMPRA), neutra = notas(meio, 0);
+    const naturezas = Array.from({ length: 25 }, (_, n) => ({ n, v: soma(notas(meio, n).map((v, k) => (parte[k] > 0 ? (v - neutra[k]) / parte[k] : 0))) }));
+    return { final, finais, pesos, ataque: g.ataque, natureza: naturezas.reduce((a, b) => (b.v > a.v + 1e-9 ? b : a)).n };
+  }
   // O jogo só devolve dano "em área" para os golpes que acertam vários alvos (cone, círculo, área e feixe).
   const areas = new Map();
   function pegaArea(m) {
@@ -644,6 +677,7 @@ module.exports = `
     compras,
     meta,
     golpesDe,
+    pesosDeIv,
   };
   return true;
 })()
