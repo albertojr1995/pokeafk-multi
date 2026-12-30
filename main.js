@@ -329,11 +329,23 @@ const avisarJanela = (canal, dados) => BrowserWindow.getAllWindows().forEach(w =
 
 // A versão mais nova pela página pública, que não entra no limite de 60 consultas por hora da API. Esse limite é por
 // endereço de internet, que a operadora do usuário divide com outros clientes. Só lê: nada de login.
+// O número vem do redirecionamento (net.request): no net.fetch do Electron, o `url` da resposta chega vazio.
+function destinoDe(url) {
+  return new Promise((res, rej) => {
+    const req = net.request({ url, method: 'HEAD', redirect: 'manual', cache: 'no-store' });
+    const limite = setTimeout(() => { req.abort(); rej(new Error('demorou demais')); }, 20000);
+    const fim = (f, v) => { clearTimeout(limite); f(v); };
+    req.setHeader('User-Agent', 'IDLEhub');
+    req.on('redirect', (_status, _metodo, destino) => { fim(res, destino); req.abort(); });
+    req.on('response', (r) => { r.on('error', () => {}); r.resume?.(); fim(rej, new Error(`sem redirecionamento (${r.statusCode})`)); });
+    req.on('error', (e) => fim(rej, e));
+    req.end();
+  });
+}
 async function versaoPelaPagina() {
   const semCache = { cache: 'no-store', headers: { 'User-Agent': 'IDLEhub' }, signal: AbortSignal.timeout(20000) };
-  const r = await net.fetch(`https://github.com/${REPO}/releases/latest`, { method: 'HEAD', ...semCache });
-  const tag = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(r.url)?.[1];
-  if (!r.ok || !tag) throw new Error('página de versões mudou');
+  const tag = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(await destinoDe(`https://github.com/${REPO}/releases/latest`))?.[1];
+  if (!tag) throw new Error('página de versões mudou');
   if (!maisNova(tag, VERSAO)) return { tag_name: tag, assets: [] };
   const v = tag.slice(1), nome = isMac ? `IDLEhub-${v}-arm64-mac.zip` : `IDLEhub-Setup-${v}.exe`;   // os nomes do package.json
   const url = `https://github.com/${REPO}/releases/download/${tag}/${nome}`;
@@ -344,7 +356,7 @@ async function versaoPelaPagina() {
 
 async function verificarAtualizacao() {
   try {
-    let rel = await versaoPelaPagina().catch(() => null);
+    let rel = await versaoPelaPagina().catch((e) => { registrar(`atualização: página de versões falhou (${e.message}); tentando a API`); return null; });
     if (!rel) {   // reserva: a API, com o limite dela
       const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { 'User-Agent': 'IDLEhub', Accept: 'application/vnd.github+json' },
