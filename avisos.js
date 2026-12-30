@@ -10,6 +10,7 @@
     casal: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/>',
     voto: '<path d="m9 12 2 2 4-4"/><path d="M5 7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v12H5z"/><path d="M22 19H2"/>',
     ovo: '<path d="M12 22c4.2 0 7-2.9 7-7.5C19 9 15.5 2 12 2S5 9 5 14.5C5 19.1 7.8 22 12 22z"/>',
+    casa: '<path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
     meta: '<path d="M4 22V4a1 1 0 0 1 1-1h14l-3 5 3 5H4"/>',
   };
   const svg = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
@@ -56,6 +57,7 @@
     ['ovo', 'Ovo pronto', 'Terminou de chocar na incubadora'],
     ['casal', 'Casal disponível', 'O Criador terminou e já dá para cruzar de novo'],
     ['voto', 'Voto liberado', 'Já dá para votar no TopIdle'],
+    ['casa', 'Semana da casa', 'Um dia antes de vencer e quando vencer'],
   ];
   const TEMPOS = [[1, '1 minuto'], [5, '5 minutos'], [10, '10 minutos'], [0, 'Até eu fechar']];
   let c = null, pokes = [], pedido = 0;

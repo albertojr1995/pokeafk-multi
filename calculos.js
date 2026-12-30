@@ -31,6 +31,8 @@ function juntarEquipe(lista, m) {
 // sai; até lá o Analisador traz { uid, got: ganho na sessão, all: juntado desde que entrou no dojo }.
 const PARTE_DOJO = [0.5, 0.55, 0.6, 0.7];   // por espaço do Mestre; o Treino Intensivo dá 100%
 const TIPOS_CASA = ['comum', 'incomum', 'rara', 'lendaria'];
+const TAXA_CASA = [1e6, 2e6, 4e6, 8e6];     // por semana, na mesma ordem
+const AVISO_CASA_MS = 24 * 3600 * 1000;     // avisa um dia antes, como o jogo
 const chaveDojo = (uid) => 'dojo:' + uid;
 const xpDoDojo = (c, uid) => (c.sessao?.dojo?.uid === uid ? c.sessao.dojo : null);
 
@@ -47,11 +49,20 @@ function alunoDoDojo(c) {
   return { ...mon, exp, lv, maximo, situacao: lv >= maximo ? 'maximo' : lv >= teto ? 'espera' : null };
 }
 
-// Quanto do XP do principal o aluno recebe; null se não dá para saber. O espaço comprado só vale se couber na casa,
-// e o tipo da casa só chega quando o usuário abre a janela do Mestre (nunca pedir por ele).
+// A semana da casa: vencida, os recursos param (o aluno do dojo deixa de aprender, a não ser no Treino Intensivo).
+// null sem casa ou sem data. A renovação do jogo só cobra quando o usuário entra em casa ou usa um recurso.
+function semanaDaCasa(me, agora) {
+  const em = me.houseRent?.casa?.until;
+  if (!me.house || me.house.fresh || !em) return null;
+  const taxa = TAXA_CASA[TIPOS_CASA.indexOf(me.house.tier)] || 0;
+  return { em, taxa, situacao: em <= agora ? 'venceu' : em - agora <= AVISO_CASA_MS ? 'vence' : null };
+}
+
+// Quanto do XP do principal o aluno recebe; null se não dá para saber. O espaço comprado só vale se couber na casa.
 function parteDoDojo(c, agora) {
   if (c.me.houseDojoBoost?.until > agora) return 1;
-  const nivel = c.me.houseDojoLv ?? 1, casa = TIPOS_CASA.indexOf(c.casa) + 1;
+  if (semanaDaCasa(c.me, agora)?.situacao === 'venceu') return 0;
+  const nivel = c.me.houseDojoLv ?? 1, casa = TIPOS_CASA.indexOf(c.me.house?.tier) + 1;
   if (nivel > 1 && !casa) return null;
   return PARTE_DOJO[Math.max(1, Math.min(nivel, casa || 1, 4)) - 1];
 }
@@ -79,7 +90,7 @@ function receber(c, m, agora = Date.now()) {
     if (c.me?.trainer && m.s.start !== c.sessao?.start) c.treinoBase = { exp: c.me.trainer.exp, em: agora };
     if (m.s.start !== c.sessao?.start) c.shareBase = {};
     c.sessao = m.s; c.sessaoEm = agora;
-  } else if (m.t === 'dojo' && m.view?.tier) c.casa = m.view.tier;
+  }
   marcarShare(c, m.t === 'welcome', agora);
   // Quando o XP do principal e dos do Exp. Share mudou pela última vez: a contagem da meta anda a partir daí.
   const antes = c.expDe || {};
@@ -220,8 +231,9 @@ function retrato(c, agora = Date.now(), meta = 0) {
     dojo = medir(pokemon(aluno, got), aluno, got, c.shareBase?.[chaveDojo(aluno.uid)]);
     dojo.parte = parteDoDojo(c, agora);
     dojo.situacao = aluno.situacao;
-    if (aluno.situacao === 'maximo') dojo.xpHora = 0;
-    if (aluno.situacao || meta > aluno.maximo) dojo.meta = aluno.lv >= meta ? dojo.meta : null;
+    if (!dojo.parte && dojo.parte !== null && !aluno.situacao) dojo.situacao = 'vencida';
+    if (aluno.situacao === 'maximo' || dojo.parte === 0) dojo.xpHora = 0;
+    if (dojo.situacao || meta > aluno.maximo) dojo.meta = aluno.lv >= meta ? dojo.meta : null;
   }
 
   const liq = s ? saldo(s) : 0;
@@ -260,6 +272,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
     gasto: Object.entries(s?.used || {}).reduce((t, [k, n]) => t + Math.max(0, n - (s.freeUsed?.[k] || 0)) * (dados.precos[k]?.[1] || 0), 0),
     casais: casais.map(x => x.at + CRIADOR_MS),
     casalEm: casais.length ? Math.min(...casais.map(x => x.at + CRIADOR_MS)) : null,
+    casa: semanaDaCasa(me, agora),
     voto: c.votoLigado ? { liberado: (me.voteNext || 0) <= agora, em: me.voteNext || 0 } : null,
   };
 }
@@ -277,9 +290,11 @@ function avisos(antes, depois) {
   const venceu = (em) => em > antes.em && em <= depois.em;
   for (const o of depois.ovos) if (venceu(o.prontoEm)) lista.push(`Ovo de ${o.nome} pronto`);
   if (depois.casalEm && venceu(depois.casalEm)) lista.push('O casal no Criador terminou');
+  if (depois.casa && venceu(depois.casa.em - AVISO_CASA_MS)) lista.push('A semana da casa vence em 1 dia');
+  if (depois.casa && venceu(depois.casa.em)) lista.push('A semana da casa venceu');
   if (antes.voto && !antes.voto.liberado && depois.voto?.liberado) lista.push('Voto no TopIdle liberado');
   if (antes.estado !== 'caiu' && depois.estado === 'caiu') lista.push('A conta caiu');
   return lista;
 }
 
-module.exports = { usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES };
+module.exports = { usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES, AVISO_CASA_MS };

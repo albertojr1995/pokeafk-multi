@@ -1,7 +1,7 @@
 // Regras das notificações e dos filtros do Mercado, sem Electron (dá para testar no Node).
-const { especie } = require('./calculos');
+const { especie, AVISO_CASA_MS } = require('./calculos');
 
-const TIPOS = ['shiny', 'afkball', 'queda', 'meta', 'ovo', 'casal', 'voto'];
+const TIPOS = ['shiny', 'afkball', 'queda', 'meta', 'ovo', 'casal', 'voto', 'casa'];
 const TEMPOS = [1, 5, 10, 0];          // minutos na tela; 0 = até fechar
 const CANTOS = ['ie', 'id', 'se', 'sd'];   // inferior/superior, esquerdo/direito
 const MAX_FILTROS = 10, MAX_METAS = 50;
@@ -116,7 +116,7 @@ function shiniesNovos(visto, me, agora) {
 function foto(me, r, agora) {
   return {
     em: agora, estado: r.estado, afk: me.bag?.['afk-ball'] || 0, votoEm: r.voto ? r.voto.em : null,
-    ovos: r.ovos, casais: r.casais,
+    ovos: r.ovos, casais: r.casais, casa: r.casa,
     niveis: new Map([me.party?.[0], ...(me.expShare || []).map(uid => [...(me.party || []), ...(me.box || [])].find(p => p.uid === uid))].filter(Boolean).map(p => [p.uid, p])),
   };
 }
@@ -132,6 +132,11 @@ function mudancas(a, d, cfg, metaGeral) {
   for (const o of d.ovos) if (venceu(o.prontoEm)) lista.push({ tipo: 'ovo', titulo: 'Ovo pronto', texto: o.nome, dex: o.dex });
   for (const em of d.casais) if (venceu(em)) lista.push({ tipo: 'casal', titulo: 'Casal disponível', texto: 'O Criador terminou: já dá para cruzar de novo' });
   if (a.votoEm !== null && d.votoEm !== null && a.votoEm > a.em && d.votoEm <= d.em) lista.push({ tipo: 'voto', titulo: 'Voto liberado', texto: 'Já dá para votar no TopIdle' });
+  if (d.casa) {
+    const taxa = d.casa.taxa ? `A próxima custa ₽${d.casa.taxa / 1e6} mi` : 'Pague na janela CASA';
+    if (venceu(d.casa.em - AVISO_CASA_MS)) lista.push({ tipo: 'casa', titulo: 'Semana da casa vence em 1 dia', texto: taxa });
+    if (venceu(d.casa.em)) lista.push({ tipo: 'casa', titulo: 'A semana da casa venceu', texto: `Os recursos da casa pararam. ${taxa}` });
+  }
   if (metaGeral) for (const [uid, p] of d.niveis) {
     const antes = a.niveis.get(uid);
     if (antes && antes.lv < metaGeral && p.lv >= metaGeral && !cfg.metas.some(m => m.uid === uid && m.nivel === metaGeral)) lista.push(avisoMeta(p, metaGeral));

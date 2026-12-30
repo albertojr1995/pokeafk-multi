@@ -141,7 +141,8 @@ function resumo(c, i, arte) {
     c.ovosParados ? `${c.ovosParados} ovo(s) sem incubadora` : '',
     `AFK Ball: ${c.afkBall.toLocaleString('pt-BR')}`,
     c.voto && !c.voto.liberado ? `Voto em ${falta(c.voto.em)}` : '',
-  ].filter(Boolean).map(x => `<span class="selo">${x}</span>`).join('') + (c.voto?.liberado ? '<span class="selo ouro">Voto liberado</span>' : '');
+  ].filter(Boolean).map(x => `<span class="selo">${x}</span>`).join('') + (c.voto?.liberado ? '<span class="selo ouro">Voto liberado</span>' : '')
+    + (c.casa?.situacao ? `<span class="selo ${c.casa.situacao === 'venceu' ? 'vermelho' : 'ouro'}">${c.casa.situacao === 'venceu' ? 'A semana da casa venceu' : `Semana da casa vence em ${falta(c.casa.em)}`}</span>` : '');
   return `${titulo}
     <p class="fraco">${c.local ? `${esc(c.local)} · ${tempo(c.ms)}` : 'Sem sessão de caça'}</p>
     <div class="numeros">
@@ -153,7 +154,7 @@ function resumo(c, i, arte) {
       ${cel('Shinies', `★ ${c.shinies}`, 'ouro', `${c.shiniesCapturados} capturado(s)`)}
     </div>
     ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${p.meta ? `<div class="ouro">${textoMeta(p.meta)}</div>` : ''}${barra(p.pct)}</div></div>` : ''}
-    ${[...c.expShare, ...(c.dojo ? [c.dojo] : [])].map(x => `<div class="linha bloco">${foto(arte, x, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${x.shiny ? '★ ' : ''}${esc(x.nome)} Nv. ${x.lv}</b><span>${pct(x.pct)}</span></div><div class="fraco">${x === c.dojo ? 'Dojo' + (x.parte ? ` (${Math.round(x.parte * 100)}%)` : '') : 'Exp. Share'} · ${x.xpHora == null ? 'medindo o XP/h…' : n(x.xpHora) + ' XP/h'}</div>${x.meta ? `<div class="ouro">${textoMeta(x.meta)}</div>` : ''}${x.situacao ? `<div class="fraco">${x.situacao === 'maximo' ? 'Nível máximo: não ganha mais XP' : 'Espera o seu nível de treinador'}</div>` : ''}${barra(x.pct)}</div></div>`).join('')}
+    ${[...c.expShare, ...(c.dojo ? [c.dojo] : [])].map(x => `<div class="linha bloco">${foto(arte, x, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${x.shiny ? '★ ' : ''}${esc(x.nome)} Nv. ${x.lv}</b><span>${pct(x.pct)}</span></div><div class="fraco">${x === c.dojo ? 'Dojo' + (x.parte ? ` (${Math.round(x.parte * 100)}%)` : '') : 'Exp. Share'} · ${x.xpHora == null ? 'medindo o XP/h…' : n(x.xpHora) + ' XP/h'}</div>${x.meta ? `<div class="ouro">${textoMeta(x.meta)}</div>` : ''}${x.situacao ? `<div class="fraco">${{ maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador', vencida: 'Parado: a semana da casa venceu' }[x.situacao]}</div>` : ''}${barra(x.pct)}</div></div>`).join('')}
     ${t ? `<div class="bloco"><div class="par" style="margin:0"><b>Treinador Nv. ${t.lv}</b><span>${pct(t.pct)}</span></div>${barra(t.pct)}</div>` : ''}
     <div class="linha bloco">${selos}</div>`;
 }

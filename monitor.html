@@ -30,6 +30,8 @@
   .corta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topo b { font-size: 1.12em; }
   .onde { margin-top: .15em; }
+  .casa { margin-top: .5em; border-radius: 8px; padding: .3em .7em; font-weight: 600; }
+  .casa.ouro { background: #ffcb4722; } .casa.vermelho { background: #ff7a8522; }
   .selo { border-radius: 6px; padding: .05em .55em; font-size: .92em; background: #2a2a36; color: #b9bbc9; white-space: nowrap; }
   .selo.verde { background: #4fd68a22; color: #4fd68a; } .selo.vermelho { background: #ff7a8522; color: #ff7a85; }
   .selo.ouro { background: #ffcb4722; color: #ffcb47; }
@@ -151,8 +153,14 @@ function detalhes(c) {
 }
 
 // Quem ganha XP: foto, nome e nível, XP por hora em destaque, barra do nível e a meta.
+// Semana da casa: aparece um dia antes de vencer e fica até ser paga, também no modo compacto.
+function avisoCasa(c) {
+  if (!c.casa?.situacao) return '';
+  const venceu = c.casa.situacao === 'venceu', taxa = c.casa.taxa ? ` · ₽${c.casa.taxa / 1e6} mi` : '';
+  return `<div class="linha casa ${venceu ? 'vermelho' : 'ouro'}" title="Pague na janela CASA do jogo">${venceu ? 'A semana da casa venceu' : `Semana da casa vence em ${relogio(c.casa.em - Date.now())}`}${taxa}</div>`;
+}
 const papelDojo = (p) => 'Dojo da casa' + (p.parte ? ` · ${Math.round(p.parte * 100)}% do XP` : '');
-const SITUACAO_DOJO = { maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador' };
+const SITUACAO_DOJO = { maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador', vencida: 'Parado: a semana da casa venceu' };
 function poke(p, share, papel = share ? 'Exp. Share' : 'Principal') {
   return `<div class="poke${share ? ' share' : ''}">${sprite(p.dex, p.shiny) || '<i></i>'}<div>
     <div class="linha papel"><span>${papel}</span><span class="fim fraco">+${n(p.xp)} na sessão</span></div>
@@ -180,6 +188,7 @@ function cartao(c, i) {
   return `<div class="caixa conta">
     <div class="linha topo">${titulo}${voto || ''}<span class="selo fim ${classe}">${texto}</span></div>
     <div class="linha onde fraco"><span class="corta" title="${esc(c.local)}">${c.local ? esc(c.local) : 'Sem sessão de caça'}</span><span class="fim" title="Tempo de caça">${relogio(c.ms)}</span></div>
+    ${avisoCasa(c)}
     <div class="pokes">${c.lider ? poke(c.lider) : ''}${c.expShare.map(p => poke(p, true)).join('')}${c.dojo ? poke(c.dojo, true, papelDojo(c.dojo)) : ''}</div>
     <div class="nums">
       ${num('Dinheiro/h', dinheiro(c.saldoHora), cor(c.saldoHora), dinheiro(c.saldo) + ' na sessão')}
