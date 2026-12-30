@@ -35,6 +35,7 @@
       "preload-monitor.js",
       "hunts.js",
       "hunts-calculo.js",
+      "hunts-luta.js",
       "hunts.html",
       "preload-hunts.js",
       "ferramentas.js",

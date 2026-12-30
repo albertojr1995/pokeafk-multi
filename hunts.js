@@ -67,12 +67,31 @@ async function calcular() {
   }
 }
 
+// ---- Caçadas testadas: o ritmo real de cada Pokémon em cada caçada ----
+// Fica em hunts.json, por Pokémon. Vale com os mesmos golpes, por 30 dias e até 15 níveis acima de quando foi medido.
+const VERSAO_TESTE = 1;   // subir quando a estimativa mudar: a razão guardada é em relação a ela
+const TESTE_DIAS = 30, TESTE_NIVEIS = 15;
+let gravarTesteEm = 0;
+const golpesDe = (p) => [...(p.moves || [])].sort((a, b) => a - b).join();
+function anotarTeste(p, lista, sessao) {
+  const m = calculo.medir(lista, sessao);
+  if (!m) return;
+  const testes = ler().testes || (cfg.testes = {}), dele = testes[p.uid] || (testes[p.uid] = {});
+  dele[sessao.where] = { ...m, v: VERSAO_TESTE, lv: p.lv, golpes: golpesDe(p), em: Date.now() };
+  for (const uid of Object.keys(testes)) for (const id of Object.keys(testes[uid])) if (Date.now() - testes[uid][id].em > TESTE_DIAS * 86400000) delete testes[uid][id];
+  if (Date.now() - gravarTesteEm > 60000) { gravarTesteEm = Date.now(); gravar({}); }
+}
+function testesDe(p) {
+  return Object.fromEntries(Object.entries(ler().testes?.[p.uid] || {}).filter(([, t]) => t.v === VERSAO_TESTE && t.golpes === golpesDe(p)
+    && p.lv - t.lv <= TESTE_NIVEIS && Date.now() - t.em <= TESTE_DIAS * 86400000));
+}
+
 // As melhores de cada região, na ordem do mapa, e o que falta para abrir as trancadas.
-function porRegiao(g, f) {
+function porRegiao(g, lista) {
   const ordem = Object.keys(REGIOES), lugar = (r) => (ordem.includes(r.id) ? ordem.indexOf(r.id) : ordem.length);
   return [...(g.regioes || [])].sort((a, b) => lugar(a) - lugar(b)).map(r => {
-    const m = calculo.escolher(g.lista.filter(h => h.regiao === r.id));
-    return { ...r, nome: REGIOES[r.id] || r.id, melhores: m && { xp: calculo.ajustar(m.xp, f), dinheiro: calculo.ajustar(m.dinheiro, f), ambos: calculo.ajustar(m.ambos, f) } };
+    const m = calculo.escolher(lista.filter(h => h.regiao === r.id));
+    return { ...r, nome: REGIOES[r.id] || r.id, melhores: m };
   });
 }
 
@@ -93,30 +112,32 @@ function conta(i) {
   // O ritmo medido é o do principal: não serve para ajustar nem comparar outro Pokémon.
   const lider = p.uid === principalUid;
   const sessao = lider ? sessaoDoLider(c) : null;
-  const f = calculo.ajuste(g.lista, sessao);
-  const melhores = calculo.escolher(g.lista);
-  const atual = lider && c.sessao && g.lista.find(h => h.id === c.sessao.where);
+  if (lider) anotarTeste(p, g.lista, sessao);
+  // A escolha vem depois do ajuste: uma caçada testada que rendeu menos perde o lugar.
+  const { lista, medido } = calculo.aplicar(g.lista, testesDe(p));
+  const melhores = calculo.escolher(lista);
+  const atual = lider && c.sessao && lista.find(h => h.id === c.sessao.where);
   // Abateu bastante e não ganhou XP: está no nível máximo dele.
   const semXp = sessao?.kills >= 50 && !sessao.monExp;
-  const agora = atual ? calculo.ajustar(atual, f) : null;
   return {
     ...base,
     situacao: melhores ? 'pronto' : 'nenhuma',
-    medido: f.medido,
+    medido,
     lider,
     bonusXp: g.bonusXp,
     semTravas: g.semTravas,
     semFuria: g.semFuria,
+    semLuta: g.semLuta,
     // Os itens da Outland que a conta tem e os que já estão valendo.
     itens: { calmaria: { tem: me.bag?.['arceus-blessing'] || 0, ativo: me.blessUntil > Date.now() }, xtotal: { tem: me.bag?.['x-all'] || 0, ativo: p.xBuffs?.all > Date.now() } },
-    regioes: porRegiao(g, f),
+    regioes: porRegiao(g, lista),
     comparacao: calculo.comparar(g.lista, sessao),
-    tabela: calculo.tabela(g.lista, p.lv).map(h => calculo.ajustar(h, f)),
+    tabela: calculo.tabela(lista, p.lv),
     semXp,
-    atual: agora && semXp ? { ...agora, xpHora: 0 } : agora,
-    xp: calculo.ajustar(melhores?.xp, f),
-    dinheiro: calculo.ajustar(melhores?.dinheiro, f),
-    ambos: calculo.ajustar(melhores?.ambos, f),
+    atual: atual ? (semXp ? { ...atual, xpHora: 0 } : atual) : null,
+    xp: melhores?.xp,
+    dinheiro: melhores?.dinheiro,
+    ambos: melhores?.ambos,
   };
 }
 

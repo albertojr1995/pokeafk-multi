@@ -60,7 +60,7 @@
 </div>
 <div class="abas" id="abas"></div>
 <div id="contas"></div>
-<p class="nota fraco">Estimativa, com a conta que o próprio jogo usa. XP do Pokémon; ₽ é o loot vendido no Poké Mart menos as curas (sem bolas nem capturas).</p>
+<p class="nota fraco">Cada caçada é simulada golpe a golpe, com o dano e as regras do jogo. XP do Pokémon; ₽ é o loot vendido no Poké Mart menos as curas (sem bolas nem capturas).</p>
 <script>
 const $ = (id) => document.getElementById(id);
 // Preso na lateral, o painel roda num quadro dentro do app e conversa com a página em volta.
@@ -105,6 +105,7 @@ function filtro(c) {
   return `<div class="regioes">${botao('', 'Todas')}${c.regioes.map(x => botao(x.id, x.nome, x)).join('')}</div>
     ${r ? `<div class="nota fraco">${esc(r.nome)}: ${r.abertas} de ${r.total} caçadas liberadas.${r.falta ? ` Próxima trancada: ${esc(r.falta)}` : ''}</div>` : ''}
     ${c.semTravas ? '<div class="nota ouro">O jogo mudou: não deu para conferir Símbolos e missões. Pode aparecer caçada ainda trancada.</div>' : ''}
+    ${c.semLuta ? '<div class="nota ouro">O jogo mudou: não deu para simular as lutas. Os números são a estimativa simples do site.</div>' : ''}
     ${c.semFuria ? '<div class="nota ouro">O jogo mudou: não deu para ler a força dos selvagens da Outland, então as caçadas de lá ficam de fora.</div>' : ''}
     ${r?.id === 'outland' && !c.semFuria ? `<div class="nota fraco">Na Outland os selvagens batem 4 vezes mais forte, e ainda mais em Pokémon de nível bem abaixo. Já está na conta. ${c.tabela?.some(h => h.itens?.length) || r.melhores?.xp?.itens?.length ? 'Tudo daqui supõe a Calmaria da Fenda (60% menos dano) e o X Total (+10% nos atributos) ligados.' : 'Sem itens: a Calmaria da Fenda e o X Total pedem treinador Nv. 240 e Pokémon Nv. 200.'}</div>` : ''}`;
 }
@@ -135,7 +136,7 @@ const pocoes = (h) => (h.pocoes >= 1 ? ` · até ${inteiro(h.pocoes)} Poções S
 function opcao(rotulos, h, atual, c) {
   if (!h) return '';
   return `<div class="opcao">${sprite(h.dex, false)}<div>
-    <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>${seloRegiao(c, h)}${h.recLv > c.lv + 8 ? '<span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar. Teste por alguns minutos antes de deixar farmando.">incerta</span>' : ''}
+    <div class="linha">${rotulos.map(([t, c]) => `<span class="selo ${c}">${t}</span>`).join('')}<span class="nome">${esc(h.nome)}</span>${seloRegiao(c, h)}${h.testada ? '<span class="selo verde" title="Número real: você já caçou aqui com este Pokémon e estes golpes por 10 minutos ou mais">testada</span>' : h.recLv > c.lv + 8 ? '<span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar. Teste por alguns minutos antes de deixar farmando.">incerta</span>' : ''}
       ${atual?.id === h.id ? '<span class="selo verde fim">você está aqui</span>' : ''}</div>
     <div class="linha"><span class="azul">${n(h.xpHora)} XP/h</span><span class="${h.lootHora < 0 ? 'fraco' : 'ouro'}">${reais(h.lootHora)}/h</span>
       <span class="fraco fim" title="Tempo médio por abate">${h.ttk.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s por abate</span></div>
@@ -176,7 +177,7 @@ function tabela(c) {
   const daqui = c.regioes?.some(r => r.id === regiao) ? c.tabela.filter(h => h.regiao === regiao) : c.tabela;
   if (!daqui.length) return '';
   const linhas = [...daqui].sort((a, b) => b[ordem] - a[ordem]).slice(0, 15).map(h => `<tr class="${c.atual?.id === h.id ? 'aqui' : ''}">
-    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}${h.otimista ? ' <span class="selo ouro" title="O jogo calcula esta Mega como a forma comum: na prática ela é mais forte">otimista</span>' : ''}</td>
+    <td>${sprite(h.dex, false, 'mini')}${esc(h.nome)}${h.testada ? ' <span class="selo verde" title="Número real, medido nesta conta">testada</span>' : h.acima ? ' <span class="selo ouro" title="Nível recomendado bem acima do Pokémon: a estimativa pode errar">incerta</span>' : ''}${h.otimista ? ' <span class="selo ouro" title="O jogo calcula esta Mega como a forma comum: na prática ela é mais forte">otimista</span>' : ''}</td>
     <td class="fraco">${esc(nomeRegiao(c, h.regiao))}</td>
     <td class="fraco">${h.niveis ? h.niveis.join('–') : '—'}</td>
     <td class="azul">${n(h.xpHora)}</td>
@@ -197,7 +198,7 @@ function cartao(c, i) {
        ${comparacao(c.comparacao)}
        ${filtro(c)}
        ${escolhidas(c)}
-       <div class="linha fraco nota">${c.medido ? 'Ajustado pelo ritmo real desta conta.' : c.lider ? 'Sem ajuste: falta ritmo medido (10 min numa caçada da lista).' : 'Sem ajuste: o ritmo medido é o do Pokémon principal.'}</div>
+       <div class="linha fraco nota">${c.medido ? 'As testadas mostram o ritmo real; as outras, a simulação ajustada pelos seus testes.' : c.lider ? 'Simulação sem ajuste: cace 10 min num lugar para ele virar "testada".' : 'Simulação sem ajuste: só o Pokémon principal é medido.'}</div>
        ${tabela(c)}`
     : `<div class="linha fraco">${c.situacao === 'erro' ? 'Não deu para calcular: ' + esc(c.erro) : SITUACOES[c.situacao]}</div>`;
   return `<div class="caixa conta c${i}"><div class="linha">${titulo}</div>${time}${corpo}</div>`;

@@ -1,6 +1,7 @@
 // Estimativa das caçadas usando a conta do próprio jogo (a mesma de Mecânicas > Caçadas).
 // Roda o código do site numa janela escondida, sem login: nada é enviado ao jogo nem tocado nas contas.
 const { BrowserWindow } = require('electron');
+const { simularCacada } = require('./hunts-luta');
 
 // Os nomes internos mudam a cada versão do jogo, então as funções são achadas pelo formato.
 function exportarFuncoes(fonte) {
@@ -57,7 +58,17 @@ function exportarLuta(fonte, calcular) {
   // Intervalo entre golpes e recarga de cada um, usados dentro da conta de dano: servem para simular a luta golpe a golpe.
   const conta = dano ? fonte.slice(fonte.indexOf(`function ${dano}(`)).slice(0, 900) : '';
   const intervalo = /=([\w$]+)\([\w$]+\.stats\.spe,[\w$]+\.lv\)/.exec(conta)?.[1], recarga = /,cd:([\w$]+)\([\w$]+\.id,/.exec(conta)?.[1];
-  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${intervalo && recarga ? `,intervalo:${intervalo},recarga:${recarga}` : ''}${comForma ? `,comForma:${comForma}` : ''}};` : '';
+  return atributos && especie && dano ? `\n;globalThis.__pkx={atributos:${atributos},especie:${especie},dano:${dano}${intervalo && recarga ? `,intervalo:${intervalo},recarga:${recarga}` : ''}${comForma ? `,comForma:${comForma}` : ''}${exportarSelvagem(corpo, conta, fonte)}};` : '';
+}
+
+// Para simular a caçada golpe a golpe: como o site monta cada selvagem, os golpes dele e a forma de cada golpe.
+// Se o formato mudar, as Hunts voltam para a estimativa simples do site.
+function exportarSelvagem(corpo, conta, fonte) {
+  const nivel = /=([\w$]+)\([\w$]+\.region,Math\.round\(/.exec(corpo)?.[1], estrela = /,0,!1,([\w$]+)\([\w$]+\.region\)\)/.exec(corpo)?.[1];
+  const vida = /=([\w$]+)\([\w$]+\.id\);if\([\w$]+!==1\)for/.exec(corpo)?.[1], faixa = /,[\w$]+=([\w$]+)\([\w$]+\.recLv\)/.exec(corpo)?.[1];
+  const tatica = /\*[\w$]+\([\w$]+,([\w$]+)\([\w$]+\.id\)\)/.exec(conta)?.[1], cerco = /(?<![\w$])([\w$]+)=\{setupS:/.exec(fonte)?.[1];
+  const golpes = /,([\w$]+)\([\w$]+\.id,[\w$]+,[\w$]+\),\{pack:/.exec(corpo)?.[1];
+  return nivel && estrela && vida && faixa && tatica && cerco && golpes ? `,selvagem:{nivel:${nivel},estrela:${estrela},vida:${vida},faixa:${faixa},tatica:${tatica},golpes:${golpes},cerco:()=>${cerco}.mob}` : '';
 }
 
 // Para o painel Captura: a conta da calculadora do jogo (Gerenciar captura), com a sorte e os bônus.
@@ -115,6 +126,7 @@ async function interceptar(win, acrescentar) {
 
 // Roda na página: calcula cada caçada liberada para o Pokémon, uma por vez.
 const PAGINA = `
+  const simularCacada = ${simularCacada};
   // Quanto os selvagens batem a mais do que a estimativa do site diz. Só a Outland tem isto (conferido em 2026-12-29):
   // - fury: todo golpe selvagem vale 4x; tune.dmg: acerto de cada caçada (0,2 a 2,7);
   // - levelGap: Pokémon mais de 10 níveis abaixo do selvagem apanha 4% a mais por nível, até 1,85x (leitura nossa do nome e dos números);
@@ -166,6 +178,36 @@ const PAGINA = `
     r.healHour *= furia;
     return r;
   };
+  // Troca o ritmo e o dano da estimativa do site pelos da caçada simulada golpe a golpe (hunts-luta.js).
+  // "r" já vem com a força da Outland e os itens. Devolve false se o formato do jogo mudou: fica a estimativa do site.
+  window.__simular = (p, h, r, itens = []) => {
+    const X = window.__pkx, S = X?.selvagem;
+    if (!S || !(r.killsHour > 0)) return false;
+    const montar = () => {
+      const esp = (p.form && X.comForma?.(p)) || X.especie(p.dex), eu = { lv: p.lv, types: esp.types, stats: X.atributos(esp, p.lv, p.ivs, p.nature, p.shiny, p.starSign) };
+      const gcd = X.intervalo(eu.stats.spe, p.lv), faixa = S.faixa(h.recLv), hp = eu.stats.hp;
+      const golpes = p.moves.map(m => { const t = S.tatica(m) || {}; return { m, cd: X.recarga(m, gcd) / 1000, cast: t.cast || 0, area: ['cone', 'circle', 'area', 'beam'].includes(t.shape), esquiva: !!t.dodge }; });
+      const bate = r.hurt / S.cerco()[Math.min(faixa, 6)] / r.ttk, vida = S.vida(h.id);
+      const selvagens = h.slots.filter(s => s.on === h.table).map(s => {
+        const e = X.especie(s.dex), lv = S.nivel(h.region, Math.round((s.lv[0] + s.lv[1]) / 2)), stats = X.atributos(e, lv, [15, 15, 15, 15, 15, 15], 0, false, S.estrela(h.region));
+        if (vida !== 1) for (const k of ['hp', 'def', 'spd']) stats[k] = Math.max(1, Math.round(stats[k] * vida));
+        const alvo = { lv, types: e.types, stats }, tira = (g, area) => X.dano(eu, alvo, [g.m], { blows: true, ...(area ? { area: true } : {}) }) * g.cd / stats.hp;
+        return { w: s.w, bate, um: golpes.map(g => tira(g, false)), area: golpes.map(g => (g.area ? tira(g, true) : 0)) };
+      });
+      // Poção Sagrada (600 HP ou 30%) na Outland, Fronteira e Sinnoh; nas outras, Hiperpoção (200 HP).
+      const sagrada = ['outland', 'frontier', 'boreal'].includes(h.region) && p.lv >= 200;
+      return { faixa, gcd: gcd / 1000, golpes, selvagens, cura: Math.min(1, (sagrada ? Math.max(600, 0.3 * hp) : 200) / hp), queda: 20 };
+    };
+    const c = itens.includes('xtotal') ? comXTotal(p, montar) : montar();
+    if (!c || !c.selvagens.length) return false;
+    const s = simularCacada(c), site = r.killsHour, porAbate = (r.lootHour + r.healHour + (r.custoItens || 0)) / site;
+    const custoVida = r.hurt > 0 ? r.healHour / (site * r.hurt) : 0;   // quanto custa curar uma vida inteira
+    if (!(s.abatesHora > 0)) { r.ttk = Infinity; return true; }
+    r.ttk = s.ttk; r.killsHour = s.abatesHora; r.xpHour *= s.abatesHora / site; r.hurt = s.dano; r.quedas = s.quedasHora;
+    r.healHour = s.perdidaHora * custoVida;
+    r.lootHour = porAbate * s.abatesHora - r.healHour - (r.custoItens || 0) - s.quedasHora * (h.region === 'outland' ? 7500 : 2000);
+    return true;
+  };
   window.__estimar = (me, uid, agora) => {
     const todos = [...(me.party || []), ...(me.box || [])];
     const poke = todos.find(p => p.uid === uid) || me.party?.[0];
@@ -173,7 +215,7 @@ const PAGINA = `
     const { acessivel, bonus, trava, passe, semente } = window.__pk;
     const extra = bonus(poke, me, agora);
     const lista = [], regioes = new Map(), semItens = [], comItens = ['calmaria', 'xtotal'];
-    let semFuria = false;
+    let semFuria = false, semLuta = false;
     const o = window.__pk.outland?.(), nivelItens = o?.sacred ? { treinador: o.sacred.shopLv, pokemon: o.sacred.monLv } : { treinador: 240, pokemon: 200 };
     const podeItens = me.trainer.lv >= nivelItens.treinador && poke.lv >= nivelItens.pokemon;
     // O que falta para uma caçada trancada, para a tela explicar.
@@ -194,12 +236,13 @@ const PAGINA = `
         const r = window.__cacada(poke, h, me.trainer.lv, extra, itens);
         // Sem os números da Outland, não indicar nada de lá é melhor do que indicar caçada que mata o Pokémon.
         if (!r) { semFuria = true; continue; }
+        if (!window.__simular(poke, h, r, itens)) semLuta = true;
         r.xpHour *= semente?.(poke, h.region) ?? 1;
         // A conta do jogo trata as Megas de Orre como a forma comum: a estimativa sai otimista.
-        lista.push({ itens, custoItens: r.custoItens, pocoes: outland && podeItens ? r.healHour / (o.sacred?.potion?.price || 720) : null, id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
+        lista.push({ itens, custoItens: r.custoItens, pocoes: outland && podeItens ? r.healHour / (o.sacred?.potion?.price || 720) : null, id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, quedas: r.quedas || 0, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
     }
-    return { lista, bonusXp: extra?.xp, semTravas: !trava, semFuria, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
+    return { lista, bonusXp: extra?.xp, semTravas: !trava, semFuria, semLuta, regioes: [...regioes.values()].map(({ id, total, abertas, falta }) => ({ id, total, abertas, falta })) };
   };
 `;
 
@@ -273,9 +316,12 @@ function fechar() {
 // "Sem demorar muito para matar" e sem arriscar o Pokémon: os mesmos limites que o jogo usa para indicar.
 const MAX_SEGUNDOS = 14;
 const MAX_DANO = 0.25;   // parte da vida perdida por abate
+const MAX_QUEDAS = 2;    // desmaios por hora na simulação
+// Numa caçada testada, o XP/h real já inclui o tempo perdido com desmaios.
+const aguenta = (h) => h.testada || h.dano <= MAX_DANO && !(h.quedas > MAX_QUEDAS);
 
 function escolher(lista) {
-  const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && h.dano <= MAX_DANO);
+  const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && aguenta(h));
   if (!boas.length) return null;
   const maior = (nota) => boas.reduce((a, b) => (nota(b) > nota(a) ? b : a));
   const xp = maior(h => h.xpHora), dinheiro = maior(h => h.lootHora);
@@ -299,7 +345,7 @@ function tabela(lista, lv) {
       if (i < POR_ORDEM || naRegiao[h.regiao] <= POR_REGIAO) linhas.add(h);
     });
   }
-  return [...linhas].map(h => ({ ...h, arriscada: h.dano > MAX_DANO, acima: h.recLv > lv + NIVEIS_ACIMA }));
+  return [...linhas].map(h => ({ ...h, arriscada: !aguenta(h), acima: h.recLv > lv + NIVEIS_ACIMA }));
 }
 
 // Compara o ritmo da caçada atual, segundo o Analisador, com a estimativa sem ajuste.
@@ -315,19 +361,27 @@ function comparar(lista, sessao) {
   };
 }
 
-// Aproxima os números do ritmo real: compara a caçada atual, segundo o Analisador, com a estimativa dela.
-// Vale igual para todas as caçadas da conta, então não muda qual é a melhor.
-function ajuste(lista, sessao) {
-  const nada = { abates: 1, xp: 1, medido: false };
+// Quanto a caçada de uma sessão rendeu em relação à estimativa dela: { abates, xp }, ou null sem medida que baste.
+// Guardar a razão, e não o XP/h, faz o teste valer depois de subir de nível ou de mudar o bônus de XP.
+function medir(lista, sessao) {
   const h = sessao && lista.find(x => x.id === sessao.where);
-  if (!h || !(sessao.ms >= 10 * 60000) || !(sessao.kills >= 50) || !(h.abatesHora > 0)) return nada;
+  if (!h || !(sessao.ms >= 10 * 60000) || !(sessao.kills >= 50) || !(h.abatesHora > 0)) return null;
   const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
-  const abates = limitar(sessao.kills / (sessao.ms / 3600000) / h.abatesHora, 0.6, 1.6);
   const porAbate = (sessao.monExp || 0) / sessao.kills;   // zero quando o Pokémon está no nível máximo
-  const xp = porAbate > 0 && h.xpHora > 0 ? limitar(porAbate / (h.xpHora / h.abatesHora), 0.5, 2.5) : 1;
-  return { abates, xp, medido: true };
+  return {
+    abates: limitar(sessao.kills / (sessao.ms / 3600000) / h.abatesHora, 0.1, 3),
+    xp: porAbate > 0 && h.xpHora > 0 ? limitar(porAbate / (h.xpHora / h.abatesHora), 0.5, 2.5) : 1,
+  };
 }
 
-const ajustar = (h, f) => h && { ...h, xpHora: h.xpHora * f.abates * f.xp, lootHora: (h.lootHora + h.custoItens) * f.abates - h.custoItens, pocoes: h.pocoes && h.pocoes * f.abates, abatesHora: h.abatesHora * f.abates };
+// Aplica os testes: a caçada testada fica com o ritmo real dela; as outras, com o ajuste médio das testadas.
+function aplicar(lista, testes = {}) {
+  const feitos = lista.map(h => testes[h.id]).filter(Boolean);
+  const media = (k, min, max) => Math.min(max, Math.max(min, Math.exp(feitos.reduce((a, t) => a + Math.log(t[k]), 0) / feitos.length)));
+  const geral = feitos.length ? { abates: media('abates', 0.6, 1.2), xp: media('xp', 0.5, 2.5) } : { abates: 1, xp: 1 };
+  return { medido: feitos.length > 0, lista: lista.map(h => ({ ...ajustar(h, testes[h.id] || geral), testada: !!testes[h.id] })) };
+}
 
-module.exports = { arte: () => arte, rodar, estimar, ajuste, ajustar, escolher, tabela, comparar, fechar, exportarFuncoes, exportarSaldo, interceptar };
+const ajustar = (h, f) => ({ ...h, ttk: h.ttk / f.abates, xpHora: h.xpHora * f.abates * f.xp, lootHora: (h.lootHora + h.custoItens) * f.abates - h.custoItens, pocoes: h.pocoes && h.pocoes * f.abates, abatesHora: h.abatesHora * f.abates });
+
+module.exports = { arte: () => arte, rodar, estimar, medir, aplicar, escolher, tabela, comparar, fechar, exportarFuncoes, exportarSaldo, interceptar };
