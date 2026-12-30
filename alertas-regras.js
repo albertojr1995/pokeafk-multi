@@ -90,7 +90,7 @@ function lerMercado(m) {
   const soon = m.mons?.soon || {};
   return m.list.filter(a => a?.mon && a.id !== undefined && a.seller).map(a => ({
     id: String(a.id), vendedor: String(a.seller), ouro: Number(a.price) || 0, gemas: Number(a.gems) || 0,
-    expira: Number(a.expires) || 0, espera: Math.max(0, Number(soon[a.id]) || 0),
+    em: Number(a.at) || 0, expira: Number(a.expires) || 0, espera: Math.max(0, Number(soon[a.id]) || 0),
     dex: a.mon.dex, nome: especie(a.mon.dex), lv: a.mon.lv, shiny: !!a.mon.shiny, ivs: Array.isArray(a.mon.ivs) ? a.mon.ivs.slice(0, 6) : [],
     nature: a.mon.nature ?? 0, sexo: a.mon.gender || '', forma: a.mon.form ? String(a.mon.form) : '',
   }));
@@ -112,7 +112,7 @@ function lerBusca(m) {
   if (!Array.isArray(itens)) return null;
   const { page, at, ...resto } = q;
   return {
-    q, porEspecie, chave: JSON.stringify(resto), pagina: Number(r.page) || 0, paginas: Math.max(1, Number(r.pages) || 1),
+    q, porEspecie, ids: porEspecie ? [] : itens.map(String), chave: JSON.stringify(resto), pagina: Number(r.page) || 0, paginas: Math.max(1, Number(r.pages) || 1),
     vistos: porEspecie ? itens.map(e => String(e.dex)) : [...new Set([...itens.map(String), ...(m.list || []).map(a => String(a.id))])],
   };
 }
@@ -134,6 +134,22 @@ function deveriaVir(q, a) {
   if ((q.currency === 'gems' && !a.gemas) || (q.currency === 'money' && !a.ouro)) return false;
   const precos = q.currency === 'gems' ? [a.gemas] : q.currency === 'money' ? [a.ouro] : [a.ouro, a.gemas].filter(Boolean);
   return precos.every(v => entre(v, q.priceMin, q.priceMax));
+}
+// Lugar do anúncio em cada ordem do jogo, do primeiro para o último; sem aquela moeda, vai para o fim.
+const LUGAR = {
+  gems: (a) => a.gemas || Infinity, price: (a) => a.ouro || Infinity, pricehi: (a) => (a.ouro ? -a.ouro : Infinity),
+  lv: (a) => -a.lv, iv: (a) => -a.ivs.reduce((s, v) => s + v, 0), new: (a) => (a.em ? -a.em : Infinity),
+};
+// Na primeira página, quem viria antes do último anúncio dela teria de estar ali: não depende das outras páginas nem do
+// que foi visto antes. Só vale se a página estiver mesmo naquela ordem (o jogo pode dar destaque a alguns anúncios).
+function deviaEstarNaPrimeira(b, m) {
+  const lugar = LUGAR[b.q.sort];
+  if (!lugar || b.porEspecie || b.pagina !== 0 || !b.ids.length) return () => false;
+  const porId = new Map(lerMercado(m).map(a => [a.id, a])), anuncios = b.ids.map(id => porId.get(id));
+  if (anuncios.some(a => !a)) return () => false;
+  const lugares = anuncios.map(lugar);
+  if (lugares.some((v, i) => i && v < lugares[i - 1])) return () => false;
+  return (a) => lugar(a) < lugares[lugares.length - 1];
 }
 // `varredura`: o que já foi visto desta mesma busca, página por página (uma por conta; muda aqui).
 // Devolve { sumiu(anúncio), completa(dex) }: completa = todas as páginas vistas e nenhum filtro além de Shiny.
@@ -157,8 +173,10 @@ function conferirBusca(varredura, m, agora) {
     const ultimo = antes.reduce((u, id, i) => (b.vistos.includes(id) ? i : u), -1);
     antes.slice(0, Math.max(0, ultimo)).forEach(id => { if (!presentes.has(id)) pulou.add(id); });
   }
+  const naPrimeira = deviaEstarNaPrimeira(b, m);
   return {
-    sumiu: (a) => deveriaVir(b.q, a) && (todas ? !presentes.has(b.porEspecie ? String(a.dex) : a.id) : pulou.has(a.id)),
+    sumiu: (a) => deveriaVir(b.q, a) && (todas ? !presentes.has(b.porEspecie ? String(a.dex) : a.id)
+      : pulou.has(a.id) || (!b.vistos.includes(a.id) && naPrimeira(a))),
     completa: (dex) => todas && !temLimite(b.q) && alcanca(b.q, dex) && (!b.porEspecie || !presentes.has(String(dex))),
   };
 }
