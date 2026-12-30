@@ -27,6 +27,17 @@ function juntarEquipe(lista, m) {
   return m.order.map(uid => porUid.get(uid)).filter(Boolean);
 }
 
+// Treinador experiente: +10% de XP a cada 10 níveis completos do treinador acima do Pokémon, até +200%. Vale para cada
+// um pelo nível dele: principal, Exp. Share e aluno do dojo. O XP/h medido já vem com ele: aqui é só para mostrar.
+const EXPERIENTE = { niveis: 10, bonus: 0.1, max: 2 };
+function treinadorExperiente(treinador, lv) {
+  const acima = (treinador?.lv ?? 0) - lv;
+  const passos = Math.min(Math.floor(acima / EXPERIENTE.niveis), Math.round(EXPERIENTE.max / EXPERIENTE.bonus));
+  if (!(passos > 0)) return null;
+  // caiEm: o nível do Pokémon em que o bônus diminui.
+  return { pct: Math.round(passos * EXPERIENTE.bonus * 100), acima, caiEm: treinador.lv - passos * EXPERIENTE.niveis + 1 };
+}
+
 // Mestre do Dojo (casa): o aluno sai da equipe e da caixa e fica em me.houseDojo.mon. O XP dele só entra quando ele
 // sai; até lá o Analisador traz { uid, got: ganho na sessão, all: juntado desde que entrou no dojo }.
 const PARTE_DOJO = [0.5, 0.55, 0.6, 0.7];   // por espaço do Mestre; o Treino Intensivo dá 100%
@@ -123,6 +134,26 @@ function marcarShare(c, abriu, agora) {
   c.shareVisto = new Set(lista);
 }
 
+// Ritmo atual, com a mesma conta do Analisador do jogo: o ganho desde o marco de 10 minutos atrás (ou o mais antigo).
+// O jogo manda os marcos em pace.marks, [ms, XP do treinador, XP total, XP do principal, { uid: XP }], e recomeça a lista
+// quando o principal ou os bônus mudam. null enquanto não há 20 s de medida ou se o formato for outro.
+const RITMO_JANELA_MS = 10 * 60 * 1000, RITMO_MINIMO_MS = 20 * 1000;
+function ritmoAtual(s) {
+  const marcos = s?.pace?.marks;
+  if (!marcos?.length) return null;
+  let de = marcos[0];
+  for (const m of marcos) if (m[0] <= s.ms - RITMO_JANELA_MS) de = m;
+  if (!(s.ms - de[0] >= RITMO_MINIMO_MS)) return null;
+  const porHora = (agora, antes, ms) => { const v = Math.max(0, agora - antes) / (ms / 3600000); return Number.isFinite(v) ? v : null; };
+  const share = {};
+  for (const [uid, xp] of Object.entries({ ...s.shareBy, ...(s.dojo ? { [chaveDojo(s.dojo.uid)]: s.dojo.got } : {}) })) {
+    // Quem entrou depois do marco é medido desde o primeiro marco em que aparece.
+    const m = de[4]?.[uid] !== undefined ? de : de[4] && marcos.find(x => x[0] >= de[0] && x[4]?.[uid] !== undefined);
+    if (m && s.ms - m[0] >= RITMO_MINIMO_MS) share[uid] = porHora(xp, m[4][uid], s.ms - m[0]);
+  }
+  return { uid: s.pace.uid, treinador: porHora(s.exp, de[1], s.ms - de[0]), principal: porHora(s.monExp || 0, de[3], s.ms - de[0]), share };
+}
+
 const SHARE_MEDIDA_MS = 3 * 60 * 1000;   // sem a hora de entrada, espera esse tempo de medida própria
 
 // A parte da sessão de caça feita com o Pokémon principal de agora (para comparar com estimativas).
@@ -192,7 +223,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
   const lider = me.party?.[0];
   const pokemon = (p, xp) => p && {
     nome: p.nick || especie(p.dex), dex: p.dex, lv: p.lv, shiny: !!p.shiny,
-    pct: progresso(p), xp, xpHora: porHora(xp),
+    pct: progresso(p), xp, xpHora: porHora(xp), experiente: treinadorExperiente(me.trainer, p.lv),
   };
 
   const ovos = (me.eggs || []).filter(o => o.inc)
@@ -204,21 +235,31 @@ function retrato(c, agora = Date.now(), meta = 0) {
   const t = me.trainer, base = c.treinoBase;
   const treinadorXp = t && base ? Math.max(0, t.exp - base.exp) : 0;
   const treinadorMs = base ? agora - base.em : 0;
+  // Sem o ritmo atual do jogo, vale a média.
+  const ritmo = ritmoAtual(s);
   const treinador = t && {
     lv: t.lv, pct: progressoTreinador(t), xp: treinadorXp,
-    xpHora: treinadorMs >= 60000 ? treinadorXp / (treinadorMs / 3600000) : 0,
+    xpHora: ritmo?.treinador ?? (treinadorMs >= 60000 ? treinadorXp / (treinadorMs / 3600000) : 0),
   };
 
   // O principal conta só o XP e o tempo desde que assumiu a caçada.
   const sl = sessaoDoLider(c), principal = pokemon(lider, sl?.monExp || 0);
   if (principal) {
     const msLider = sl ? ms - (s.ms - sl.ms) : 0;
-    principal.xpHora = msLider > 0 ? principal.xp / (Math.max(msLider, 60000) / 3600000) : 0;
-    principal.meta = ateMeta(c, lider, meta, { xp: principal.xp, ms: sl?.ms }, cacando, agora);
+    const atual = !ritmo?.uid || ritmo.uid === lider.uid ? ritmo?.principal ?? null : null;
+    principal.atual = atual !== null;
+    principal.xpHora = atual ?? (msLider > 0 ? principal.xp / (Math.max(msLider, 60000) / 3600000) : 0);
+    principal.meta = ateMeta(c, lider, meta, atual !== null ? { xp: atual, ms: 3600000 } : { xp: principal.xp, ms: sl?.ms }, cacando, agora);
   }
 
   // XP/h e meta desde que entrou no Exp. Share ou no dojo; null enquanto não há medida confiável.
-  const medir = (p, bruto, xp, b) => {
+  const medir = (p, bruto, xp, b, atual) => {
+    p.atual = atual != null;
+    if (p.atual) {
+      p.xpHora = atual;
+      p.meta = ateMeta(c, bruto, meta, { xp: atual, ms: 3600000 }, cacando, agora);
+      return p;
+    }
     const ms = b ? agora - b.em : 0;
     p.xpHora = !b || ms < (b.exato ? 0 : SHARE_MEDIDA_MS) ? null : Math.max(0, xp - b.xp) / (Math.max(ms, 60000) / 3600000);
     p.meta = ateMeta(c, bruto, meta, { xp: b ? xp - b.xp : 0, ms: b ? c.sessaoEm - b.em : 0, minimo: b?.exato ? 60000 : SHARE_MEDIDA_MS }, cacando, agora);
@@ -228,11 +269,11 @@ function retrato(c, agora = Date.now(), meta = 0) {
   let dojo = null;
   if (aluno) {
     const got = xpDoDojo(c, aluno.uid)?.got || 0;
-    dojo = medir(pokemon(aluno, got), aluno, got, c.shareBase?.[chaveDojo(aluno.uid)]);
+    dojo = medir(pokemon(aluno, got), aluno, got, c.shareBase?.[chaveDojo(aluno.uid)], ritmo?.share[chaveDojo(aluno.uid)]);
     dojo.parte = parteDoDojo(c, agora);
     dojo.situacao = aluno.situacao;
     if (!dojo.parte && dojo.parte !== null && !aluno.situacao) dojo.situacao = 'vencida';
-    if (aluno.situacao === 'maximo' || dojo.parte === 0) dojo.xpHora = 0;
+    if (aluno.situacao === 'maximo' || dojo.parte === 0) { dojo.xpHora = 0; dojo.experiente = null; }
     if (dojo.situacao || meta > aluno.maximo) dojo.meta = aluno.lv >= meta ? dojo.meta : null;
   }
 
@@ -247,7 +288,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
     ms,
     local: s ? localDe(s.where) : null,
     saldo: liq, saldoHora: porHora(liq),
-    xp, xpHora: porHora(xp),
+    xp, xpHora: principal?.atual ? principal.xpHora : porHora(xp),
     abates: s?.kills || 0,
     capturas: s?.nCaught || 0,
     afkBall: me.bag?.['afk-ball'] || 0,
@@ -259,7 +300,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
       .map(uid => {
         const xp = s?.shareBy?.[uid] || 0;
         const bruto = todos.find(x => x.uid === uid), p = pokemon(bruto, xp);
-        return p && medir(p, bruto, xp, c.shareBase?.[uid]);
+        return p && medir(p, bruto, xp, c.shareBase?.[uid], ritmo?.share[uid]);
       }).filter(Boolean),
     dojo,
     ovos,
@@ -297,4 +338,4 @@ function avisos(antes, depois) {
   return lista;
 }
 
-module.exports = { usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES, AVISO_CASA_MS };
+module.exports = { treinadorExperiente, ritmoAtual, usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES, AVISO_CASA_MS };

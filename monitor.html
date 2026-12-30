@@ -45,6 +45,7 @@
   .poke .papel { font-size: .82em; color: #8b8d9c; }
   .poke.share .papel { color: #d9b3ff; }
   .poke .nome { font-size: 1.14em; font-weight: 600; }
+  .poke .bonus { flex: none; border-radius: 6px; padding: 0 .45em; font-size: .88em; font-weight: 600; background: #4fd68a22; color: #4fd68a; white-space: nowrap; }
   .poke .ritmo { font-size: 1.14em; font-weight: 700; color: #a9b4ff; white-space: nowrap; }
   .poke .pe { font-size: .95em; flex-wrap: wrap; gap: 0 .5em; }
   .trilho { height: 5px; background: #12121a; border-radius: 3px; margin: .3em 0; overflow: hidden; }
@@ -161,10 +162,12 @@ function avisoCasa(c) {
 }
 const papelDojo = (p) => 'Dojo da casa' + (p.parte ? ` · ${Math.round(p.parte * 100)}% do XP` : '');
 const SITUACAO_DOJO = { maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador', vencida: 'Parado: a semana da casa venceu' };
+// Treinador experiente: selo ao lado do nível, só quando há bônus.
+const seloBonus = (b) => (b ? `<span class="bonus" title="Treinador experiente: +${b.pct}% de XP, já dentro do XP/h. Seu treinador está ${b.acima} níveis acima. O bônus diminui quando ele chegar ao Nv. ${b.caiEm}.">+${b.pct}%</span>` : '');
 function poke(p, share, papel = share ? 'Exp. Share' : 'Principal') {
   return `<div class="poke${share ? ' share' : ''}">${sprite(p.dex, p.shiny) || '<i></i>'}<div>
     <div class="linha papel"><span>${papel}</span><span class="fim fraco">+${n(p.xp)} na sessão</span></div>
-    <div class="linha"><span class="nome corta" title="${esc(p.nome)}">${p.shiny ? '<span class="ouro">★</span> ' : ''}${esc(p.nome)}</span><span class="nome fraco">${p.lv}</span><span class="ritmo fim">${p.xpHora == null ? 'medindo…' : n(p.xpHora) + ' XP/h'}</span></div>
+    <div class="linha"><span class="nome corta" title="${esc(p.nome)}">${p.shiny ? '<span class="ouro">★</span> ' : ''}${esc(p.nome)}</span><span class="nome fraco">${p.lv}</span>${seloBonus(p.experiente)}<span class="ritmo fim" title="${p.atual ? 'Ritmo dos últimos 10 minutos, igual ao Analisador do jogo' : 'Média: o jogo ainda está medindo o ritmo atual'}">${p.xpHora == null ? 'medindo…' : n(p.xpHora) + ' XP/h'}</span></div>
     <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>
     <div class="linha pe">${p.meta ? `<span class="ouro">${textoMeta(p.meta)}</span>` : ''}${p.situacao ? `<span class="fraco">${SITUACAO_DOJO[p.situacao]}</span>` : ''}<span class="fim fraco extra" title="Quanto já andou para o próximo nível">${pct(p.pct)}</span></div>
   </div></div>`;

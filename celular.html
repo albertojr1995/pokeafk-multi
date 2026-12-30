@@ -35,6 +35,7 @@
   .numeros .verde { color: #4fd68a; } .numeros .vermelho { color: #ff7a85; }
   .selo.ouro { background: #ffcb4722; color: #ffcb47; }
   .poke { flex: 1; min-width: 0; }
+  .bonus { font-style: normal; border-radius: 6px; padding: 0 6px; font-size: 12px; font-weight: 600; background: #4fd68a22; color: #4fd68a; white-space: nowrap; }
   .trilho { height: 5px; background: #2c2c38; border-radius: 3px; margin-top: 5px; overflow: hidden; }
   .trilho i { display: block; height: 100%; background: #8b8bff; }
   .bloco { margin-top: 11px; }
@@ -130,6 +131,8 @@ const par = (a, b) => `<div class="par"><span>${a}</span><span>${b}</span></div>
 const barra = (v) => `<div class="trilho"><i style="width:${pct(v)}"></i></div>`;
 const foto = (arte, p, classe) => (p.dex ? `<img class="${classe}" src="${esc(arte)}${Number(p.dex)}${p.shiny ? 's' : ''}.png" alt="">` : '');
 
+// Bônus de treinador experiente, ao lado do nível, só quando há.
+const seloBonus = (b) => (b ? ` <em class="bonus">+${b.pct}%</em>` : '');
 // Os mesmos números do Monitor do PC: o que importa fica à vista; equipe, loot e gastos, em "Mais detalhes".
 function resumo(c, i, arte) {
   const [classe, texto] = selo(c), p = c.lider, t = c.treinador;
@@ -153,8 +156,8 @@ function resumo(c, i, arte) {
       ${cel('Capturas', n(c.capturas), '', 'na sessão')}
       ${cel('Shinies', `★ ${c.shinies}`, 'ouro', `${c.shiniesCapturados} capturado(s)`)}
     </div>
-    ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}</b><span>${pct(p.pct)}</span></div>${p.meta ? `<div class="ouro">${textoMeta(p.meta)}</div>` : ''}${barra(p.pct)}</div></div>` : ''}
-    ${[...c.expShare, ...(c.dojo ? [c.dojo] : [])].map(x => `<div class="linha bloco">${foto(arte, x, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${x.shiny ? '★ ' : ''}${esc(x.nome)} Nv. ${x.lv}</b><span>${pct(x.pct)}</span></div><div class="fraco">${x === c.dojo ? 'Dojo' + (x.parte ? ` (${Math.round(x.parte * 100)}%)` : '') : 'Exp. Share'} · ${x.xpHora == null ? 'medindo o XP/h…' : n(x.xpHora) + ' XP/h'}</div>${x.meta ? `<div class="ouro">${textoMeta(x.meta)}</div>` : ''}${x.situacao ? `<div class="fraco">${{ maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador', vencida: 'Parado: a semana da casa venceu' }[x.situacao]}</div>` : ''}${barra(x.pct)}</div></div>`).join('')}
+    ${p ? `<div class="linha bloco">${foto(arte, p, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${p.shiny ? '★ ' : ''}${esc(p.nome)} Nv. ${p.lv}${seloBonus(p.experiente)}</b><span>${pct(p.pct)}</span></div>${p.meta ? `<div class="ouro">${textoMeta(p.meta)}</div>` : ''}${barra(p.pct)}</div></div>` : ''}
+    ${[...c.expShare, ...(c.dojo ? [c.dojo] : [])].map(x => `<div class="linha bloco">${foto(arte, x, 'spr')}<div class="poke"><div class="par" style="margin:0"><b>${x.shiny ? '★ ' : ''}${esc(x.nome)} Nv. ${x.lv}${seloBonus(x.experiente)}</b><span>${pct(x.pct)}</span></div><div class="fraco">${x === c.dojo ? 'Dojo' + (x.parte ? ` (${Math.round(x.parte * 100)}%)` : '') : 'Exp. Share'} · ${x.xpHora == null ? 'medindo o XP/h…' : n(x.xpHora) + ' XP/h'}</div>${x.meta ? `<div class="ouro">${textoMeta(x.meta)}</div>` : ''}${x.situacao ? `<div class="fraco">${{ maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador', vencida: 'Parado: a semana da casa venceu' }[x.situacao]}</div>` : ''}${barra(x.pct)}</div></div>`).join('')}
     ${t ? `<div class="bloco"><div class="par" style="margin:0"><b>Treinador Nv. ${t.lv}</b><span>${pct(t.pct)}</span></div>${barra(t.pct)}</div>` : ''}
     <div class="linha bloco">${selos}</div>`;
 }
