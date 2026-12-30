@@ -27,6 +27,35 @@ function juntarEquipe(lista, m) {
   return m.order.map(uid => porUid.get(uid)).filter(Boolean);
 }
 
+// Mestre do Dojo (casa): o aluno sai da equipe e da caixa e fica em me.houseDojo.mon. O XP dele só entra quando ele
+// sai; até lá o Analisador traz { uid, got: ganho na sessão, all: juntado desde que entrou no dojo }.
+const PARTE_DOJO = [0.5, 0.55, 0.6, 0.7];   // por espaço do Mestre; o Treino Intensivo dá 100%
+const TIPOS_CASA = ['comum', 'incomum', 'rara', 'lendaria'];
+const chaveDojo = (uid) => 'dojo:' + uid;
+const xpDoDojo = (c, uid) => (c.sessao?.dojo?.uid === uid ? c.sessao.dojo : null);
+
+// O aluno como vai sair do dojo: com o XP juntado e no máximo no nível do treinador (igual à tela do jogo).
+function alunoDoDojo(c) {
+  const mon = c.me?.houseDojo?.mon;
+  if (!mon) return null;
+  const curva = dados.xp[dados.especies[mon.dex]?.[1]] || dados.xp.medium_fast;
+  const maximo = mon.arceusSeed ? 1000 : mon.goldenCandy ? 300 : 100;
+  const teto = Math.max(mon.lv, Math.min(maximo, c.me.trainer?.lv ?? maximo));
+  const exp = mon.exp + (xpDoDojo(c, mon.uid)?.all || 0);
+  let lv = mon.lv;
+  while (lv < teto && curva[lv + 1] <= exp) lv++;
+  return { ...mon, exp, lv, maximo, situacao: lv >= maximo ? 'maximo' : lv >= teto ? 'espera' : null };
+}
+
+// Quanto do XP do principal o aluno recebe; null se não dá para saber. O espaço comprado só vale se couber na casa,
+// e o tipo da casa só chega quando o usuário abre a janela do Mestre (nunca pedir por ele).
+function parteDoDojo(c, agora) {
+  if (c.me.houseDojoBoost?.until > agora) return 1;
+  const nivel = c.me.houseDojoLv ?? 1, casa = TIPOS_CASA.indexOf(c.casa) + 1;
+  if (nivel > 1 && !casa) return null;
+  return PARTE_DOJO[Math.max(1, Math.min(nivel, casa || 1, 4)) - 1];
+}
+
 function receber(c, m, agora = Date.now()) {
   c.caiuEm = 0;
   if (m.t === 'welcome' && m.me) {
@@ -50,7 +79,7 @@ function receber(c, m, agora = Date.now()) {
     if (c.me?.trainer && m.s.start !== c.sessao?.start) c.treinoBase = { exp: c.me.trainer.exp, em: agora };
     if (m.s.start !== c.sessao?.start) c.shareBase = {};
     c.sessao = m.s; c.sessaoEm = agora;
-  }
+  } else if (m.t === 'dojo' && m.view?.tier) c.casa = m.view.tier;
   marcarShare(c, m.t === 'welcome', agora);
   // Quando o XP do principal e dos do Exp. Share mudou pela última vez: a contagem da meta anda a partir daí.
   const antes = c.expDe || {};
@@ -60,19 +89,22 @@ function receber(c, m, agora = Date.now()) {
     if (p.uid !== lider && !share.includes(p.uid)) continue;
     c.expDe[p.uid] = antes[p.uid]?.exp === p.exp ? antes[p.uid] : { exp: p.exp, em: agora };
   }
+  const aluno = alunoDoDojo(c);
+  if (aluno) c.expDe[aluno.uid] = antes[aluno.uid]?.exp === aluno.exp ? antes[aluno.uid] : { exp: aluno.exp, em: agora };
 }
 
-// Anota quando cada Pokémon entrou no Exp. Share e quanto XP ele já tinha, para medir o XP/h só desde então.
+// Anota quando cada Pokémon entrou no Exp. Share (ou no dojo) e quanto XP ele já tinha, para medir o XP/h só desde então.
 // exato: a entrada foi vista (ou ele não tinha XP nenhum). Sem isso, o ritmo só vale depois de um tempo de medida própria.
 function marcarShare(c, abriu, agora) {
   if (!c.me) return;
   if (abriu || !c.shareBase) { c.shareBase = {}; c.shareVisto = null; }
-  const lista = c.me.expShare || [];
+  const aluno = c.me.houseDojo?.mon?.uid;
+  const lista = [...(c.me.expShare || []), ...(aluno ? [chaveDojo(aluno)] : [])];
   for (const uid of Object.keys(c.shareBase)) if (!lista.includes(uid)) delete c.shareBase[uid];
   if (c.sessao) {
     for (const uid of lista) {
       if (c.shareBase[uid]) continue;
-      const xp = c.sessao.shareBy?.[uid] || 0;
+      const xp = (aluno && uid === chaveDojo(aluno) ? xpDoDojo(c, aluno)?.got : c.sessao.shareBy?.[uid]) || 0;
       const entrou = !!c.shareVisto && !c.shareVisto.has(uid);
       c.shareBase[uid] = { xp, em: agora, exato: entrou || xp === 0 };
     }
@@ -174,6 +206,24 @@ function retrato(c, agora = Date.now(), meta = 0) {
     principal.meta = ateMeta(c, lider, meta, { xp: principal.xp, ms: sl?.ms }, cacando, agora);
   }
 
+  // XP/h e meta desde que entrou no Exp. Share ou no dojo; null enquanto não há medida confiável.
+  const medir = (p, bruto, xp, b) => {
+    const ms = b ? agora - b.em : 0;
+    p.xpHora = !b || ms < (b.exato ? 0 : SHARE_MEDIDA_MS) ? null : Math.max(0, xp - b.xp) / (Math.max(ms, 60000) / 3600000);
+    p.meta = ateMeta(c, bruto, meta, { xp: b ? xp - b.xp : 0, ms: b ? c.sessaoEm - b.em : 0, minimo: b?.exato ? 60000 : SHARE_MEDIDA_MS }, cacando, agora);
+    return p;
+  };
+  const aluno = alunoDoDojo(c);
+  let dojo = null;
+  if (aluno) {
+    const got = xpDoDojo(c, aluno.uid)?.got || 0;
+    dojo = medir(pokemon(aluno, got), aluno, got, c.shareBase?.[chaveDojo(aluno.uid)]);
+    dojo.parte = parteDoDojo(c, agora);
+    dojo.situacao = aluno.situacao;
+    if (aluno.situacao === 'maximo') dojo.xpHora = 0;
+    if (aluno.situacao || meta > aluno.maximo) dojo.meta = aluno.lv >= meta ? dojo.meta : null;
+  }
+
   const liq = s ? saldo(s) : 0;
   const xp = s?.monExp || 0;
   return {
@@ -195,15 +245,11 @@ function retrato(c, agora = Date.now(), meta = 0) {
     lider: principal,
     expShare: (me.expShare || []).filter(uid => uid !== lider?.uid)
       .map(uid => {
-        const xp = s?.shareBy?.[uid] || 0, b = c.shareBase?.[uid];
+        const xp = s?.shareBy?.[uid] || 0;
         const bruto = todos.find(x => x.uid === uid), p = pokemon(bruto, xp);
-        if (!p) return p;
-        // XP/h desde que entrou no Exp. Share; null enquanto não há medida confiável.
-        const ms = b ? agora - b.em : 0;
-        p.xpHora = !b || ms < (b.exato ? 0 : SHARE_MEDIDA_MS) ? null : Math.max(0, xp - b.xp) / (Math.max(ms, 60000) / 3600000);
-        p.meta = ateMeta(c, bruto, meta, { xp: b ? xp - b.xp : 0, ms: b ? c.sessaoEm - b.em : 0, minimo: b?.exato ? 60000 : SHARE_MEDIDA_MS }, cacando, agora);
-        return p;
+        return p && medir(p, bruto, xp, c.shareBase?.[uid]);
       }).filter(Boolean),
+    dojo,
     ovos,
     ovosParados: (me.eggs || []).filter(o => !o.inc).length,
     // Detalhes do modo simples

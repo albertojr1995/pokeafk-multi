@@ -151,12 +151,14 @@ function detalhes(c) {
 }
 
 // Quem ganha XP: foto, nome e nível, XP por hora em destaque, barra do nível e a meta.
-function poke(p, share) {
+const papelDojo = (p) => 'Dojo da casa' + (p.parte ? ` · ${Math.round(p.parte * 100)}% do XP` : '');
+const SITUACAO_DOJO = { maximo: 'Nível máximo: não ganha mais XP', espera: 'Espera o seu nível de treinador' };
+function poke(p, share, papel = share ? 'Exp. Share' : 'Principal') {
   return `<div class="poke${share ? ' share' : ''}">${sprite(p.dex, p.shiny) || '<i></i>'}<div>
-    <div class="linha papel"><span>${share ? 'Exp. Share' : 'Principal'}</span><span class="fim fraco">+${n(p.xp)} na sessão</span></div>
+    <div class="linha papel"><span>${papel}</span><span class="fim fraco">+${n(p.xp)} na sessão</span></div>
     <div class="linha"><span class="nome corta" title="${esc(p.nome)}">${p.shiny ? '<span class="ouro">★</span> ' : ''}${esc(p.nome)}</span><span class="nome fraco">${p.lv}</span><span class="ritmo fim">${p.xpHora == null ? 'medindo…' : n(p.xpHora) + ' XP/h'}</span></div>
     <div class="trilho extra"><i style="width:${pct(p.pct)}"></i></div>
-    <div class="linha pe">${p.meta ? `<span class="ouro">${textoMeta(p.meta)}</span>` : ''}<span class="fim fraco extra" title="Quanto já andou para o próximo nível">${pct(p.pct)}</span></div>
+    <div class="linha pe">${p.meta ? `<span class="ouro">${textoMeta(p.meta)}</span>` : ''}${p.situacao ? `<span class="fraco">${SITUACAO_DOJO[p.situacao]}</span>` : ''}<span class="fim fraco extra" title="Quanto já andou para o próximo nível">${pct(p.pct)}</span></div>
   </div></div>`;
 }
 const num = (rotulo, valor, classe, baixo = '') => `<div><span class="rotulo">${rotulo}</span><b class="${classe}">${valor}</b>${baixo && `<span class="fraco">${baixo}</span>`}</div>`;
@@ -178,7 +180,7 @@ function cartao(c, i) {
   return `<div class="caixa conta">
     <div class="linha topo">${titulo}${voto || ''}<span class="selo fim ${classe}">${texto}</span></div>
     <div class="linha onde fraco"><span class="corta" title="${esc(c.local)}">${c.local ? esc(c.local) : 'Sem sessão de caça'}</span><span class="fim" title="Tempo de caça">${relogio(c.ms)}</span></div>
-    <div class="pokes">${c.lider ? poke(c.lider) : ''}${c.expShare.map(p => poke(p, true)).join('')}</div>
+    <div class="pokes">${c.lider ? poke(c.lider) : ''}${c.expShare.map(p => poke(p, true)).join('')}${c.dojo ? poke(c.dojo, true, papelDojo(c.dojo)) : ''}</div>
     <div class="nums">
       ${num('Dinheiro/h', dinheiro(c.saldoHora), cor(c.saldoHora), dinheiro(c.saldo) + ' na sessão')}
       ${num('Shinies', '★ ' + c.shinies, 'ouro', c.shiniesCapturados + ' capturado(s)')}
