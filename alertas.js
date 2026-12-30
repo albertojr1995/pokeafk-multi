@@ -99,7 +99,21 @@ function enviarMercado() {
   });
 }
 
+// Só com POKEAFK_DIAGNOSTICO=1: guarda o formato das últimas mensagens do Mercado e o erro da leitura, sem nomes de jogadores.
+const amostras = [];
 function mensagem(i, m) {
+  if (process.env.POKEAFK_DIAGNOSTICO !== '1' || !/^market/.test(m.t)) return lerMensagem(i, m);
+  const antes = [...achados.keys()];
+  let erro = '';
+  try { lerMensagem(i, m); } catch (e) { erro = String(e.stack || e); }
+  const { species, ...mons } = m.mons || {};
+  const lista = Array.isArray(m.list) ? m.list.map(a => ({ id: a.id, price: a.price, gems: a.gems, at: a.at, campos: Object.keys(a), dex: a.mon?.dex, shiny: a.mon?.shiny })) : typeof m.list;
+  amostras.push({ em: new Date().toISOString(), conta: i + 1, t: m.t, campos: Object.keys(m), mons: m.mons && { ...mons, especies: Array.isArray(species) ? species.map(e => e.dex) : typeof species },
+    lista, antes, depois: [...achados.values()].map(a => ({ id: a.id, dex: a.dex, gemas: a.gemas, vistoEm: a.vistoEm })), erro });
+  try { fs.writeFileSync(path.join(app.getPath('userData'), 'diagnostico-mercado.json'), JSON.stringify(amostras.slice(-30), null, 1)); } catch {}
+}
+
+function lerMensagem(i, m) {
   const lista = R.lerMercado(m);
   if (!lista) return;
   const guardar = (l) => { const vistoEm = Date.now(); for (const a of l) if (a.shiny) achados.set(a.id, { ...a, vistoEm }); };
