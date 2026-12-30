@@ -15,6 +15,7 @@ let monitor = null, montar = null, pesosDeIv = null, principal = null;
 let cfg = null, vistos = {}, abertos = [];     // abertos: avisos na tela; os de shiny ficam guardados até fechar
 const fotos = [null, null, null, null], listas = [null, null, null, null];
 const achados = new Map();       // id do anúncio -> anúncio
+const varreduras = [{}, {}, {}, {}], conferidos = new Map();   // conferidos: espécie -> quando todas as páginas foram vistas
 let leitura = null, mercadoAberto = false, sujo = false;
 
 const arquivo = () => path.join(app.getPath('userData'), 'alertas.json');
@@ -94,7 +95,7 @@ function enviarMercado() {
   const preco = (a, b) => (a.gemas || 1e18) - (b.gemas || 1e18) || a.ouro - b.ouro;
   mandar('mercado:estado', {
     aberto: mercadoAberto, ligado: monitor.estado().ligado, leitura, arte: arte(), naturezas: R.NATUREZAS, max: R.MAX_FILTROS,
-    filtros: ler().filtros.map(f => ({ ...f, nome: especie(f.dex), achados: visiveis.filter(a => R.serve(f, a)).sort(preco) })),
+    filtros: ler().filtros.map(f => ({ ...f, nome: especie(f.dex), conferidoEm: conferidos.get(f.dex) || 0, achados: visiveis.filter(a => R.serve(f, a)).sort(preco) })),
   });
 }
 
@@ -102,6 +103,12 @@ function mensagem(i, m) {
   const lista = R.lerMercado(m);
   if (!lista) return;
   const guardar = (l) => { const vistoEm = Date.now(); for (const a of l) if (a.shiny) achados.set(a.id, { ...a, vistoEm }); };
+  // Vendido ou retirado: a busca de agora deveria trazer e não trouxe.
+  const busca = R.conferirBusca(varreduras[i], m, Date.now());
+  if (busca) {
+    for (const [id, a] of achados) if (busca.sumiu(a)) achados.delete(id);
+    for (const f of ler().filtros) if (busca.completa(f.dex)) conferidos.set(f.dex, Date.now());
+  }
   guardar(lista.filter(a => !a.espera));
   leitura = { em: Date.now(), conta: i, anuncios: lista.length, shinies: lista.filter(a => a.shiny).length };
   const espera = lista.filter(a => a.espera);

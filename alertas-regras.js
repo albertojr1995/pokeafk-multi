@@ -96,6 +96,73 @@ function lerMercado(m) {
   }));
 }
 
+// ---- Quem saiu do Mercado ----
+// O jogo devolve, junto da lista, a busca feita (mons.sig) e a página. Quem combina com a busca e não veio foi vendido
+// ou retirado. Na dúvida (filtro que não sabemos conferir), o anúncio fica.
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const CAMPOS_DA_BUSCA = new Set(['favsOnly', 'currency', 'rarity', 'tiers', 'sex', 'egg', 'lvMin', 'lvMax', 'ivMin', 'ivMax', 'priceMin', 'priceMax', 'region', 'types', 'q', 'grouped', 'sort', 'order', 'page', 'dex', 'oq', 'natures', 'at']);
+function lerBusca(m) {
+  const r = m.mons;
+  if (!r || typeof r.sig !== 'string') return null;
+  let q;
+  try { q = JSON.parse(r.sig); } catch { return null; }
+  if (!q || typeof q !== 'object' || Object.keys(q).some(k => !CAMPOS_DA_BUSCA.has(k))) return null;
+  // Sem escolher o Pokémon e com "agrupar", a resposta é a lista de espécies; nos outros casos, a de anúncios.
+  const porEspecie = !q.dex && !!q.grouped, itens = porEspecie ? r.species : r.ids;
+  if (!Array.isArray(itens)) return null;
+  const { page, at, ...resto } = q;
+  return {
+    q, porEspecie, chave: JSON.stringify(resto), pagina: Number(r.page) || 0, paginas: Math.max(1, Number(r.pages) || 1),
+    vistos: porEspecie ? itens.map(e => String(e.dex)) : [...new Set([...itens.map(String), ...(m.list || []).map(a => String(a.id))])],
+  };
+}
+const temLimite = (q) => !!(q.currency && q.currency !== 'all') || !!q.sex || !!q.natures?.length
+  || ['lvMin', 'lvMax', 'ivMin', 'ivMax', 'priceMin', 'priceMax'].some(k => q[k]);
+const rarosConhecidos = (q) => !q.rarity?.length || (q.rarity.length === 1 && q.rarity[0] === 'shiny');
+// A busca alcança esta espécie, sem filtro que não sabemos conferir?
+function alcanca(q, dex) {
+  if (q.favsOnly || q.egg || q.oq || q.region || q.tiers?.length || q.types?.length || !rarosConhecidos(q)) return false;
+  return q.dex ? q.dex === dex : semAcento(especie(dex)).includes(semAcento(semAcento(q.q).replace(/\bshiny\b/g, '')));
+}
+// O anúncio (shiny) teria de aparecer nesta busca?
+function deveriaVir(q, a) {
+  if (!alcanca(q, a.dex)) return false;
+  const entre = (v, min, max) => (!min || v >= min) && (!max || v <= max);
+  if (q.sex && q.sex !== a.sexo) return false;
+  if (q.natures?.length && !q.natures.includes(a.nature)) return false;
+  if (!entre(a.lv, q.lvMin, q.lvMax) || !entre(a.ivs.reduce((s, v) => s + v, 0), q.ivMin, q.ivMax)) return false;
+  if ((q.currency === 'gems' && !a.gemas) || (q.currency === 'money' && !a.ouro)) return false;
+  const precos = q.currency === 'gems' ? [a.gemas] : q.currency === 'money' ? [a.ouro] : [a.ouro, a.gemas].filter(Boolean);
+  return precos.every(v => entre(v, q.priceMin, q.priceMax));
+}
+// `varredura`: o que já foi visto desta mesma busca, página por página (uma por conta; muda aqui).
+// Devolve { sumiu(anúncio), completa(dex) }: completa = todas as páginas vistas e nenhum filtro além de Shiny.
+const VARREDURA_MS = 2 * 60000;
+function conferirBusca(varredura, m, agora) {
+  const b = lerBusca(m);
+  if (!b) return null;
+  if (varredura.chave !== b.chave) Object.assign(varredura, { chave: b.chave, paginas: new Map() });
+  const antes = varredura.paginas.get(b.pagina)?.vistos || [];
+  varredura.paginas.set(b.pagina, { vistos: b.vistos, em: agora });
+  const presentes = new Set();
+  let todas = true;
+  for (let i = 0; i < b.paginas; i++) {
+    const p = varredura.paginas.get(i);
+    if (!p || agora - p.em > VARREDURA_MS) { todas = false; continue; }
+    for (const id of p.vistos) presentes.add(id);
+  }
+  // Com várias páginas, basta reler a mesma: se quem vinha depois dele continua ali, ele não foi empurrado para a outra.
+  const pulou = new Set();
+  if (!b.porEspecie) {
+    const ultimo = antes.reduce((u, id, i) => (b.vistos.includes(id) ? i : u), -1);
+    antes.slice(0, Math.max(0, ultimo)).forEach(id => { if (!presentes.has(id)) pulou.add(id); });
+  }
+  return {
+    sumiu: (a) => deveriaVir(b.q, a) && (todas ? !presentes.has(b.porEspecie ? String(a.dex) : a.id) : pulou.has(a.id)),
+    completa: (dex) => todas && !temLimite(b.q) && alcanca(b.q, dex) && (!b.porEspecie || !presentes.has(String(dex))),
+  };
+}
+
 // Shinies que chegaram à conta e foram capturados agora (ou com o app fechado, desde a última vez que ele a viu).
 // `visto`: { uids, em } da conta. Comprado ou trocado tem captura antiga e fica de fora. Muda `visto`.
 const FOLGA_MS = 10 * 60000;   // diferença entre o relógio do jogo e o do computador
@@ -153,4 +220,4 @@ function metasFeitas(me, i, metas) {
   return abertas.filter(m => todos.get(m.uid)?.lv >= m.nivel).map(m => { m.feita = true; return avisoMeta(todos.get(m.uid), m.nivel); });
 }
 
-module.exports = { ivsMinimos, umEmCada, TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, shiniesNovos, foto, mudancas, metasFeitas };
+module.exports = { ivsMinimos, umEmCada, TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, conferirBusca, shiniesNovos, foto, mudancas, metasFeitas };
