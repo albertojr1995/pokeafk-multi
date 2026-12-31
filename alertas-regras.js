@@ -119,14 +119,27 @@ function lerBusca(m) {
 const temLimite = (q) => !!(q.currency && q.currency !== 'all') || !!q.sex || !!q.natures?.length
   || ['lvMin', 'lvMax', 'ivMin', 'ivMax', 'priceMin', 'priceMax'].some(k => q[k]);
 const rarosConhecidos = (q) => !q.rarity?.length || (q.rarity.length === 1 && q.rarity[0] === 'shiny');
+// Tipo e região escolhem espécies e continuam valendo, sem aparecer, na página do Pokémon. O app não tem essa tabela:
+// a prova é o próprio jogo já ter mostrado a espécie com o mesmo tipo e região (`passou`). Mega e outras formas podem
+// ter outro tipo, então não servem de prova.
+const filtroDeEspecie = (q) => (q.region || q.types?.length ? JSON.stringify([q.region || '', [...(q.types || [])].sort()]) : '');
+function anotarEspecies(passou, b, m) {
+  const filtro = filtroDeEspecie(b.q);
+  if (!filtro) return;
+  const ids = new Set(b.ids);
+  const dexes = b.porEspecie ? b.vistos : lerMercado(m).filter(a => ids.has(a.id) && !a.forma).map(a => a.dex);
+  for (const dex of dexes) passou.add(filtro + dex);
+}
 // A busca alcança esta espécie, sem filtro que não sabemos conferir?
-function alcanca(q, dex) {
-  if (q.favsOnly || q.egg || q.oq || q.region || q.tiers?.length || q.types?.length || !rarosConhecidos(q)) return false;
+function alcanca(q, dex, passou) {
+  if (q.favsOnly || q.egg || q.oq || q.tiers?.length || !rarosConhecidos(q)) return false;
+  const filtro = filtroDeEspecie(q);
+  if (filtro && !passou.has(filtro + dex)) return false;
   return q.dex ? q.dex === dex : semAcento(especie(dex)).includes(semAcento(semAcento(q.q).replace(/\bshiny\b/g, '')));
 }
 // O anúncio (shiny) teria de aparecer nesta busca?
-function deveriaVir(q, a) {
-  if (!alcanca(q, a.dex)) return false;
+function deveriaVir(q, a, passou) {
+  if (!alcanca(q, a.dex, passou) || (a.forma && q.types?.length)) return false;
   const entre = (v, min, max) => (!min || v >= min) && (!max || v <= max);
   if (q.sex && q.sex !== a.sexo) return false;
   if (q.natures?.length && !q.natures.includes(a.nature)) return false;
@@ -173,11 +186,13 @@ function conferirBusca(varredura, m, agora) {
     const ultimo = antes.reduce((u, id, i) => (b.vistos.includes(id) ? i : u), -1);
     antes.slice(0, Math.max(0, ultimo)).forEach(id => { if (!presentes.has(id)) pulou.add(id); });
   }
+  const passou = (varredura.passou ||= new Set());
+  anotarEspecies(passou, b, m);
   const naPrimeira = deviaEstarNaPrimeira(b, m);
   return {
-    sumiu: (a) => deveriaVir(b.q, a) && (todas ? !presentes.has(b.porEspecie ? String(a.dex) : a.id)
+    sumiu: (a) => deveriaVir(b.q, a, passou) && (todas ? !presentes.has(b.porEspecie ? String(a.dex) : a.id)
       : pulou.has(a.id) || (!b.vistos.includes(a.id) && naPrimeira(a))),
-    completa: (dex) => todas && !temLimite(b.q) && alcanca(b.q, dex) && (!b.porEspecie || !presentes.has(String(dex))),
+    completa: (dex) => todas && !temLimite(b.q) && alcanca(b.q, dex, passou) && (!b.porEspecie || !presentes.has(String(dex))),
   };
 }
 
