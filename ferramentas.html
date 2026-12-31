@@ -146,7 +146,7 @@
   <div class="barra"><select id="mTipo"></select><input id="mBusca" placeholder="Buscar pelo nome"><button id="mTm">💿 Permitir TM</button><button id="mHm">🌊 Permitir HM</button><button id="mFalta">Só os que não tenho shiny</button><span class="fraco fim" id="mInfo"></span></div>
   <div class="tres" id="mLista"></div>
   <div class="barra"><button id="mMais">Mostrar todos</button></div>
-  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). As notas vão de 0 a 100, e "Versátil" é a média das três. A Outland tem nota separada, que não entra na média: lá os selvagens têm golpes mais fortes, e isso não vale para os seus Pokémon. A explosão amarela marca golpe físico, que usa o ataque; os anéis brancos marcam golpe especial, que usa o ataque especial. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
+  <p class="fraco">O ranking é calculado com as contas do próprio jogo, com todos shiny, no mesmo nível e com os mesmos IVs: farm (XP/h nas caçadas de cada nível, contando quantos selvagens em volta cada golpe em área alcança e quanto o Pokémon apanha), ginásios (quanto do time de cada líder derruba sozinho) e PvP (chance de vencer um contra um, com o desvio da Ranqueada). Golpes de buff, cura e dreno entram quando rendem mais numa luta ou caçada simulada; ginásios e PvP saem da luta simulada. As notas vão de 0 a 100, e "Versátil" é a média das três. A Outland tem nota separada, que não entra na média: lá os selvagens têm golpes mais fortes, e isso não vale para os seus Pokémon. A explosão amarela marca golpe físico, que usa o ataque; os anéis brancos marcam golpe especial, que usa o ataque especial. Atacante físico usa golpes físicos e atacante especial, especiais; um golpe do outro lado só entra se melhorar bastante o conjunto. Golpes que só vêm por TM ou HM ficam de fora, a não ser que você ligue os botões, que refazem as notas de todos. A aba Farm mostra os golpes para caçar; as outras, os golpes para batalha. Ele é refeito sozinho quando o jogo lança uma versão nova. Não mostra o que os outros jogadores estão usando, não conta golpes de cura e de status, e deixa de fora lendários e Megas.</p>
 </section>
 
 <section id="calc" hidden>
@@ -173,7 +173,7 @@
   <div class="cartoes" id="gLideres"></div>
   <div id="gDetalhe"></div>
   <div id="gResultado"></div>
-  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Cada situação é simulada em 400 lutas, golpe a golpe: o líder manda os dele em ordem sorteada e desvia (o golpe desviado se perde), e entram erros, críticos e golpes de cura. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Não inclui itens, golpes de status (sono, paralisia) nem o tempo andando. No automático, o seu Pokémon leva todos os golpes do líder; no manual, a conta supõe que você escolhe quem entra e sai de 4 em cada 10 golpes que marcam o chão com pelo menos 0,4 s de aviso (é uma suposição, o jogo não tem esse número). O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
+  <p class="fraco">Estimativa pela conta de dano do jogo e pelas regras dele: não dá para trocar no meio da luta, o próximo só entra quando o atual desmaia, sem espécie repetida, até o nível do treinador e em até 3 minutos. Cada situação é simulada em 400 lutas, golpe a golpe: o líder manda os dele em ordem sorteada e desvia (o golpe desviado se perde), e entram erros, críticos e golpes de cura. Inclui o Boost do Laboratório, o Star Sign e as formas dos dois lados. Os buffs do próprio Pokémon e o dreno entram (falta confirmar no jogo se o automático usa buff). Não inclui itens, golpes de status (sono, paralisia) nem o tempo andando. No automático, o seu Pokémon leva todos os golpes do líder; no manual, a conta supõe que você escolhe quem entra e sai de 4 em cada 10 golpes que marcam o chão com pelo menos 0,4 s de aviso (é uma suposição, o jogo não tem esse número). O jogo não informa os IVs dos times da Outland e dos três primeiros Cérebros da Fronteira: ali a conta usa IV 31. O app só mostra onde está cada Pokémon: a troca entre contas é você quem faz no jogo, e só chega sem trava entre contas vinculadas.</p>
 </section>
 
 <dialog id="mGolpes"></dialog>
@@ -277,10 +277,11 @@ $('bLista').onclick = (e) => {
 };
 
 // Janela do Pokémon: status, golpes de hoje e os ideais no nível dele, para caçar e para ginásio.
-let pTm = false, pHm = false, vezPoke = 0;
+let pTm = false, pHm = false, pHunt = '', pLider = '', vezPoke = 0;
 function abrirPoke(conta, uid) {
   const p = contas.find(c => c.conta === conta)?.pokes.find(p => p.uid === uid);
   if (!p) return;
+  pHunt = ''; pLider = '';
   $('mGolpes').innerHTML = `<div class="barra" style="margin:0"><span>${sprite(p.dex, p.shiny)}</span><div><h3 style="font-size:20px">${nomeP(p)}</h3>${chips(p.tipos)}
       <div class="fraco">Nv. ${p.lv}${p.starSign ? ' · ' + '★'.repeat(p.starSign) : ''}${p.labLevel ? ' · Boost +' + p.labLevel : ''} · ${NATUREZAS[p.nature || 0]} · IVs ${p.ivSoma}/186 (${pctIv(p)}) · total ${num(p.poder)}</div><div id="pAtaque"></div></div><button class="fim" id="mFechar">Fechar</button></div>
     <div class="status">${ATRIBUTOS.map((t, i) => `<div><span class="ponto" style="background:${PONTOS[i]}"></span>${t}${efeito(p.nature, CHAVES[i])}<br><b>${num(p.stats[i])}</b> <span class="fraco">IV ${p.ivs[i]}</span></div>`).join('')}</div>
@@ -292,18 +293,26 @@ function abrirPoke(conta, uid) {
     const vez = ++vezPoke;
     $('pTm').classList.toggle('on', pTm); $('pHm').classList.toggle('on', pHm);
     $('pEspera').textContent = 'Calculando…';
-    const r = await window.fer.golpes(conta, uid, (pTm ? 'tm' : '') + (pHm ? 'hm' : ''));
+    const r = await window.fer.golpes(conta, uid, (pTm ? 'tm' : '') + (pHm ? 'hm' : ''), { hunt: pHunt, lider: pLider });
     if (vez !== vezPoke) return;
     $('pEspera').textContent = r.ok ? '' : 'Não deu: ' + r.erro;
     if (!r.ok) { $('pIdeais').innerHTML = ''; return; }
     const d = r.dados, iguais = (l) => l.length === d.atuais.length && l.every(m => m.tem);
-    const ganho = (l, g, oque) => !l.length || !d.atuais.length ? '' : iguais(l) ? '<span class="verde">Já está com os golpes ideais.</span>' : g == null ? 'Os golpes de hoje não causam dano.'
-      : g < 0.01 ? `Na estimativa, ${oque} praticamente igual aos golpes de hoje.` : `<span class="verde">+${num(g * 100)}% de ${oque}</span> em relação aos golpes de hoje, na estimativa.`;
     const lista = (l) => l.length ? l.map(m => golpeHtml(m, origemMeu)).join('') : '<span class="fraco">Nenhum golpe de dano disponível neste nível.</span>';
+    const quedas = (n) => (n < 0.5 ? 'sem desmaiar' : `${num(Math.round(n))} desmaios por hora`);
+    const cacada = (o) => `${num(Math.round(o.abatesHora))} abates/h · ${num(Math.round(o.xpHora / 1000))} mil de XP/h · ${quedas(o.quedasHora)} · ${num(Math.round(o.curasHora))} poções/h`;
+    const c = d.naCacada, l = d.naLuta;
+    const textoFarm = !c ? '' : `<span class="${c.ideal.quedasHora < 0.5 ? 'verde' : 'vermelho'}">${cacada(c.ideal)}</span>${iguais(d.farm) ? '<br>Já está com os golpes ideais.' : c.hoje ? `<br><span class="fraco">Com os de hoje: ${cacada(c.hoje)}</span>` : ''}${c.rapido ? `<br><span class="fraco">Mais rápido, aceitando desmaiar: ${c.rapido.golpes.map(m => esc(m.nome)).join(', ')} (${cacada(c.rapido)})</span>` : ''}`;
+    const luta = (o) => (l.total ? `derruba ${num(Math.round(o.derruba * 10) / 10)} de ${l.total} e vence ${Math.round(o.vence * 100)}% das vezes` : `vence ${Math.round(o.vence * 100)}% dos duelos`);
+    const textoLuta = !l ? '' : `<span class="verde">${luta(l.ideal)}</span>${iguais(d.batalha) ? '<br>Já está com os golpes ideais.' : l.hoje ? `<br><span class="fraco">Com os de hoje: ${luta(l.hoje)}</span>` : ''}`;
+    const escolha = (id, itens, atual, texto) => `<select id="${id}">${itens.map(i => `<option value="${esc(i.id)}" ${i.id === atual ? 'selected' : ''}>${esc(texto(i))}</option>`).join('')}</select>`;
     $('pAtaque').innerHTML = atacante(d);
     $('pAtuais').innerHTML = `<div class="caixa"><h2>🎒 Golpes de hoje</h2>${d.atuais.length ? d.atuais.map(m => golpeHtml(m, () => '')).join('') : '<span class="fraco">O jogo não informou os golpes dele.</span>'}</div>`;
-    $('pIdeais').innerHTML = `${blocoGolpes('🌾 Para farmar', ganho(d.farm, d.ganhoFarm, 'XP/h'), lista(d.farm))}${blocoGolpes('🏛️ Para batalha de ginásio', ganho(d.batalha, d.ganhoBatalha, 'dano'), lista(d.batalha))}
-      <p class="fraco" style="margin-top:10px">Usa os status reais deste Pokémon. "Relembrar" custa 1 Escama Coração no jogo. Golpes de TM ou HM que ele já sabe, ou já soube, entram mesmo com os botões desligados, porque não gastam outro item. Não conta golpes de cura e de status.</p>`;
+    $('pIdeais').innerHTML = `<div class="barra" style="margin:8px 0 0"><span class="fraco">Caçada</span>${escolha('pHunt', d.hunts, d.hunt, h => `${h.nome} (${[].concat(h.niveis).join('–')})`)}<span class="fraco">Contra</span>${escolha('pLider', [{ id: '', nome: 'Líderes em geral, um contra um' }, ...d.lideres], d.lider, x => x.nome)}</div>
+      ${blocoGolpes('🌾 Para farmar', textoFarm, lista(d.farm))}${blocoGolpes('🏛️ Para batalha de ginásio', textoLuta, lista(d.batalha))}
+      <p class="fraco" style="margin-top:10px">Cada conjunto é simulado golpe a golpe com os status reais deste Pokémon: recarga, área de cada formato, dreno, buff, cura e desmaios. No farm vale o que roda sem desmaiar; no ginásio ele entra sozinho, sem troca. Na lista, o buff vem primeiro: é a ordem para a ORDEM DOS GOLPES da Outland e da Fronteira. Ainda não confirmado no jogo: se o AUTO usa golpes de buff e de cura fora dessa ordem. TM é de uso único e só entra se render pelo menos 10% a mais. "Relembrar" custa 1 Escama Coração.</p>`;
+    $('pHunt').onchange = (e) => { pHunt = e.target.value; pedir(); };
+    $('pLider').onchange = (e) => { pLider = e.target.value; pedir(); };
   };
   $('pTm').onclick = () => { pTm = !pTm; pedir(); };
   $('pHm').onclick = () => { pHm = !pHm; pedir(); };

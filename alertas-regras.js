@@ -1,15 +1,17 @@
 // Regras das notificações e dos filtros do Mercado, sem Electron (dá para testar no Node).
 const { especie, AVISO_CASA_MS } = require('./calculos');
 
-const TIPOS = ['shiny', 'afkball', 'queda', 'meta', 'ovo', 'casal', 'voto', 'casa'];
+const TIPOS = ['shiny', 'chave', 'afkball', 'queda', 'meta', 'ovo', 'casal', 'voto', 'casa'];
 const TEMPOS = [1, 5, 10, 0];          // minutos na tela; 0 = até fechar
 const CANTOS = ['ie', 'id', 'se', 'sd'];   // inferior/superior, esquerdo/direito
 const MAX_FILTROS = 10, MAX_METAS = 50;
 const NATUREZAS = 'Hardy Lonely Brave Adamant Naughty Bold Docile Relaxed Impish Lax Timid Hasty Serious Jolly Naive Modest Mild Quiet Bashful Rash Calm Gentle Sassy Careful Quirky'.split(' ');
 
+// Avisos grandes: ficam na tela (e guardados) até o usuário fechar.
+const FIXOS = ['shiny', 'chave'];
 const PADRAO = () => ({
   canto: 'sd', limiteAfk: 10, metas: [], filtros: [],
-  tipos: Object.fromEntries(TIPOS.map(t => [t, { on: true, min: t === 'shiny' ? 0 : 5 }])),
+  tipos: Object.fromEntries(TIPOS.map(t => [t, { on: true, min: FIXOS.includes(t) ? 0 : 5 }])),
 });
 
 const inteiro = (v, de, ate, padrao) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(ate, Math.max(de, n)) : padrao; };
@@ -21,7 +23,7 @@ function limparConfig(x = {}, antes = PADRAO()) {
   c.limiteAfk = inteiro(x?.limiteAfk, 1, 9999, antes.limiteAfk);
   for (const t of TIPOS) {
     const v = x?.tipos?.[t] || antes.tipos?.[t] || c.tipos[t];
-    c.tipos[t] = { on: v.on !== false, min: t === 'shiny' ? 0 : TEMPOS.includes(v.min) ? v.min : 5 };
+    c.tipos[t] = { on: v.on !== false, min: FIXOS.includes(t) ? 0 : TEMPOS.includes(v.min) ? v.min : 5 };
   }
   const feitas = new Set(antes.metas.filter(m => m.feita).map(m => m.uid + ':' + m.nivel));
   const vistas = new Set();
@@ -212,6 +214,17 @@ function shiniesNovos(visto, me, agora) {
   return novos;
 }
 
+// Fragmentos de Chave da Outland que caíram no loot desde a última olhada. A sessão do Analisador traz o total dela
+// (o ganho offline incluído). `visto.chaves`: { início da sessão: quantos já avisados }. Muda `visto`.
+const FRAGMENTO = 'outland-key-fragment';
+function fragmentosNovos(visto, s) {
+  if (!s?.start) return 0;
+  const tem = Math.max(0, Math.floor(s.loot?.[FRAGMENTO] || 0)), antes = visto.chaves;
+  const ja = antes ? antes[s.start] || 0 : tem;   // na primeira vez só anota: o que já estava lá não é novidade
+  visto.chaves = Object.fromEntries(Object.entries({ ...antes, [s.start]: Math.max(ja, tem) }).slice(-20));
+  return Math.max(0, tem - ja);
+}
+
 // O que interessa de uma conta agora, para comparar com o segundo anterior.
 function foto(me, r, agora) {
   return {
@@ -253,4 +266,4 @@ function metasFeitas(me, i, metas) {
   return abertas.filter(m => todos.get(m.uid)?.lv >= m.nivel).map(m => { m.feita = true; return avisoMeta(todos.get(m.uid), m.nivel); });
 }
 
-module.exports = { ivsMinimos, umEmCada, TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, conferirBusca, shiniesNovos, foto, mudancas, metasFeitas };
+module.exports = { FIXOS, fragmentosNovos, ivsMinimos, umEmCada, TIPOS, PADRAO, NATUREZAS, MAX_FILTROS, limparConfig, limparFiltro, serve, lerMercado, conferirBusca, shiniesNovos, foto, mudancas, metasFeitas };

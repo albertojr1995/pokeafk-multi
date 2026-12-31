@@ -4,7 +4,7 @@ const { app, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
-const { usarDados, especie } = require('./calculos');
+const { usarDados, especie, localDe } = require('./calculos');
 const { arte } = require('./hunts-calculo');
 const R = require('./alertas-regras');
 
@@ -12,7 +12,7 @@ const ACHADO_MS = 60 * 60000;    // um anúncio não visto de novo some depois d
 const MAX_BANNERS = 30;
 
 let monitor = null, montar = null, pesosDeIv = null, principal = null;
-let cfg = null, vistos = {}, abertos = [];     // abertos: avisos na tela; os de shiny ficam guardados até fechar
+let cfg = null, vistos = {}, abertos = [];     // abertos: avisos na tela; os grandes (shiny e chave) ficam guardados até fechar
 const fotos = [null, null, null, null], listas = [null, null, null, null];
 const achados = new Map();       // id do anúncio -> anúncio
 const varreduras = [{}, {}, {}, {}], conferidos = new Map();   // conferidos: espécie -> quando todas as páginas foram vistas
@@ -26,13 +26,13 @@ function ler() {
   cfg = R.limparConfig(s.cfg, s.cfg?.tipos && Array.isArray(s.cfg.metas) ? { ...R.PADRAO(), ...s.cfg } : undefined);
   cfg.filtros = (Array.isArray(s.cfg?.filtros) ? s.cfg.filtros : []).map(R.limparFiltro).filter(Boolean).slice(0, R.MAX_FILTROS);
   vistos = s.vistos && typeof s.vistos === 'object' ? s.vistos : {};
-  abertos = (Array.isArray(s.abertos) ? s.abertos : []).filter(a => a?.tipo === 'shiny').map(a => ({ ...a, stats: a.stats || [] }));
+  abertos = (Array.isArray(s.abertos) ? s.abertos : []).filter(a => R.FIXOS.includes(a?.tipo)).map(a => ({ ...a, stats: a.stats || [] }));
   mercadoAberto = !!s.mercadoAberto;
   return cfg;
 }
 function gravar() {
   sujo = false;
-  const texto = JSON.stringify({ cfg: ler(), vistos, abertos: abertos.filter(a => a.tipo === 'shiny' && !a.exemplo), mercadoAberto });
+  const texto = JSON.stringify({ cfg: ler(), vistos, abertos: abertos.filter(a => R.FIXOS.includes(a.tipo) && !a.exemplo), mercadoAberto });
   // Grava ao lado e troca: uma queda de energia no meio não estraga o arquivo.
   try { fs.writeFileSync(arquivo() + '.novo', texto); fs.renameSync(arquivo() + '.novo', arquivo()); } catch {}
 }
@@ -46,7 +46,7 @@ function avisar(i, nome, a) {
   const agora = Date.now();
   const novo = { ...a, id: randomUUID(), conta: i, nome, em: a.em || agora, ate: t.min ? agora + t.min * 60000 : 0 };
   abertos.push(novo);
-  const pequenos = abertos.filter(x => x.tipo !== 'shiny');
+  const pequenos = abertos.filter(x => !R.FIXOS.includes(x.tipo));
   if (pequenos.length > MAX_BANNERS) abertos.splice(abertos.indexOf(pequenos[0]), 1);
   return novo;
 }
@@ -57,6 +57,10 @@ function avisarShiny(i, nome, p, exemplo) {
   if (principal && !principal.isFocused()) principal.flashFrame(true);   // pisca na barra de tarefas
   // Os status saem do próprio código do jogo, que demora alguns segundos para abrir: o aviso não espera.
   Promise.resolve(montar(p)).then(r => { a.stats = r?.stats || []; }).catch(() => { a.stats = []; }).then(() => { gravar(); enviarAvisos(); });
+}
+
+function avisarChave(i, nome, n, onde, exemplo) {
+  if (avisar(i, nome, { tipo: 'chave', n, onde, exemplo }) && principal && !principal.isFocused()) principal.flashFrame(true);
 }
 
 function passo() {
@@ -77,6 +81,8 @@ function passo() {
       for (const p of R.shiniesNovos(visto, me, agora)) avisarShiny(i, me.name, p);
       for (const m of R.metasFeitas(me, i, cfg.metas)) { avisar(i, me.name, m); sujo = true; }
     } else visto.em = agora;
+    const sessao = monitor.conta(i).sessao, chaves = R.fragmentosNovos(visto, sessao);
+    if (chaves) { avisarChave(i, me.name, chaves, localDe(sessao.where)); sujo = true; }
     const d = R.foto(me, r, agora);
     for (const a of R.mudancas(fotos[i], d, cfg, meta)) avisar(i, me.name, a);
     fotos[i] = d;
@@ -138,10 +144,11 @@ module.exports = function alertas(m, montarPokemon, p) {
   monitor.aoMensagem(mensagem);
   monitor.aoDesligar(() => { fotos.fill(null); listas.fill(null); enviarMercado(); });
 
-  ipcMain.on('alertas:fechar', daTela((id) => { abertos = id === 'banners' ? abertos.filter(a => a.tipo === 'shiny') : abertos.filter(a => a.id !== id); gravar(); enviarAvisos(); }));
+  ipcMain.on('alertas:fechar', daTela((id) => { abertos = id === 'banners' ? abertos.filter(a => R.FIXOS.includes(a.tipo)) : abertos.filter(a => a.id !== id); gravar(); enviarAvisos(); }));
   ipcMain.on('alertas:ligar', daTela(() => { monitor.ligar(); enviarMercado(); }));
   ipcMain.on('alertas:exemplo', daTela((tipo) => {
     if (tipo === 'shiny') avisarShiny(0, 'Exemplo', { dex: 4, lv: 25, ivs: [31, 28, 19, 30, 22, 31], nature: 15, shiny: true, gender: 'm', caught: Date.now() }, true);
+    else if (tipo === 'chave') avisarChave(0, 'Exemplo', 1, 'Rota para Outland North (Outland)', true);
     else avisar(0, 'Exemplo', { tipo: 'afkball', titulo: 'AFK Ball acabando', texto: `Restam ${ler().limiteAfk}`, exemplo: true });
     enviarAvisos();
   }));

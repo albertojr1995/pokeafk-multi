@@ -353,4 +353,4 @@ function avisos(antes, depois) {
   return lista;
 }
 
-module.exports = { treinadorExperiente, ritmoAtual, usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES, AVISO_CASA_MS };
+module.exports = { treinadorExperiente, ritmoAtual, usarDados, especie, novaConta, receber, retrato, avisos, juntarEquipe, sessaoDoLider, REGIOES, AVISO_CASA_MS, localDe };

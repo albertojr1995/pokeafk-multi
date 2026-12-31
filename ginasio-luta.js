@@ -4,7 +4,9 @@
 // pokes: [{ uid, dex, hp, curas, contra: [{ meu, dele, golpes, sofre }] }]: dano por segundo de cada lado contra cada inimigo e
 // os golpes, um a um, como { d: dano médio de um acerto, cd: recarga, gcd: intervalo (ms), acerto, crit, esquiva, volta e passo: tempo que o
 // desvio custa a quem atacou e a quem desviou, fisico, recuo: parte do dano que volta para quem usou (negativo: cura), queda: atributos
-// que quem usou perde por um tempo, como { atk, spa, def, spd: o que sobra, ms } }. gcd é o tempo que o golpe ocupa, com o preparo.
+// que quem usou perde por um tempo, como { atk, spa, def, spd: o que sobra, ms }, muda e dura: níveis de atributo que o golpe
+// dá ou tira de quem usa, e por quantos ms; veloz: [intervalo com +0, +1, +2 de velocidade] / o normal }. gcd é o tempo que o
+// golpe ocupa, com o preparo. Golpe sem dano com "muda" é buff: sai na frente enquanto não está no máximo.
 // inimigos: [{ hp, curas }]. A ordem em que o líder manda os dele muda a cada luta (visto pelo usuário), então nada aqui supõe uma.
 module.exports = function criarLuta() {
   const PAUSA = 2;   // segundos até o próximo entrar em campo
@@ -100,24 +102,39 @@ module.exports = function criarLuta() {
 
   function sorteio(n) { let s = n | 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const CURA_ABAIXO = 0.4, MAX_CURAS = 4;   // regras do jogo: a IA cura abaixo de 40%, até 4 vezes por batalha
-  function lado(golpes, curas, hp, vida, usadas) { return { golpes, curas, hp, vida, usadas, pronto: golpes.map(() => 0), curaEm: 0, vez: 0 }; }
+  function lado(golpes, curas, hp, vida, usadas, efeito) { return { golpes, curas, hp, vida, usadas, pronto: golpes.map(() => 0), curaEm: 0, vez: 0, nivel: { ...efeito?.nivel }, ate: efeito?.ate || 0 }; }
+  // Mudanças de atributo (regras do jogo): duram 10 s, somam até +2 e -6, e repetir recomeça o tempo.
+  const fator = (q, k, t) => { const n = t < q.ate ? q.nivel[k] || 0 : 0; return n >= 0 ? (2 + n) / 2 : 2 / (2 - n); };
+  function mudar(q, g, t) {
+    if (t >= q.ate) q.nivel = {};
+    for (const k in g.muda) q.nivel[k] = Math.max(-6, Math.min(2, (q.nivel[k] || 0) + g.muda[k]));
+    q.ate = t + g.dura;
+  }
+  const passo = (q, g, t) => g.gcd * (g.veloz && t < q.ate ? g.veloz[Math.max(0, q.nivel.spe || 0)] : 1);
+  const buffa = (q, g, t) => g.muda && !g.d && Object.keys(g.muda).some(k => g.muda[k] > 0 && (t >= q.ate - g.cd || (q.nivel[k] || 0) < 2));
   function agir(eu, ele, t, sorte) {
     if (eu.curas.length && eu.usadas < MAX_CURAS && eu.vida < CURA_ABAIXO * eu.hp && eu.curaEm <= t) {
       eu.vida = Math.min(eu.hp, eu.vida + eu.curas[0].parte * eu.hp); eu.usadas++; eu.curaEm = t + eu.curas[0].cd; eu.vez = t + 1200;
       return;
     }
+    const b = eu.golpes.findIndex((g, k) => eu.pronto[k] <= t && buffa(eu, g, t));
+    if (b >= 0) { const g = eu.golpes[b]; eu.pronto[b] = t + g.cd; eu.vez = t + passo(eu, g, t); mudar(eu, g, t); return; }
     let i = -1, prox = Infinity;
-    for (let k = 0; k < eu.golpes.length; k++) { if (eu.pronto[k] <= t) { i = k; break; } prox = Math.min(prox, eu.pronto[k]); }   // já vêm do mais forte para o mais fraco
-    if (i < 0) { eu.vez = prox; return; }
+    for (let k = 0; k < eu.golpes.length; k++) {
+      if (!eu.golpes[k].d) continue;
+      if (eu.pronto[k] <= t) { i = k; break; }   // já vêm do mais forte para o mais fraco
+      prox = Math.min(prox, eu.pronto[k]);
+    }
+    if (i < 0) { eu.vez = Math.min(prox, t + 1000); return; }
     const g = eu.golpes[i];
-    eu.pronto[i] = t + g.cd; eu.vez = t + g.gcd;
+    eu.pronto[i] = t + g.cd; eu.vez = t + passo(eu, g, t);
     if (g.esquiva && sorte() < g.esquiva) { eu.vez += g.volta || 0; ele.vez += g.passo || 0; return; }   // o alvo saiu do lugar: ir atrás dele também custa tempo
     if (sorte() >= g.acerto) return;
-    const forca = eu.queda && t < eu.quedaAte ? eu.queda[g.fisico ? 'atk' : 'spa'] ?? 1 : 1, defesa = ele.queda && t < ele.quedaAte ? ele.queda[g.fisico ? 'def' : 'spd'] ?? 1 : 1;
+    const forca = fator(eu, g.fisico ? 'atk' : 'spa', t), defesa = fator(ele, g.fisico ? 'def' : 'spd', t);
     const dano = Math.min(Math.max(0, ele.vida), g.d * forca / defesa / (1 + g.crit) * (sorte() < g.crit ? 2 : 1) * (0.92 + sorte() * 0.16));
     ele.vida -= dano;
     if (g.recuo) eu.vida = Math.min(eu.hp, eu.vida - dano * g.recuo);
-    if (g.queda) { eu.queda = g.queda; eu.quedaAte = t + g.queda.ms; }
+    if (g.muda) mudar(eu, g, t);
   }
 
   // Lutas sorteadas: ordem do líder, desvio, erro, crítico e variação do dano. "escolhe": quem joga põe em campo, a cada
@@ -129,23 +146,24 @@ module.exports = function criarLuta() {
       const ordem = inimigos.map((_, j) => j);
       for (let i = ordem.length - 1; i > 0; i--) { const k = Math.floor(sorte() * (i + 1)); [ordem[i], ordem[k]] = [ordem[k], ordem[i]]; }
       const fila = time.map((_, i) => i);
-      let t = 0, e = 0, a = fila.shift(), vidaE = inimigos[ordem[0]].hp, curasE = 0, vidaA = time[a].hp, curasA = 0;
+      let t = 0, efA = null, efE = null, e = 0, a = fila.shift(), vidaE = inimigos[ordem[0]].hp, curasE = 0, vidaA = time[a].hp, curasA = 0;
       for (;;) {
         const j = ordem[e], c = time[a].contra[j];
-        const eu = lado(c.golpes, time[a].curas, time[a].hp, vidaA, curasA), ele = lado(c.sofre, inimigos[j].curas, inimigos[j].hp, vidaE, curasE);
+        const eu = lado(c.golpes, time[a].curas, time[a].hp, vidaA, curasA, efA), ele = lado(c.sofre, inimigos[j].curas, inimigos[j].hp, vidaE, curasE, efE);
         eu.vez = t + sorte() * 400; ele.vez = t + sorte() * 400;
         while (eu.vida > 0 && ele.vida > 0 && t < limite * 1000) {
           if (eu.vez <= ele.vez) { t = eu.vez; if (t < limite * 1000) agir(eu, ele, t, sorte); } else { t = ele.vez; if (t < limite * 1000) agir(ele, eu, t, sorte); }
         }
         vidaA = eu.vida; curasA = eu.usadas; vidaE = ele.vida; curasE = ele.usadas;
+        efA = { nivel: eu.nivel, ate: eu.ate }; efE = { nivel: ele.nivel, ate: ele.ate };   // quem fica em campo leva os atributos mudados
         if (vidaA > 0 && vidaE > 0) { acabou++; break; }
         t += PAUSA * 1000;
-        if (vidaE <= 0) { derrubados++; caiu[a]++; if (++e === ordem.length) { vitorias++; break; } vidaE = inimigos[ordem[e]].hp; curasE = 0; }
+        if (vidaE <= 0) { derrubados++; caiu[a]++; if (++e === ordem.length) { vitorias++; break; } vidaE = inimigos[ordem[e]].hp; curasE = 0; efE = null; }
         if (vidaA <= 0) {
           if (!fila.length) break;
           let k = 0;
           if (escolhe) { const v = (i) => { const q = time[i].contra[ordem[e]]; return q.meu * time[i].hp / Math.max(1e-9, q.dele); }; fila.forEach((i, x) => { if (v(i) > v(fila[k])) k = x; }); }
-          a = fila.splice(k, 1)[0]; vidaA = time[a].hp; curasA = 0;
+          a = fila.splice(k, 1)[0]; vidaA = time[a].hp; curasA = 0; efA = null;
         }
       }
     }

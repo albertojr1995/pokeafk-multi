@@ -69,7 +69,7 @@ async function calcular() {
 
 // ---- Caçadas testadas: o ritmo real de cada Pokémon em cada caçada ----
 // Fica em hunts.json, por Pokémon. Vale com os mesmos golpes, por 30 dias e até 15 níveis acima de quando foi medido.
-const VERSAO_TESTE = 3;   // subir quando a estimativa mudar: a razão guardada é em relação a ela
+const VERSAO_TESTE = 4;   // subir quando a estimativa mudar: a razão guardada é em relação a ela
 const TESTE_DIAS = 30, TESTE_NIVEIS = 15;
 let gravarTesteEm = 0;
 const golpesDe = (p) => [...(p.moves || [])].sort((a, b) => a - b).join();

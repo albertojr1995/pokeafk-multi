@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('fer', {
   box: () => ipcRenderer.invoke('fer:box'),
-  golpes: (conta, uid, modo) => ipcRenderer.invoke('fer:golpes', conta, uid, modo),
+  golpes: (conta, uid, modo, alvo) => ipcRenderer.invoke('fer:golpes', conta, uid, modo, alvo),
   especies: () => ipcRenderer.invoke('fer:especies'),
   montar: (p) => ipcRenderer.invoke('fer:montar', p),
   ginasios: () => ipcRenderer.invoke('fer:ginasios'),

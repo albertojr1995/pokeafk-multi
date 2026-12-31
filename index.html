@@ -204,7 +204,14 @@
 
   /* Notificações: aviso grande de shiny e banners no canto. O fundo não bloqueia os jogos. */
   #avisoShiny { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(8,6,14,.55); pointer-events: none; }
-  #avisoShiny[hidden], #banners[hidden] { display: none; }
+  #avisoShiny[hidden], #banners[hidden], #avisoChave[hidden] { display: none; }
+  #avisoChave { position: fixed; z-index: 75; right: 14px; top: 84px; width: 290px; max-height: calc(100vh - 98px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; }
+  .cartaoChave { flex: none; padding: 14px 16px; text-align: center; border-radius: 18px; color: #fff; background: radial-gradient(220px 120px at 50% 20%, #6a3f00, transparent 75%), #1a1327; border: 2px solid #ffcb47; box-shadow: 0 0 28px rgba(255,203,71,.4), 0 14px 40px rgba(0,0,0,.55); animation: pop .3s cubic-bezier(.2,.9,.3,1.2); }
+  .cartaoChave h2 { margin: 0; font-size: 17px; color: #ffcb47; }
+  .cartaoChave .qtd { display: block; font-size: 34px; line-height: 1.25; }
+  .cartaoChave p { margin: 2px 0 0; font-size: 13px; color: #cfc8de; }
+  .cartaoChave p b { color: #fff; }
+  .cartaoChave .btn { margin-top: 10px; height: 30px; padding: 0 26px; justify-content: center; }
   .cartaoShiny { pointer-events: auto; width: min(620px, 92vw); padding: 26px 30px 24px; text-align: center; border-radius: 24px; color: #fff; background: radial-gradient(420px 260px at 50% 24%, #6a3f00, transparent 75%), #1a1327; border: 2px solid #ffcb47; box-shadow: 0 0 60px rgba(255,203,71,.45), 0 24px 70px rgba(0,0,0,.6); animation: pop .3s cubic-bezier(.2,.9,.3,1.2); }
   .cartaoShiny h2 { margin: 0; font-size: 34px; color: #ffcb47; }
   .cartaoShiny img { width: 190px; height: 190px; object-fit: contain; image-rendering: pixelated; }
@@ -533,6 +540,7 @@
   <button class="btn" id="ferBtn" title="Box, comparador e ginásios do PokeAFK"><svg class="i" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="2"/><rect width="7" height="7" x="14" y="3" rx="2"/><rect width="7" height="7" x="3" y="14" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></svg>Ferramentas</button>
 </div>
 <div id="avisoShiny" hidden></div>
+<div id="avisoChave" hidden></div>
 <div id="banners" hidden></div>
 <div id="menuJogo" hidden><button type="button"></button></div>
 
@@ -651,7 +659,7 @@
       </div>
       <div class="group">
         <div class="row"><span class="tl"><b>Canto dos avisos pequenos</b></span><select id="nCanto"><option value="sd">Superior direito</option><option value="id">Inferior direito</option><option value="se">Superior esquerdo</option><option value="ie">Inferior esquerdo</option></select></div>
-        <div class="row"><span class="tl"><b>Ver um exemplo</b><span>Fecha as Configurações sem salvar</span></span><button type="button" class="btn" data-exemplo="afkball">Pequeno</button><button type="button" class="btn" data-exemplo="shiny">Shiny</button></div>
+        <div class="row"><span class="tl"><b>Ver um exemplo</b><span>Fecha as Configurações sem salvar</span></span><button type="button" class="btn" data-exemplo="afkball">Pequeno</button><button type="button" class="btn" data-exemplo="shiny">Shiny</button><button type="button" class="btn" data-exemplo="chave">Chave</button></div>
       </div>
     </div>
     <div class="dfoot">

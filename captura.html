@@ -29,7 +29,7 @@
   .topo > span { flex: 1; min-width: 0; }
   .topo b { font-size: 13px; }
   .seta { flex: none !important; color: #8b8d9c; }
-  .quadros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 7px; }
+  .quadros { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-top: 7px; }
   .quadros div { background: #ffffff0a; border-radius: 7px; padding: 4px 7px; min-width: 0; }
   .quadros small, .sorte small { display: block; color: #8b8d9c; font-size: 10.5px; }
   .quadros b { font-size: 13px; }
@@ -84,7 +84,7 @@ function cartao(p, c) {
     <span><b>${esc(p.nome)}</b><br><span class="fraco">${num(p.jogadas)} ${p.jogadas === 1 ? 'bola jogada' : 'bolas jogadas'} · ${num(p.capturas)} ${p.capturas === 1 ? 'captura' : 'capturas'}</span>${p.atrasado ? ' <span class="aviso" title="Você jogou bolas depois da última contagem">+</span>' : ''}</span><span class="seta">${aberto ? '▴' : '▾'}</span></button>
     ${x ? `<div class="sorte"><div class="linha"><span class="fraco">${c.vip ? 'Sorte acumulada' : 'Sorte guardada (só vale com VIP)'}</span><b>${pct(x.sorte)}</b></div><div class="trilho"><i style="width:${Math.min(100, x.sorte * 100)}%"></i></div></div>` : ''}
     <div class="quadros"><div><small>Taxa própria</small><b>${p.jogadas ? pct(taxa(p)) : '—'}</b></div>
-    ${x ? `<div title="Com ${BOLAS[b]}"><small>Próxima bola</small><b class="ouro">${pct(x.chance)}</b></div>${x.garantia ? `<div title="Com ${BOLAS[b]}"><small>Garantida em até</small><b class="verde">${num(x.garantia)}</b></div>` : `<div title="Com ${BOLAS[b]}"><small>Média que falta</small><b>≈ ${num(x.media)}</b></div>`}` : ''}</div>
+    ${x ? `<div title="Com ${BOLAS[b]}"><small>Próxima bola</small><b class="ouro">${pct(x.chance)}</b></div><div title="Bolas que faltam em média, com ${BOLAS[b]}"><small>Média de bolas</small><b>≈ ${num(x.media)}</b></div>${x.garantia ? `<div title="Com ${BOLAS[b]}"><small>Garantida em até</small><b class="verde">${num(x.garantia)}</b></div>` : ''}` : ''}</div>
     ${aberto ? detalhes(p, c) : ''}</section>`;
 }
 function mostrar() {

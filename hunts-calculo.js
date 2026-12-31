@@ -209,29 +209,77 @@ const PAGINA = `
     }
     return novo;
   };
-  window.__simular = (p, h, r, itens = []) => {
+  // A tabela de golpes e a função das casas de cada formato, reconhecidas pelo formato. São a fonte da Poképédia.
+  window.__tabelas = async () => {
+    const fila = [new URL(document.querySelector('script[type=module]').src).pathname], vistos = new Set();
+    let golpes = null;
+    while (fila.length && vistos.size < 80 && !golpes) {
+      const a = fila.shift();
+      if (vistos.has(a)) continue;
+      vistos.add(a);
+      const fonte = await (await fetch(a)).text();
+      for (const m of fonte.matchAll(/(?:from|import\\()\\s*"\\.\\/([^"]+\\.js)"/g)) if (!/^(de|en|es|fr|it|zh-CN)-/.test(m[1])) fila.push('/assets/' + m[1]);
+      if (!/EARTHQUAKE/.test(fonte) || /\\/(de|en|es|fr|it|zh-CN)-/.test(a)) continue;
+      let mod; try { mod = await import(a); } catch { continue; }
+      for (const v of Object.values(mod)) if (v && typeof v === 'object' && v[89]?.key === 'EARTHQUAKE' && v[89].category) golpes ??= v;
+    }
+    window.__golpes = golpes;
+  };
+  // Quanto de quem está perto cada formato pega, medido nas 13 gravações de combate de 2026-12-31 (alvos por uso: círculo
+  // de 3 passos 2,5; cone 2,0; área pequena 1,7; feixe 1,3; funil e investida 1,15), em relação ao 0,9 do círculo.
+  // Feixe largo, área grande e salto não foram medidos: supostos entre a área pequena e o cone. Só a escolha dos golpes usa
+  // isto: nas Hunts, o 0,9 para todos erra menos o ritmo real (6% em média nas gravações, contra 7%, e 25% contra 40% no pior).
+  window.__cobre = (t) => (t.shape === 'circle' ? 0.9 : t.shape === 'cone' ? (t.pattern === 'funnel' ? 0.1 : 0.65)
+    : t.shape === 'area' ? ((t.radius || 1) > 1 ? 0.65 : 0.45) : t.shape === 'beam' ? ((t.width || 1) > 1 ? 0.45 : 0.2) : 0.45);
+  // Fontes das regras (Poképédia, guia Combate e golpes e a página de cada golpe): dreno de metade do dano (3/4 no
+  // Draining Kiss), recuo, mudança de atributo por 10 s e golpes de cura.
+  window.__efeito = (m) => {
+    const g = window.__golpes?.[m], t = window.__pkx?.selvagem?.tatica(m) || window.__taticas?.[m];
+    const e = [t?.effect || []].flat().find(e => e.kind === 'stage' && e.on === 'self' && e.chance === 100);
+    const muda = e ? Object.fromEntries(Object.entries(e.stages || {}).filter(([k]) => ['atk', 'def', 'spa', 'spd', 'spe'].includes(k))) : null;
+    const dreno = g?.key === 'DRAINING_KISS' ? 0.75 : g?.effect === 'EFFECT_ABSORB' ? 0.5 : g?.effect === 'EFFECT_RECOIL' ? -1 / 4 : g?.effect === 'EFFECT_DOUBLE_EDGE' ? -1 / 3 : 0;
+    const cura = g?.effect === 'EFFECT_RESTORE_HP' || ['SOFT_BOILED', 'MILK_DRINK', 'SLACK_OFF', 'MOONLIGHT', 'MORNING_SUN', 'SYNTHESIS'].includes(g?.key) ? 0.5 : g?.key === 'LIFE_DEW' ? 0.5 : 0;
+    return { dreno, cura, muda: muda && Object.keys(muda).length ? muda : null, dura: (e?.ms || 10000) / 1000, fisico: g?.category === 'physical' };
+  };
+  // Buff: golpe sem dano que sobe um atributo que a caçada usa (desvio e precisão ficam de fora).
+  window.__buff = (m) => { const e = window.__efeito(m); return !(window.__golpes?.[m]?.power > 0) && !!e.muda && Object.values(e.muda).some(n => n > 0); };
+  // Monta a caçada para simular o Pokémon com estes golpes (todos os candidatos de uma vez; o conjunto se escolhe depois).
+  window.__campo = (p, h, r, itens = []) => {
     const X = window.__pkx, S = X?.selvagem;
-    if (!S || !(r.killsHour > 0)) return false;
+    if (!S || !(r.killsHour > 0)) return null;
     const montar = () => {
       const esp = (p.form && X.comForma?.(p)) || X.especie(p.dex), eu = { lv: p.lv, types: esp.types, stats: X.atributos(esp, p.lv, p.ivs.map(v => v + boostLab(p)), p.nature, p.shiny, p.starSign, false, p.ivs) };
       if (itens.includes('xtotal')) for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) eu.stats[k] = Math.floor(eu.stats[k] * 1.1);
       const gcd = X.intervalo(eu.stats.spe, p.lv), faixa = S.faixa(h.recLv), hp = eu.stats.hp;
-      const golpes = p.moves.map(m => { const t = S.tatica(m) || {}; return { m, cd: X.recarga(m, gcd) / 1000, cast: t.cast || 0, area: ['cone', 'circle', 'area', 'beam'].includes(t.shape), esquiva: daParaEsquivar(t) }; });
+      const veloz = [0, 1, 2].map(n => X.intervalo(eu.stats.spe * (2 + n) / 2, p.lv) / gcd);
+      const golpes = p.moves.map(m => {
+        const t = S.tatica(m) || {}, area = ['cone', 'circle', 'area', 'beam', 'leap'].includes(t.shape);
+        const e = window.__efeito(m);
+        return { m, cd: X.recarga(m, gcd) / 1000 || t.cd || 1, cast: t.cast || 0, area, formato: window.__cobre(t), esquiva: daParaEsquivar(t), ...e, ataca: (window.__golpes?.[m]?.power ?? t.power) > 0, ...(e.muda?.spe ? { veloz } : {}) };
+      });
       const bate = r.hurt / S.cerco()[Math.min(faixa, 6)] / r.ttk, vida = S.vida(h.id);
       const selvagens = h.slots.filter(s => s.on === h.table).map(s => {
         const e = X.especie(s.dex), lv = S.nivel(h.region, Math.round((s.lv[0] + s.lv[1]) / 2)), stats = X.atributos(e, lv, [15, 15, 15, 15, 15, 15], 0, false, S.estrela(h.region));
         if (vida !== 1) for (const k of ['hp', 'def', 'spd']) stats[k] = Math.max(1, Math.round(stats[k] * vida));
         const alvos = golpesDoSelvagem(h, e, lv).map(([peso, dele]) => [peso, { lv, types: e.types, stats: enfraquecido(stats, dele) }]);
         const tira = (g, area) => alvos.reduce((a, [peso, alvo]) => a + peso * X.dano(eu, alvo, [g.m], { blows: true, ...(area ? { area: true } : {}) }), 0) * g.cd / stats.hp;
-        return { w: s.w, bate, um: golpes.map(g => tira(g, false)), area: golpes.map(g => (g.area ? tira(g, true) : 0)) };
+        // Parte especial do que ele usa, para os buffs de defesa.
+        const dele = golpesDoSelvagem(h, e, lv).flatMap(([peso, lista]) => lista.map(m => [peso * (window.__golpes?.[m]?.power || 0), window.__golpes?.[m]?.category === 'special']));
+        const total = dele.reduce((a, [v]) => a + v, 0);
+        return { w: s.w, bate, um: golpes.map(g => tira(g, false)), area: golpes.map(g => (g.area ? tira(g, true) : 0)), vida: stats.hp / hp, especial: total ? dele.reduce((a, [v, esp]) => a + (esp ? v : 0), 0) / total : 0.5 };
       });
-      // Na Outland, o desmaio custa 7 s e o Reviver Sagrado devolve meia vida.
+      // Na Outland, o Reviver Sagrado levanta na hora com meia vida: nas gravações, 2,2 s até o próximo golpe.
       // Poção Sagrada (600 HP ou 30%) na Outland, Fronteira e Sinnoh; nas outras, Hiperpoção (200 HP).
       const sagrada = ['outland', 'frontier', 'boreal'].includes(h.region) && p.lv >= 200;
-      return { faixa, gcd: gcd / 1000, golpes, selvagens, cura: Math.min(1, (sagrada ? Math.max(600, 0.3 * hp) : 200) / hp), ...(h.region === 'outland' ? { queda: 7, volta: 0.5 } : { queda: 20 }) };
+      return { faixa, gcd: gcd / 1000, golpes, selvagens, cura: Math.min(1, (sagrada ? Math.max(600, 0.3 * hp) : 200) / hp), ...(h.region === 'outland' ? { queda: 2.5, volta: 0.5 } : { queda: 20 }) };
     };
     const c = montar();
-    if (!c || !c.selvagens.length) return false;
+    return c && c.selvagens.length ? c : null;
+  };
+  window.__simularCacada = simularCacada;
+  window.__simular = (p, h, r, itens = []) => {
+    const c = window.__campo(p, h, r, itens);
+    if (!c) return false;
     const s = simularCacada(c), site = r.killsHour, porAbate = (r.lootHour + r.healHour + (r.custoItens || 0)) / site;
     const custoVida = r.hurt > 0 ? r.healHour / (site * r.hurt) : 0;   // quanto custa curar uma vida inteira
     if (!(s.abatesHora > 0)) { r.ttk = Infinity; return true; }
@@ -322,6 +370,7 @@ async function abrir() {
   })()`);
   if (!achou) throw new Error(modulo ? 'o mapa de caçadas não carregou' : 'o cálculo do jogo mudou de formato');
   await win.webContents.executeJavaScript(PAGINA + '; true');
+  await win.webContents.executeJavaScript('window.__tabelas().then(() => true, () => false)');
   const pasta = await win.webContents.executeJavaScript('window.__arte || null');
   if (pasta) arte = 'https://pokeafk.io' + pasta;
 }

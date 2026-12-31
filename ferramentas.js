@@ -41,11 +41,11 @@ async function box() {
 }
 
 // Golpes de hoje e os ideais (farm e ginásio) de um Pokémon da conta, com ou sem TM e HM.
-async function golpes(conta, uid, modo) {
+async function golpes(conta, uid, modo, alvo) {
   if (!Object.hasOwn(PERMITE, modo)) throw new Error('filtro de golpes desconhecido');
   const p = pokesDe(Number(conta))?.lista.find(p => p.uid === uid);
   if (!p) throw new Error('esse Pokémon não está mais nesta conta: clique em Atualizar');
-  return chamar(`window.__fer.golpesDe(${JSON.stringify(p)}, ${JSON.stringify(PERMITE[modo])})`);
+  return chamar(`window.__fer.golpesDe(${JSON.stringify(p)}, ${JSON.stringify(PERMITE[modo])}, ${JSON.stringify({ hunt: String(alvo?.hunt || ''), lider: String(alvo?.lider || '') })})`);
 }
 
 // Pokémon de uma conta ou das quatro. O uid ganha o número da conta para não haver dois iguais.
@@ -99,7 +99,7 @@ async function nivel(id, conta, todas) {
 
 // O ranking dos mais fortes ("meta") não depende da conta. Fica guardado na pasta de dados e é refeito quando o jogo
 // publica outra versão (golpes, atributos, caçadas ou líderes novos), guardando a posição anterior de cada um.
-const REGRA_META = 13;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
+const REGRA_META = 15;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
 const CONFERIR_MS = 10 * 60000;
 const arquivoMeta = () => path.join(app.getPath('userData'), 'meta-ranking.json');
 const PERMITE = { '': [], tm: ['TM'], hm: ['HM'], tmhm: ['TM', 'HM'] };   // quais golpes de item valem em cada ranking

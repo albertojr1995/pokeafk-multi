@@ -1,4 +1,4 @@
-// Notificações na janela principal: aviso grande de shiny, banners no canto e a aba das Configurações.
+// Notificações na janela principal: aviso grande de shiny, cartão do Fragmento de Chave, banners no canto e a aba das Configurações.
 (() => {
   const api = window.alertasApp;
   if (!api) return;
@@ -20,7 +20,17 @@
   // ---- Na tela ----
   const ATR = ['HP', 'Ataque', 'Defesa', 'At. Esp.', 'Def. Esp.', 'Velocidade'];
   function desenhar({ avisos, canto, arte, naturezas }) {
-    const shinies = avisos.filter(a => a.tipo === 'shiny'), pequenos = avisos.filter(a => a.tipo !== 'shiny');
+    const shinies = avisos.filter(a => a.tipo === 'shiny'), chaves = avisos.filter(a => a.tipo === 'chave'), pequenos = avisos.filter(a => a.tipo !== 'shiny' && a.tipo !== 'chave');
+    // Fragmento de Chave: sempre no canto superior direito, sem cobrir o jogo, até fechar.
+    const caixa = el('avisoChave');
+    caixa.hidden = !chaves.length;
+    caixa.innerHTML = chaves.map(a => `<div class="cartaoChave" role="status">
+      <h2>🗝️ Fragmento de Chave!</h2>
+      <b class="qtd">+${Number(a.n)}</b>
+      <p><b>${limpo(conta(a))}</b></p>
+      <p>${limpo(a.onde)}</p>
+      <p>${hora(a.em)}</p>
+      <button class="btn primary" data-fechar="${limpo(a.id)}">Fechar</button></div>`).join('');
     if (canto[0] === 'i') pequenos.reverse();   // em cima, a pilha desce; embaixo, ela sobe
     const s = shinies[0], grande = el('avisoShiny');
     grande.hidden = !s;
@@ -39,6 +49,7 @@
     }
     const pilha = el('banners');
     pilha.className = canto;
+    pilha.style.right = canto === 'sd' && chaves.length ? '314px' : '';   // ao lado dos cartões, sem ficar por cima
     pilha.hidden = !pequenos.length;
     pilha.innerHTML = (pequenos.length > 1 ? '<button class="btn todos" data-fechar="banners">Fechar todos</button>' : '') + pequenos.map(a => {
       const fig = a.tipo === 'afkball' ? `<img src="${BOLA}" alt="">` : a.dex ? `<img src="${limpo(arte)}${Number(a.dex)}${a.shiny ? 's' : ''}.png" alt="">` : svg(ICONES[a.tipo] || ICONES.meta);
@@ -51,6 +62,7 @@
   // ---- Configurações ----
   const TIPOS = [
     ['shiny', 'Shiny capturado', 'Grande, no centro da tela, até você fechar'],
+    ['chave', 'Fragmento de Chave no loot', 'No canto superior direito, até você fechar'],
     ['afkball', 'AFK Ball acabando', ''],
     ['queda', 'A conta caiu', 'Perdeu a conexão com o jogo'],
     ['meta', 'Meta de nível', 'A meta geral do Monitor e as metas por Pokémon, abaixo'],
@@ -62,7 +74,7 @@
   const TEMPOS = [[1, '1 minuto'], [5, '5 minutos'], [10, '10 minutos'], [0, 'Até eu fechar']];
   let c = null, pokes = [], pedido = 0;
   el('nTipos').innerHTML = TIPOS.map(([t, nome, texto]) => `<div class="row"><span class="tl"><b>${nome}</b><span>${t === 'afkball' ? 'Quando restarem <input type="number" id="nAfk" min="1" max="9999"> ou menos, e quando acabar' : texto}</span></span>
-    ${t === 'shiny' ? '' : `<select data-tempo="${t}" aria-label="Tempo na tela: ${nome}">${TEMPOS.map(([v, r]) => `<option value="${v}">${r}</option>`).join('')}</select>`}
+    ${t === 'shiny' || t === 'chave' ? '' : `<select data-tempo="${t}" aria-label="Tempo na tela: ${nome}">${TEMPOS.map(([v, r]) => `<option value="${v}">${r}</option>`).join('')}</select>`}
     <label class="toggle"><input type="checkbox" data-tipo="${t}" aria-label="${nome}"></label></div>`).join('');
 
   function aba(qual) {
