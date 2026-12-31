@@ -460,8 +460,24 @@ ipcMain.handle('upd:instalar', async () => {
   }
 });
 
-// Confere 30 s depois de abrir e depois a cada 1 hora.
+// Apaga o que sobrou de atualizações anteriores no Temp (no Windows o instalador fica lá).
+// Só as pastas com mais de 1 hora: a de uma atualização em andamento (inclusive a que acabou de reabrir o app) é recente.
+async function limparSobras() {
+  if (instalando) return;
+  const temp = os.tmpdir();
+  for (const nome of await fs.promises.readdir(temp).catch(() => [])) {
+    if (!nome.startsWith('pokeafk-atualizacao-')) continue;
+    const pasta = path.join(temp, nome);
+    try {
+      if (Date.now() - (await fs.promises.stat(pasta)).mtimeMs < 60 * 60 * 1000) continue;
+      await fs.promises.rm(pasta, { recursive: true, force: true });
+    } catch {}   // arquivo em uso: fica para a próxima
+  }
+}
+
+// Confere a versão 30 s depois de abrir e depois a cada 1 hora; as sobras, ao abrir e a cada 1 hora.
 app.whenReady().then(() => {
+  limparSobras();
   setTimeout(verificarAtualizacao, 30 * 1000);
-  setInterval(verificarAtualizacao, 60 * 60 * 1000);
+  setInterval(() => { limparSobras(); verificarAtualizacao(); }, 60 * 60 * 1000);
 });

@@ -89,7 +89,7 @@ Antes de mexer em qualquer coisa: `git pull`.
 
 Não é preciso gerar os instaladores localmente para lançar; o `npm run dist` serve só para testar no próprio computador. A ferramenta `gh` (GitHub CLI) precisa estar logada (`gh auth login --web --scopes workflow`). No Mac ela fica em `~/.local/bin/gh`.
 
-Para testar o app sem tocar nos logins reais, defina `POKEAFK_DADOS=<pasta temporária>` antes de abrir.
+Para testar o app sem tocar nos logins reais, defina `POKEAFK_DADOS=<pasta temporária>` antes de abrir. **Todo teste apaga o que criou no Temp ao terminar.** O Electron não consegue apagar a própria pasta de dados enquanto está aberto (EPERM): apague depois que o processo sair (no script que o chamou ou com um processo à parte, como em `scripts/dados-jogo.js`).
 
 ## Atualizar o Mac (gerado e enviado do próprio Mac)
 O app do Mac se atualiza sozinho (botão "Atualizar para X") **só quando a versão no GitHub tem o `-mac.zip`**. Depois de cada versão nova (lançada do PC ou do Mac), com o Windows já publicado, o Claude do Mac roda na pasta do código (`~/Documents/app pokeafk`):
