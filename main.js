@@ -14,7 +14,7 @@ if (isMac) app.setName('PokeAFK Multi');
 // Windows: a identificação do app na barra de tarefas é o appId do package.json, a mesma do atalho fixado.
 // Sem isso, quando o instalador reabre o app depois de uma atualização (sem passar por atalho), a janela
 // aparece num ícone separado em vez de no ícone fixado.
-if (process.platform === 'win32') app.setAppUserModelId('local.pokeafk.multi');
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'local.pokeafk.multi' : 'local.pokeafk.multi.dev');   // em desenvolvimento usa outra: o atalho "Electron" que o Windows cria tomava o nome e o ícone do app instalado
 
 // Diagnóstico do Monitor (só escuta o que o jogo recebe): "Diagnostico do monitor.bat".
 if (process.env.POKEAFK_DIAGNOSTICO) require('./diagnostico')({ app, session });

@@ -99,3 +99,5 @@ O app do Mac se atualiza sozinho (botão "Atualizar para X") **só quando a vers
 4. No app do Mac, o botão "Atualizar" aparece em até 1 hora (ou em Configurações, "Verificar agora").
 
 Não precisa instalar o `.dmg` à mão; ele fica na versão só para uma instalação do zero.
+
+- Ginásios: shiny de líder é ×1,5; ×1,1 só na Liga de Hoenn. Para conferir uma luta, grave com o "Diagnostico do monitor.bat" (arquivos `combate/luta-*.jsonl`) e compare golpe por golpe.

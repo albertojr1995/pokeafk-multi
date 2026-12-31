@@ -26,8 +26,30 @@ module.exports = function gravador(pasta) {
 
   function linha(g, o) { g.fila.push(JSON.stringify({ em: Date.now() - g.inicio, ...o })); }
 
+  // Lutas de ginásio e arena: as mensagens cruas, da abertura ao fim, para conferir a conta dos Ginásios contra o que o
+  // jogo faz. Nomes e roupas saem. Arquivo "luta-...", separado das caçadas.
+  const DA_LUTA = ["arena", "pick", "arenaEnd", "hit", "hits", "cast", "cancel", "faint", "heal", "st", "add", "upd", "del", "me"];
+  const PESSOAL = /^(name|nick|you|guild|tag|outfit|skin|trainerName|bag|dexLog|box)$/;
+  function luta(g, conta, m) {
+    if (m.t === "arena" && !g.luta) g.luta = { inicio: Date.now(), fila: [], arquivo: path.join(pasta, `luta-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${conta}.jsonl`) };
+    const l = g.luta;
+    if (!l) return;
+    // Do "me" só interessa o time que está lutando.
+    const o = m.t === "me" ? (m.me?.party ? { t: "me", party: m.me.party } : null) : DA_LUTA.includes(m.t) ? m : null;
+    if (o && bytes < MAX_BYTES) l.fila.push(JSON.stringify({ em: Date.now() - l.inicio, ...o }, (k, v) => (PESSOAL.test(k) ? undefined : v)));
+    if (m.t === "arenaEnd" || Date.now() - l.inicio > 5 * 60000) { escrever(l); g.luta = null; }
+  }
+  function escrever(l) {
+    if (!l.fila.length) return;
+    const texto = l.fila.join("\n") + "\n";
+    l.fila = [];
+    try { fs.appendFileSync(l.arquivo, texto); bytes += Buffer.byteLength(texto); } catch {}
+  }
+
   function anotar(conta, m) {
     const g = (contas[conta] ||= { c: novaConta(), outros: new Map(), fila: [] });
+    // o time do começo, para a luta que ainda não mandou nada
+    if (m.t === "arena" && !g.luta && g.c.me?.party) { luta(g, conta, m); luta(g, conta, { t: "me", me: { party: g.c.me.party } }); } else luta(g, conta, m);
     if (m.t === 'welcome') { g.eu = String(m.you || '').replace(/^p:/, ''); g.outros.clear(); g.arquivo = null; g.cacada = null; }
     if (['welcome', 'me', 'analyzer'].includes(m.t)) {
       receber(g.c, m);
@@ -97,6 +119,7 @@ module.exports = function gravador(pasta) {
 
   function salvar() {
     for (const g of Object.values(contas)) {
+      if (g.luta) escrever(g.luta);
       if (!g.fila.length || !g.arquivo) continue;
       const texto = g.fila.join('\n') + '\n';
       g.fila = [];

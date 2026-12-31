@@ -1,7 +1,7 @@
 // Resumo das gravações de combate (gravador-combate.js): node scripts/ler-combate.js [pasta ou arquivo]
 const fs = require('fs'), path = require('path');
 const alvo = process.argv[2] || path.join(process.env.APPDATA || '', 'PokeAFK Multi', 'combate');
-const arquivos = fs.statSync(alvo).isDirectory() ? fs.readdirSync(alvo).filter(f => f.endsWith('.jsonl')).sort().map(f => path.join(alvo, f)) : [alvo];
+const arquivos = fs.statSync(alvo).isDirectory() ? fs.readdirSync(alvo).filter(f => f.endsWith('.jsonl') && !f.startsWith('luta-')).sort().map(f => path.join(alvo, f)) : [alvo];
 
 function resumir(arquivo) {
   const linhas = fs.readFileSync(arquivo, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));

@@ -85,7 +85,9 @@ module.exports = `
 
   // ---- Luta contra um líder ----
   // conta: { teto: nível do treinador, faixa: uids com a Faixa do Sensei }
-  const SHINY_LIDER = 1.1;   // os shinies dos líderes têm bônus menor que os do jogador (guia do jogo)
+  // Só os shinies da Liga de Hoenn têm o bônus menor (guia do jogo). Os outros valem como um shiny seu: conferido numa
+  // luta gravada contra a Greta (2026-12-31), em que o Heracross tinha 1.782 de HP e a conta dava 1.307.
+  const SHINY_VISUAL = 1.1;
   const DESVIO = { gyms: [.1, .14, .18, .22, .26, .3, .34, .38], champion: .6, frontierBrain: .5 };
   const DESVIO_SINNOH = { gyms: [.38, .4, .42, .44, .46, .48, .5, .52], elite: .55 };
   const CEREBRO_FORTE = 4;   // a partir da Lucy, os Cérebros da Fronteira desviam mais
@@ -96,6 +98,7 @@ module.exports = `
     const time = d.times[id];
     if (!time) throw new Error('líder sem time');
     let desvio = 0;
+    const ligaDeHoenn = d.regioes.some(r => r.id === 'hoenn' && (r.league || []).some(x => x.trainer === id));
     const tabela = d.arena?.dodge?.gyms ? d.arena.dodge : DESVIO;
     for (const r of d.regioes) {
       const g = r.gyms.find(x => x.trainer === id), l = (r.league || []).findIndex(x => x.trainer === id);
@@ -106,7 +109,7 @@ module.exports = `
     const inimigos = time.party.map(e => {
       // Quem tem Boost tem IV no máximo (guia do jogo). O jogo não diz o IV dos times da Outland e dos três primeiros Cérebros: vale o máximo.
       const iv = e.lab || e.iv == null ? 31 : e.iv > 31 ? Math.round(e.iv * 31 / 255) : e.iv, esp = especieDe(e);
-      const stats = comBoost(esp, e.lv, { ivs: Array(6).fill(iv), shiny: e.shiny, labLevel: e.lab }, e.starSign, SHINY_LIDER);
+      const stats = comBoost(esp, e.lv, { ivs: Array(6).fill(iv), shiny: e.shiny, labLevel: e.lab }, e.starSign, ligaDeHoenn ? SHINY_VISUAL : undefined);
       return { dex: e.dex, lv: e.lv, shiny: !!e.shiny, tipos: esp.types, hp: stats.hp, moves: e.moves?.length ? e.moves : golpesDoNivel(esp, e.lv), lutador: { lv: e.lv, types: esp.types, stats } };
     });
     for (const e of inimigos) e.curas = curasDe(d, e.moves);
