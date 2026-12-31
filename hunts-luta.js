@@ -7,7 +7,9 @@
 //   um / area: parte da vida do selvagem que cada golpe tira, sozinho ou pegando vários; bate: parte da minha vida por segundo;
 // cobre: quantos dos selvagens em volta um golpe em área pega. 0,85 foi acertado com a Gardevoir 256 no Shelgon da Fronteira
 // (real 2.926 abates/h, simulado 2.961; o site dizia 1.385), em 2026-12-29.
-//   cura: parte da vida que cada poção devolve (uma a cada 7 s); queda: segundos parado quando desmaia.
+//   esquiva: o golpe demora o bastante para o selvagem sair da área;
+//   cura: parte da vida que cada poção devolve (uma a cada 7 s); queda: segundos parado quando desmaia; volta: vida ao voltar.
+// Conferida em 2026-12-31 com a Gardevoir 269 no Brave Hitmonchan da Outland (uns 2.390 abates/h; simulado 2.431).
 function simularCacada(c, { horas = 1, semente = 7, andar = 0.25, cobre = 0.85 } = {}) {
   let s = semente;
   const sorte = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -25,7 +27,7 @@ function simularCacada(c, { horas = 1, semente = 7, andar = 0.25, cobre = 0.85 }
       for (let i = Math.min(vaga, bando ? 2 + (sorte() < 0.5 ? 1 : 0) : 1); i > 0; i--) vivos.push(novo(nasce));
       nasce += cada;
     }
-    if (hp <= 0) { quedas++; hp = 1; vivos = []; t += c.queda; nasce = Math.max(nasce, t); return; }
+    if (hp <= 0) { quedas++; hp = c.volta || 1; vivos = []; t += c.queda; nasce = Math.max(nasce, t); return; }
     if (t >= curaEm && c.cura > 0 && (1 - hp >= c.cura || hp < 0.5)) { hp = Math.min(1, hp + c.cura); curas++; curaEm = t + 7; }
   };
   while (t < fim) {

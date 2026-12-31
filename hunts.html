@@ -107,7 +107,7 @@ function filtro(c) {
     ${c.semTravas ? '<div class="nota ouro">O jogo mudou: não deu para conferir Símbolos e missões. Pode aparecer caçada ainda trancada.</div>' : ''}
     ${c.semLuta ? '<div class="nota ouro">O jogo mudou: não deu para simular as lutas. Os números são a estimativa simples do site.</div>' : ''}
     ${c.semFuria ? '<div class="nota ouro">O jogo mudou: não deu para ler a força dos selvagens da Outland, então as caçadas de lá ficam de fora.</div>' : ''}
-    ${r?.id === 'outland' && !c.semFuria ? `<div class="nota fraco">Na Outland os selvagens batem 4 vezes mais forte, e ainda mais em Pokémon de nível bem abaixo. Já está na conta. ${c.tabela?.some(h => h.itens?.length) || r.melhores?.xp?.itens?.length ? 'Tudo daqui supõe a Calmaria da Fenda (60% menos dano) e o X Total (+10% nos atributos) ligados.' : 'Sem itens: a Calmaria da Fenda e o X Total pedem treinador Nv. 240 e Pokémon Nv. 200.'}</div>` : ''}`;
+    ${r?.id === 'outland' && !c.semFuria ? `<div class="nota fraco">Na Outland os selvagens batem 4 vezes mais forte. Só indicamos o que o seu Pokémon aguenta com folga, ou o que você já testou por 10 minutos. ${c.tabela?.some(h => h.itens?.length) || r.melhores?.xp?.itens?.length ? 'Tudo daqui supõe a Calmaria da Fenda (60% menos dano) e o X Total (+10% nos atributos) ligados.' : 'Sem itens: a Calmaria da Fenda e o X Total pedem treinador Nv. 240 e Pokémon Nv. 200.'}</div>` : ''}`;
 }
 // As escolhidas da região marcada, ou o motivo de não haver nenhuma.
 function escolhidas(c) {

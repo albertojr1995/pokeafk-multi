@@ -39,7 +39,7 @@ const nomeDe = (p) => p.nick || usarDados().especies[p.dex]?.[0] || `#${p.dex}`;
 // Muda quando muda algo que altera as caçadas liberadas ou os números.
 function chaveDe(me, p) {
   return JSON.stringify([p.uid, p.lv, p.moves, me.trainer?.lv, Object.keys(me.bag || {}).filter(k => k.endsWith('-pass')),
-    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), p.ivs, p.nature, p.form, p.starSign, p.arceusSeed,
+    me.badges, me.badgesBy, me.boosts, me.vipUntil > Date.now(), p.ivs, p.nature, p.form, p.starSign, p.labLevel, p.arceusSeed,
     // Missões abrem a Fronteira, a Outland, Sinnoh e algumas caçadas; a roupa abre as de mergulho.
     me.outfit, me.quests?.flags, Object.values(me.quests?.entries || {}).map(q => (q.doneAt ? 1 : -(q.stage || 0)))]);
 }
@@ -69,7 +69,7 @@ async function calcular() {
 
 // ---- Caçadas testadas: o ritmo real de cada Pokémon em cada caçada ----
 // Fica em hunts.json, por Pokémon. Vale com os mesmos golpes, por 30 dias e até 15 níveis acima de quando foi medido.
-const VERSAO_TESTE = 1;   // subir quando a estimativa mudar: a razão guardada é em relação a ela
+const VERSAO_TESTE = 2;   // subir quando a estimativa mudar: a razão guardada é em relação a ela
 const TESTE_DIAS = 30, TESTE_NIVEIS = 15;
 let gravarTesteEm = 0;
 const golpesDe = (p) => [...(p.moves || [])].sort((a, b) => a - b).join();
