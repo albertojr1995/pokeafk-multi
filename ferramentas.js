@@ -1,9 +1,7 @@
 // Janela "Ferramentas": Box das contas, comparador e ginásios. Só lê o que o Monitor escuta.
 // Nada é enviado ao jogo nem a servidor nenhum: as contas saem do próprio código do jogo, numa janela sem login.
 const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
-const fs = require('fs');
 const path = require('path');
-const { versaoDoJogo } = require('./coletar-dados');
 const calculo = require('./hunts-calculo');
 const { usarDados } = require('./calculos');
 const PAGINA = require('./ferramentas-pagina');
@@ -97,59 +95,14 @@ async function nivel(id, conta, todas) {
   return { lv: r.lv, teto: quem.teto, plano: comNomes(r.plano, meu) };
 }
 
-// O ranking dos mais fortes ("meta") não depende da conta. Fica guardado na pasta de dados e é refeito quando o jogo
-// publica outra versão (golpes, atributos, caçadas ou líderes novos), guardando a posição anterior de cada um.
-const REGRA_META = 20;   // aumente ao mudar a conta em ferramentas-pagina.js, para refazer o ranking guardado
-const CONFERIR_MS = 10 * 60000;
-const arquivoMeta = () => path.join(app.getPath('userData'), 'meta-ranking.json');
-const PERMITE = { '': [], tm: ['TM'], hm: ['HM'], tmhm: ['TM', 'HM'] };   // quais golpes de item valem em cada ranking
-let guardado = null, conferidoEm = 0, fila = Promise.resolve();
-
-async function atualizarMeta(modo) {
-  if (!guardado) { try { guardado = JSON.parse(fs.readFileSync(arquivoMeta(), 'utf8')); } catch {} }
-  if (guardado && (guardado.regra !== REGRA_META || !guardado.listas)) guardado = null;
-  let base = guardado;
-  if (!base || Date.now() - conferidoEm > CONFERIR_MS) {
-    const versao = await versaoDoJogo().catch(() => null);
-    if (versao) conferidoEm = Date.now();
-    if (!base || (versao && versao !== base.versao)) {
-      if (base) calculo.fechar();   // a janela aberta pode estar com o código antigo do jogo
-      const antes = Object.fromEntries(Object.entries(base?.listas || {}).map(([m, l]) => [m, l.map(o => o.dex)]));
-      base = { regra: REGRA_META, versao, em: Date.now(), listas: {}, antes };
-    }
-  }
-  if (base.listas[modo]) return base;
-  try { base.listas[modo] = await chamar(`window.__fer.meta(${JSON.stringify(PERMITE[modo])})`); }
-  catch (e) {
-    conferidoEm = 0;
-    if (!guardado?.listas[modo]) throw e;
-    return { ...guardado, atrasado: true };   // o jogo mudou de formato: melhor o ranking anterior, com aviso
-  }
-  guardado = base;
-  try { fs.writeFileSync(arquivoMeta(), JSON.stringify(guardado)); } catch {}
-  return guardado;
-}
-// Um cálculo por vez: dois pedidos juntos não podem gravar um por cima do outro.
-function rankingMeta(modo = '') {
-  const r = fila.then(() => atualizarMeta(modo));
-  fila = r.catch(() => {});
-  return r;
-}
-
-async function meta(modo) {
-  if (!Object.hasOwn(PERMITE, modo)) throw new Error('ranking desconhecido');
-  const r = await rankingMeta(modo);
-  const antes = r.antes[modo] && new Map(r.antes[modo].map((dex, i) => [dex, i + 1]));
-  return { em: r.em, atrasado: !!r.atrasado, comparado: !!antes, arte: calculo.arte(),
-    lista: r.listas[modo].map((o, i) => ({ ...o, nome: especie(o.dex), lugar: i + 1, antes: antes?.get(o.dex) || null })) };
-}
+const PERMITE = { '': [], tm: ['TM'], hm: ['HM'], tmhm: ['TM', 'HM'] };   // quais golpes de item valem
 
 async function compras(id, conta, todas) {
-  const { r, meu } = await naLuta('compras', id, conta, todas, (await rankingMeta()).listas['']);
-  const novos = new Map([...r.metas.itens, ...r.shinies.itens].map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
+  const { r, meu } = await naLuta('compras', id, conta, todas);
+  const novos = new Map(r.shinies.itens.map(p => [p.uid, { ...p, nome: especie(p.dex), compra: true }]));
   const ordem = (uids) => uids.map(uid => novos.get(uid) || meu(uid));
   const grupo = (g) => ({ itens: g.itens.map(p => ({ ...p, nome: especie(p.dex), ordem: ordem(p.ordem) })), juntos: g.juntos && { ...g.juntos, ordem: ordem(g.juntos.ordem) } });
-  return { iv: r.iv, teto: r.teto, metas: grupo(r.metas), shinies: grupo(r.shinies) };
+  return { iv: r.iv, teto: r.teto, shinies: grupo(r.shinies) };
 }
 
 // Status e tipos de um Pokémon, pelas contas do próprio jogo.
@@ -190,7 +143,6 @@ module.exports = function ferramentas(m) {
   ipcMain.handle('fer:lutar', resposta(lutar));
   ipcMain.handle('fer:nivel', resposta(nivel));
   ipcMain.handle('fer:compras', resposta(compras));
-  ipcMain.handle('fer:meta', resposta(meta));
   ipcMain.handle('fer:copiar', async (e, r) => {
     if (e.sender !== janela?.webContents || !r) return false;
     const area = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };

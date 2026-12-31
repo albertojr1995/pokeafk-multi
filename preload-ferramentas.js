@@ -9,6 +9,5 @@ contextBridge.exposeInMainWorld('fer', {
   lutar: (id, conta, todas, modo) => ipcRenderer.invoke('fer:lutar', id, conta, todas, modo),
   nivel: (id, conta, todas) => ipcRenderer.invoke('fer:nivel', id, conta, todas),
   compras: (id, conta, todas) => ipcRenderer.invoke('fer:compras', id, conta, todas),
-  meta: (modo) => ipcRenderer.invoke('fer:meta', modo),
   copiar: (r) => ipcRenderer.invoke('fer:copiar', r),
 });
