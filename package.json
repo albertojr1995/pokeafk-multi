@@ -26,6 +26,7 @@
       "memoria-win.js",
       "preload.js",
       "diagnostico.js",
+      "gravador-combate.js",
       "escuta.js",
       "calculos.js",
       "coletar-dados.js",

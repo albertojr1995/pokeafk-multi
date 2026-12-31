@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const escutar = require('./escuta');
+const gravador = require('./gravador-combate');
 
 // Tipos de mensagem cujos campos são anotados. Dos outros fica só o nome e a contagem.
 const DETALHAR = new Set(['welcome', 'me', 'analyzer', 'kill', 'shiny', 'faint', 'loot', 'away', 'voteChecked',
@@ -37,6 +38,7 @@ module.exports = function diagnostico({ app, session }) {
   const arquivo = path.join(app.getPath('userData'), 'diagnostico-monitor.json');
   const dados = { iniciado: new Date().toISOString(), contas: {} };
   let mudou = true;
+  const combate = gravador(path.join(app.getPath('userData'), 'combate'));
 
   const contaDe = (contents) => {
     for (let i = 1; i <= 4; i++) if (contents.session === session.fromPartition(`persist:conta${i}`)) return `conta${i}`;
@@ -63,9 +65,9 @@ module.exports = function diagnostico({ app, session }) {
 
   app.on('web-contents-created', (_e, contents) => {
     if (contents.getType() !== 'webview') return;
-    escutar(contents, { mensagem: (m) => anotar(contaDe(contents), m) });
+    escutar(contents, { mensagem: (m) => { const conta = contaDe(contents); anotar(conta, m); try { combate.anotar(conta, m); } catch {} } });
   });
 
-  setInterval(salvar, 5000);
-  app.on('before-quit', salvar);
+  setInterval(() => { salvar(); combate.salvar(); }, 5000);
+  app.on('before-quit', () => { salvar(); combate.salvar(); });
 };
