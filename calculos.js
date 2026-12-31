@@ -81,7 +81,7 @@ function parteDoDojo(c, agora) {
 function receber(c, m, agora = Date.now()) {
   c.caiuEm = 0;
   if (m.t === 'welcome' && m.me) {
-    c.me = m.me; c.sessao = null; c.abateEm = 0; c.votoLigado = !!m.voteOn;
+    c.me = m.me; c.sessao = null; c.entrou = null; c.abateEm = 0; c.votoLigado = !!m.voteOn;
     c.liderUid = m.me.party?.[0]?.uid; c.troca = null;
     c.treinoBase = m.me.trainer ? { exp: m.me.trainer.exp, em: agora } : null;
   } else if (m.t === 'me' && c.me) {
@@ -95,7 +95,22 @@ function receber(c, m, agora = Date.now()) {
     if (uid !== c.liderUid) { c.liderUid = uid; c.troca = c.sessao; }
     if (antes !== undefined && me.stats?.kills > antes) c.abateEm = agora;
     if (!c.treinoBase && me.trainer) c.treinoBase = { exp: me.trainer.exp, em: agora };
+  } else if (m.t === 'entered' && m.hunt) {
+    // Entrou numa caçada pelo mapa. O Analisador só chega de 30 em 30 s, e até o primeiro abate ainda traz a caçada anterior:
+    // já mostra a nova, zerada, e ignora a sessão velha enquanto ela não ganhar abates.
+    const s = c.sessao || c.entrou?.velha;
+    if (s?.where === m.hunt) { c.sessao = s; c.entrou = null; }
+    else { c.entrou = { onde: m.hunt, velha: s || null }; c.sessao = null; c.abateEm = 0; }
+  } else if (m.t === 'left') {
+    // Saiu para o mapa aberto: sem caçada nova para mostrar, volta a valer a última sessão.
+    if (c.entrou) { c.sessao = c.entrou.velha; c.entrou = null; }
   } else if (m.t === 'analyzer' && m.s) {
+    // A primeira que chega depois da entrada pode trazer abates antigos ainda não vistos; se subir de novo, é lá que ele caça.
+    if (c.entrou && m.s.where !== c.entrou.onde) {
+      const { velha, conferida } = c.entrou;
+      if (!conferida || m.s.start === velha.start && m.s.kills <= velha.kills) { c.entrou.velha = m.s; c.entrou.conferida = true; return; }
+    }
+    if (c.entrou) { c.entrou = null; if (m.s.kills > 0) c.abateEm = agora; }
     if (c.sessao && m.s.start === c.sessao.start && m.s.kills > c.sessao.kills) c.abateEm = agora;
     // Caçada nova: a conta do XP do treinador recomeça daqui.
     if (c.me?.trainer && m.s.start !== c.sessao?.start) c.treinoBase = { exp: c.me.trainer.exp, em: agora };
@@ -286,7 +301,7 @@ function retrato(c, agora = Date.now(), meta = 0) {
     nome: me.name,
     estado: caiu ? 'caiu' : cacando ? 'cacando' : 'parada',
     ms,
-    local: s ? localDe(s.where) : null,
+    local: s ? localDe(s.where) : c.entrou ? localDe(c.entrou.onde) : null,
     saldo: liq, saldoHora: porHora(liq),
     xp, xpHora: principal?.atual ? principal.xpHora : porHora(xp),
     abates: s?.kills || 0,
