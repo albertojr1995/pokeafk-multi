@@ -129,9 +129,8 @@ const PAGINA = `
   const simularCacada = ${simularCacada};
   // Quanto os selvagens batem a mais do que a estimativa do site diz. Só a Outland tem isto (conferido em 2026-12-29):
   // - fury: todo golpe selvagem vale 4x; tune.dmg: acerto de cada caçada (0,2 a 2,7);
-  // - levelGap: Pokémon mais de 10 níveis abaixo do selvagem apanha 4% a mais por nível, até 1,85x. É leitura nossa, e a única
-  //   medida real que temos não mostrou esse aumento (Gardevoir 269 no Hitmonchan 309, 2026-12-31). Por isso é a leitura cautelosa:
-  //   decide se dá para aguentar uma caçada não testada, mas não entra no ritmo (__simular);
+  // - levelGap: Pokémon mais de 10 níveis abaixo do selvagem apanha 4% a mais por nível, até 1,85x. Nas gravações
+  //   de 2026-12-31, com 39 a 62 níveis de diferença, o aumento foi de 1,67x a 1,73x: existe, e a conta fica um pouco cautelosa;
   // - Calmaria da Fenda ativa: 0,4x.
   // Vida, Star Sign e níveis dos selvagens, em todas as regiões, já estão na conta do site.
   window.__abaixo = (h, lv) => {
@@ -194,20 +193,36 @@ const PAGINA = `
   // isso para cair. Dos círculos em volta do Pokémon quase nunca dá tempo; de Future Sight, sim.
   const CASAS = { circle: 3, area: 2 };
   const daParaEsquivar = (t) => !!t.dodge && (t.cast || 0) + (t.impactDelayMs || 0) / 1000 >= 0.25 + 0.133 * (CASAS[t.shape] || 1);
+  // Os golpes do selvagem; na Outland, parte deles vem com outro conjunto (counterMoves). Devolve [[peso, golpes]].
+  const golpesDoSelvagem = (h, e, lv) => {
+    const S = window.__pkx.selvagem, chance = h.region === 'outland' ? window.__pk.outland?.()?.counterMoves?.chance ?? 0 : 0;
+    const comuns = [1 - chance, S.golpes(h.id, e, lv, () => 0.999999)];
+    return chance > 0 ? [comuns, [chance, S.golpes(h.id, e, lv, () => 0)]] : [comuns];
+  };
+  // Selvagem que usa golpe que baixa a própria defesa (Close Combat) luta quase o tempo todo com ela baixa.
+  // Medido no Brave Hitmonchan: 1,45x a mais de dano nele.
+  const enfraquecido = (stats, dele) => {
+    const novo = { ...stats };
+    for (const k of ['def', 'spd']) {
+      const n = (dele || []).reduce((a, m) => a + (window.__pkx.selvagem.tatica(m)?.effect || []).reduce((b, f) => b + (f.kind === 'stage' && f.on === 'self' && f.chance >= 100 ? Math.min(0, f.stages?.[k] || 0) : 0), 0), 0);
+      if (n < 0) novo[k] = Math.max(1, Math.round(stats[k] * 2 / (2 - Math.max(-6, n))));
+    }
+    return novo;
+  };
   window.__simular = (p, h, r, itens = []) => {
     const X = window.__pkx, S = X?.selvagem;
     if (!S || !(r.killsHour > 0)) return false;
-    const abaixo = window.__abaixo(h, p.lv);
     const montar = () => {
       const esp = (p.form && X.comForma?.(p)) || X.especie(p.dex), eu = { lv: p.lv, types: esp.types, stats: X.atributos(esp, p.lv, p.ivs.map(v => v + boostLab(p)), p.nature, p.shiny, p.starSign, false, p.ivs) };
       if (itens.includes('xtotal')) for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) eu.stats[k] = Math.floor(eu.stats[k] * 1.1);
       const gcd = X.intervalo(eu.stats.spe, p.lv), faixa = S.faixa(h.recLv), hp = eu.stats.hp;
       const golpes = p.moves.map(m => { const t = S.tatica(m) || {}; return { m, cd: X.recarga(m, gcd) / 1000, cast: t.cast || 0, area: ['cone', 'circle', 'area', 'beam'].includes(t.shape), esquiva: daParaEsquivar(t) }; });
-      const bate = r.hurt / S.cerco()[Math.min(faixa, 6)] / r.ttk / abaixo, vida = S.vida(h.id);
+      const bate = r.hurt / S.cerco()[Math.min(faixa, 6)] / r.ttk, vida = S.vida(h.id);
       const selvagens = h.slots.filter(s => s.on === h.table).map(s => {
         const e = X.especie(s.dex), lv = S.nivel(h.region, Math.round((s.lv[0] + s.lv[1]) / 2)), stats = X.atributos(e, lv, [15, 15, 15, 15, 15, 15], 0, false, S.estrela(h.region));
         if (vida !== 1) for (const k of ['hp', 'def', 'spd']) stats[k] = Math.max(1, Math.round(stats[k] * vida));
-        const alvo = { lv, types: e.types, stats }, tira = (g, area) => X.dano(eu, alvo, [g.m], { blows: true, ...(area ? { area: true } : {}) }) * g.cd / stats.hp;
+        const alvos = golpesDoSelvagem(h, e, lv).map(([peso, dele]) => [peso, { lv, types: e.types, stats: enfraquecido(stats, dele) }]);
+        const tira = (g, area) => alvos.reduce((a, [peso, alvo]) => a + peso * X.dano(eu, alvo, [g.m], { blows: true, ...(area ? { area: true } : {}) }), 0) * g.cd / stats.hp;
         return { w: s.w, bate, um: golpes.map(g => tira(g, false)), area: golpes.map(g => (g.area ? tira(g, true) : 0)) };
       });
       // Na Outland, o desmaio custa 7 s e o Reviver Sagrado devolve meia vida.
@@ -217,10 +232,10 @@ const PAGINA = `
     };
     const c = montar();
     if (!c || !c.selvagens.length) return false;
-    const s = simularCacada(c), pior = abaixo > 1 ? simularCacada({ ...c, selvagens: c.selvagens.map(w => ({ ...w, bate: w.bate * abaixo })) }) : s, site = r.killsHour, porAbate = (r.lootHour + r.healHour + (r.custoItens || 0)) / site;
+    const s = simularCacada(c), site = r.killsHour, porAbate = (r.lootHour + r.healHour + (r.custoItens || 0)) / site;
     const custoVida = r.hurt > 0 ? r.healHour / (site * r.hurt) : 0;   // quanto custa curar uma vida inteira
     if (!(s.abatesHora > 0)) { r.ttk = Infinity; return true; }
-    r.ttk = s.ttk; r.killsHour = s.abatesHora; r.xpHour *= s.abatesHora / site; r.hurt = pior.dano; r.quedas = pior.quedasHora;
+    r.ttk = s.ttk; r.killsHour = s.abatesHora; r.xpHour *= s.abatesHora / site; r.hurt = s.dano; r.quedas = s.quedasHora;
     // Na Outland só valem as Poções Sagradas: o gasto é o que a simulação usou.
     r.healHour = h.region === 'outland' ? s.curasHora * (window.__pk.outland().sacred?.potion?.price || 720) : s.perdidaHora * custoVida;
     r.lootHour = porAbate * s.abatesHora - r.healHour - (r.custoItens || 0) - s.quedasHora * (h.region === 'outland' ? 7500 : 2000);
@@ -228,14 +243,17 @@ const PAGINA = `
   };
   window.__estimar = (me, uid, agora) => {
     const todos = [...(me.party || []), ...(me.box || [])];
-    const poke = todos.find(p => p.uid === uid) || me.party?.[0];
-    if (!poke) return [];
+    const original = todos.find(p => p.uid === uid) || me.party?.[0];
+    if (!original) return [];
+    // Sincronia de Nível (Faixa do Sensei): acima do nível do treinador, luta no nível do treinador e sem Star Sign.
+    // Medido no Charizard 228 com treinador 183: dano 0,62x do que o nível 228 daria.
+    const poke = original.lv > me.trainer.lv ? { ...original, lv: me.trainer.lv, starSign: 0 } : original;
     const { acessivel, bonus, trava, passe, semente } = window.__pk;
-    const extra = bonus(poke, me, agora);
+    const extra = bonus(original, me, agora);
     const lista = [], regioes = new Map(), semItens = [], comItens = ['calmaria', 'xtotal'];
     let semFuria = false, semLuta = false;
     const o = window.__pk.outland?.(), nivelItens = o?.sacred ? { treinador: o.sacred.shopLv, pokemon: o.sacred.monLv } : { treinador: 240, pokemon: 200 };
-    const podeItens = me.trainer.lv >= nivelItens.treinador && poke.lv >= nivelItens.pokemon;
+    const podeItens = me.trainer.lv >= nivelItens.treinador && original.lv >= nivelItens.pokemon;
     // O que falta para uma caçada trancada, para a tela explicar.
     const falta = (h, reg) => (reg.portao?.level > me.trainer.lv && reg.portao.by === 'trainer' ? 'Precisa de treinador Nv. ' + reg.portao.level + '.' : passe?.(me, h) || trava?.(me, h.id) || 'Precisa da roupa de Mergulhador (Mergulhadora de Cerulean).');
     for (const h of window.__mapa.hunts) {
@@ -255,7 +273,7 @@ const PAGINA = `
         // Sem os números da Outland, não indicar nada de lá é melhor do que indicar caçada que mata o Pokémon.
         if (!r) { semFuria = true; continue; }
         if (!window.__simular(poke, h, r, itens)) semLuta = true;
-        r.xpHour *= semente?.(poke, h.region) ?? 1;
+        r.xpHour *= semente?.(original, h.region) ?? 1;
         // A conta do jogo trata as Megas de Orre como a forma comum: a estimativa sai otimista.
         lista.push({ itens, custoItens: r.custoItens, pocoes: outland && podeItens ? r.healHour / (o.sacred?.potion?.price || 720) : null, id: h.id, regiao: h.region, otimista: !!h.form, nome: h.name, dex: h.main, niveis: h.levels, recLv: h.recLv, ttk: r.ttk, dano: r.hurt, quedas: r.quedas || 0, abatesHora: r.killsHour, xpHora: r.xpHour, lootHora: r.lootHour });
       } catch (e) { window.__erro = String(e.stack || e); }
@@ -335,8 +353,11 @@ function fechar() {
 const MAX_SEGUNDOS = 14;
 const MAX_DANO = 0.25;   // parte da vida perdida por abate
 const MAX_QUEDAS = 2;    // desmaios por hora na simulação
+// Na Outland o desmaio custa só 7 s e um Reviver Sagrado, já descontados: a caçada compensa mesmo caindo. O limite separa o que o
+// usuário farma bem (Hitmonchan: 16/h na conta, 24/h real) do que não dá (Pupitar: 97/h; Magnemite com o Tyranitar 242: 42/h).
+const MAX_QUEDAS_OUTLAND = 25;
 // Numa caçada testada, o XP/h real já inclui o tempo perdido com desmaios.
-const aguenta = (h) => h.testada || h.dano <= MAX_DANO && !(h.quedas > MAX_QUEDAS);
+const aguenta = (h) => h.testada || h.dano <= MAX_DANO && !(h.quedas > (h.regiao === 'outland' ? MAX_QUEDAS_OUTLAND : MAX_QUEDAS));
 
 function escolher(lista) {
   const boas = lista.filter(h => h.ttk <= MAX_SEGUNDOS && aguenta(h));
