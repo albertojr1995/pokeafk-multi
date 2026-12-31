@@ -57,7 +57,7 @@ function simularCacada(c, { horas = 1, semente = 7, andar = 0.25, cobre = 0.9, p
   while (t < fim) {
     const perto = lutando();
     if (!perto.length) { passar(0.1); continue; }
-    const passo = (g) => c.gcd * (g.veloz ? g.veloz[t < ate ? Math.max(0, nivel.spe || 0) : 0] : 1) + Math.max(0, (g.cast || 0) - 0.3);
+    const passo = (g) => c.gcd * (g.veloz ? g.veloz[t < ate ? Math.max(0, nivel.spe || 0) : 0] : 1) + Math.max(0, (g.cast || 0) - 0.3) + (g.para || 0);
     // Golpe com preparo ocupa mais: o que passa de 0,3 s atrasa o próximo (medido nas gravações: 0,6 s de preparo, +0,3 s).
     const veloz = c.golpes.find(g => g.veloz)?.veloz, intervalo = c.gcd * (veloz ? veloz[t < ate ? Math.max(0, nivel.spe || 0) : 0] : 1);
     // Buff e cura primeiro: o buff quando ainda não está no máximo ou está para acabar; a cura abaixo de metade da vida.

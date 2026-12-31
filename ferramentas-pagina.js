@@ -411,28 +411,28 @@ module.exports = `
   // Farm na Outland: três faixas de nível, com o Pokémon a 85% do nível da caçada, que é como se chega lá (254 numa de 300),
   // e com a Calmaria da Fenda e o X Total ligados, como nas Hunts. Vale a média das 5 melhores caçadas de cada um em cada
   // faixa: ninguém precisa caçar onde vai mal.
-  const FAIXAS_OUTLAND = [[300, 330], [330, 365], [365, 401]], APERTO_OUTLAND = 0.85, MELHORES = 5, DANO_SEGURO = 0.25;
+  const FAIXAS_OUTLAND = [[300, 330], [330, 365], [365, 401]], APERTO_OUTLAND = 0.85, MELHORES = 5;
+  // Farm do ranking: quanto abaixo da caçada o Pokémon entra e quantos desmaios por hora cortam a nota pela metade.
+  const APERTO_FARM = 0.7, QUEDAS_PESO = 15, ALEM_FARM = 1.4, TETO_ABATES = 3050;
   function farmOutland(d, lista, permite) {
     if (!window.__pk.outland?.()?.fury || !window.__cacada) return false;
     for (const o of lista) o.outland = 0;
-    for (const [de, ate] of FAIXAS_OUTLAND) {
+    const faixas = FAIXAS_OUTLAND.map(([de, ate]) => {
       const hunts = window.__mapa.hunts.filter(h => h.region === 'outland' && h.recLv >= de && h.recLv < ate);
-      if (!hunts.length) continue;
-      const lv = Math.round(soma(hunts.map(h => h.recLv)) / hunts.length), bichos = [...new Set(hunts.flatMap(h => h.slots.filter(s => s.on === h.table).map(s => s.dex)))].filter(dex => x().especie(dex));
-      const campo = { lv, hunts, presas: bichos.filter((_, i) => i % Math.ceil(bichos.length / 12) === 0).map(dex => noNivel(dex, lv)), aperto: APERTO_OUTLAND, seguro: DANO_SEGURO, conta: (p, h) => window.__cacada(p, h, lv, { xp: 1, drop: 1 }, ['calmaria', 'xtotal']) };
+      return { hunts, lv: Math.round(soma(hunts.map(h => h.recLv)) / Math.max(1, hunts.length)) };
+    }).filter(f => f.hunts.length);
+    const meio = faixas[faixas.length >> 1], itens = ['calmaria', 'xtotal'];
+    for (const o of lista) o.cacaOutland = golpesPorSimulacao(d, o, { lv: meio.lv, aperto: APERTO_OUTLAND, itens, hunts: favoraveis(d, o, meio.hunts, meio.lv, APERTO_OUTLAND, (p, h) => window.__cacada(p, h, meio.lv, { xp: 1, drop: 1 }, itens), permite) }, permite);
+    for (const { hunts, lv } of faixas) {
       const notas = lista.map(o => {
-        const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
-        if (!fica.total) return 0;
-        o.cacaOutland = fica.moves;
-        const com = (o.comOutland ||= farmCom(d, o, fica.moves, { lv, aperto: APERTO_OUTLAND, itens: ['calmaria', 'xtotal'], hunts }, permite));
-        const ordem = fica.rende.map((v, i) => ({ v, h: hunts[i] })).sort((a, b) => b.v - a.v).slice(0, MELHORES);
-        // Para mostrar: a melhor que não arrisca o Pokémon; se todas arriscam, a melhor delas.
-        const p = { ...o.p, moves: fica.moves, lv: Math.round(lv * APERTO_OUTLAND) }, onde = ordem.map(({ h }) => ({ nome: h.name, niveis: h.levels, dano: campo.conta(p, h).hurt }));
-        (o.ondeOutland ||= []).push(onde.find(q => q.dano <= DANO_SEGURO) || onde[0]);
-        return soma(ordem.map(q => q.v)) / MELHORES * Math.min(1.5, com.ganho);
+        const ordem = hunts.map(h => ({ h, ...simularSet(o, o.cacaOutland, h, lv, APERTO_OUTLAND, itens, 0.1) })).sort((a, b) => b.nota - a.nota).slice(0, MELHORES);
+        // Para mostrar: a melhor em que ele não desmaia; se desmaia em todas, a melhor delas.
+        const onde = ordem.find(q => q.quedas < 1) || ordem[0];
+        if (onde?.nota) (o.ondeOutland ||= []).push({ nome: onde.h.name, niveis: onde.h.levels, dano: onde.dano });
+        return soma(ordem.map(q => q.nota)) / MELHORES;
       });
       const maior = Math.max(1, ...notas);
-      lista.forEach((o, i) => { o.outland += notas[i] / maior / FAIXAS_OUTLAND.length; });
+      lista.forEach((o, i) => { o.outland += notas[i] / maior / faixas.length; });
     }
     return true;
   }
@@ -464,18 +464,60 @@ module.exports = `
   }
   // Um contra um na luta simulada: chance de "a" vencer "b".
   const duelar = (a, b, golpes, sofre, curasA, curasB, n) => luta.simular([{ uid: 'a', dex: 0, hp: a, curas: curasA, contra: [{ golpes, sofre }] }], [{ hp: b, curas: curasB }], { limite: 180, n, semente: 99 }).chance;
-  // Quanto a caçada rende a mais com buff, cura ou dreno, em três caçadas de um nível.
-  function farmCom(d, o, moves, { lv, aperto, itens, hunts }, permite) {
-    const tres = [...new Set([0, hunts.length >> 1, hunts.length - 1].map(i => hunts[i]))].filter(Boolean);
-    const nota = (set) => soma(tres.map(h => {
-      try {
-        const p = { ...o.p, moves: set, lv: Math.round(lv * aperto) }, c = window.__campo(p, h, window.__cacada(p, h, lv, { xp: 1, drop: 1 }, itens), itens);
-        if (!c) return 0;
-        const s = window.__simularCacada(c, { horas: 0.15 });
-        return s.abatesHora / (1 + s.quedasHora / 25);
-      } catch { return 0; }
-    }));
-    return moves?.length && tres.length && window.__cacada ? melhorarCom(moves, extrasMeta(d, o, lv, permite), nota, 0.03) : { moves, ganho: 1 };
+  // Farm do ranking: cada caçada é simulada golpe a golpe, como nas Hunts. Quem acerta um por vez apanha dos outros,
+  // desmaia e perde abates; e cada formato pega só a parte do bando medida nas gravações.
+  function campoDe(o, moves, h, lv, aperto, itens) {
+    try {
+      const p = { ...o.p, moves, lv: Math.max(1, Math.round(lv * aperto)) }, c = window.__campo(p, h, window.__cacada(p, h, lv, { xp: 1, drop: 1 }, itens), itens);
+      return c && porFormato(c);
+    } catch { return null; }
+  }
+  const valorDe = (c, usar, horas) => {
+    const s = window.__simularCacada(c, { horas, usar });
+    return { nota: s.abatesHora / (1 + s.quedasHora / QUEDAS_PESO), quedas: s.quedasHora, dano: s.dano };
+  };
+  const simularSet = (o, moves, h, lv, aperto, itens, horas) => {
+    const c = moves.length && campoDe(o, moves, h, lv, aperto, itens);
+    if (!c) return { nota: 0, quedas: 0, dano: 0 };
+    const v = valorDe(c, moves.map((_, i) => i), horas);
+    return { ...v, nota: v.nota * xpPorAbate(h, lv, itens) };   // o que se ganha é XP, não abate
+  };
+  const xpAbate = new Map();
+  const xpPorAbate = (h, lv, itens) => {
+    const k = h.id + lv;
+    if (!xpAbate.has(k)) { const r = window.__cacada({ uid: 'x', dex: 6, lv, ivs: Array(6).fill(15), nature: 0, shiny: true, starSign: 0, moves: [53] }, h, lv, { xp: 1, drop: 1 }, itens); xpAbate.set(k, r?.killsHour > 0 ? r.xpHour / r.killsHour : 0); }
+    return xpAbate.get(k);
+  };
+  // Os quatro golpes de farm: monta um a um, o que mais soma na simulação, e depois tenta trocar cada um.
+  function golpesPorSimulacao(d, o, { lv, aperto, itens, hunts }, permite) {
+    const pode = [...o.sabe].filter(([m, n]) => n <= lv && d.golpes[m] && !(o.p.porTm.has(m) && !permite.includes(o.p.porTm.get(m))) && (serve(d, m) || extra(d, m))).map(([m]) => m);
+    const campos = [...new Set([0, hunts.length >> 1])].map(i => hunts[i]).filter(Boolean).map(h => campoDe(o, pode, h, lv, aperto, itens)).filter(Boolean);
+    if (!campos.length) return [];
+    const c = campos[0], forca = (i, area) => c.selvagens.reduce((a, v) => a + v.w * Math.min(1.5, area && c.golpes[i].area ? v.area[i] * (1 + 2 * c.golpes[i].cobre) : v.um[i]), 0) / Math.max(c.gcd, c.golpes[i].cd);
+    const tops = (area, n) => pode.map((_, i) => ({ i, v: forca(i, area) })).filter(q => q.v > 0).sort((a, b) => b.v - a.v).slice(0, n).map(q => q.i);
+    const cands = [...new Set([...tops(true, 9), ...tops(false, 5), ...pode.map((m, i) => (extra(d, m) ? i : -1)).filter(i => i >= 0)])];
+    const nota = (set) => soma(campos.map(k => valorDe(k, set, 0.05).nota));
+    let set = [], vale = 0;
+    while (set.length < 4) {
+      let melhor = -1, maior = -1;
+      for (const i of cands) if (!set.includes(i)) { const n = nota([...set, i]); if (n > maior) { maior = n; melhor = i; } }
+      if (melhor < 0) break;
+      set = [...set, melhor]; vale = maior;
+    }
+    for (let k = 0; k < set.length; k++) for (const i of cands) {
+      if (set.includes(i)) continue;
+      const t = set.with(k, i), n = nota(t);
+      if (n > vale * 1.01) { set = t; vale = n; }
+    }
+    return set.map(i => pode[i]);
+  }
+  // Ninguém farma onde o tipo não ajuda: os golpes são escolhidos nas duas caçadas que mais favorecem a espécie
+  // (pela conta do site, que é rápida), e a nota é a das melhores caçadas dela em cada nível.
+  function favoraveis(d, o, hunts, lv, aperto, conta, permite) {
+    const presas = [...new Set(hunts.flatMap(h => h.slots.filter(q => q.on === h.table).map(q => q.dex)))].filter(dex => x().especie(dex));
+    const campo = { lv, hunts, presas: presas.filter((_, i) => i % Math.ceil(presas.length / 12) === 0).map(dex => noNivel(dex, lv)), aperto, conta };
+    const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
+    return fica.total ? fica.rende.map((v, i) => ({ v, h: hunts[i] })).sort((a, b) => b.v - a.v).slice(0, 2).map(q => q.h) : hunts.slice(0, 2);
   }
   async function meta(permite) {
     const d = await carregar();
@@ -516,27 +558,31 @@ module.exports = `
       lista.forEach((o, i) => { o.pvp = peso.reduce((a, w, j) => a + (j === i ? 0 : w * ganha[i][j]), 0) / (soma - peso[i]); });
       peso = lista.map(o => o.pvp ** 2 + 0.01);
     }
-    // Farm: cada um com os golpes que matam mais rápido nas caçadas do nível, e não com os de duelo. Nos bandos, quem
-    // decide é o golpe em área, que o jogo soma por alvo atingido; por isso testa um conjunto de área e um de alvo único.
-    // No próprio nível quase todos batem no limite de nascimento dos selvagens e empatam: a conta é feita com o Pokémon
-    // a 55% do nível da caçada (APERTO), onde a diferença aparece.
-    // O ganho de buff, cura e dreno é medido num nível (350) e vale para todos.
-    const meio = { lv: 350, aperto: APERTO, itens: [], hunts: cacadasDoNivel(350, true).hunts };
-    for (const o of lista) o.farm = 0;
+    // Farm: os golpes de cada um são escolhidos num nível (350) e a nota vem da simulação em caçadas de todos os níveis,
+    // com o Pokémon abaixo do nível da caçada (APERTO_FARM): no próprio nível quase todos batem no limite de nascimento.
+    const espalhar = (l, n) => l.filter((_, i) => i % Math.ceil(l.length / n) === 0);
+    const base = espalhar(cacadasDoNivel(350, true).hunts, 12);
+    for (const o of lista) { o.farm = 0; o.caca = golpesPorSimulacao(d, o, { lv: 350, aperto: APERTO_FARM, itens: [], hunts: favoraveis(d, o, base, 350, APERTO_FARM, null, permite) }, permite); }
+    // Nota de farm: o XP/h da melhor caçada em que ele não desmaia, com o Pokémon no nível do treinador e podendo
+    // escolher caçada até ALEM_FARM acima dele. Procura da que mais paga para baixo e para quando nem no limite de
+    // nascimento (TETO_ABATES) uma caçada passaria da melhor já achada.
+    const todas = window.__mapa.hunts.filter(h => h.region !== 'outland' && !h.fish && h.slots?.some(q => q.on === h.table));
     for (const lv of NIVEIS_FARM) {
-      const campo = cacadasDoNivel(lv, true), { hunts } = campo;
-      const xp = lista.map(o => {
-        const { fica } = melhorCaca(d, o, noNivel(o.dex, lv), campo, lv, permite);
-        if (!fica.total) return hunts.map(() => 0);
-        o.caca = fica.moves;
-        const com = (o.comFarm ||= farmCom(d, o, fica.moves, meio, permite));
-        return fica.rende.map(v => v * Math.min(1.5, com.ganho));
+      const fila = todas.filter(h => h.recLv >= lv * 0.6 && h.recLv <= lv * ALEM_FARM)
+        .map(h => ({ h, xp: xpPorAbate(h, lv, []) })).filter(q => q.xp > 0).sort((a, b) => b.xp - a.xp);
+      const rende = lista.map(o => {
+        let melhor = 0, vistas = 0;
+        for (const { h, xp } of fila) {
+          if (xp * TETO_ABATES <= melhor || vistas >= 25) break;
+          const r = simularSet(o, o.caca, h, lv, 1, [], 0.1);
+          if (r.quedas >= 1) continue;
+          vistas++;
+          melhor = Math.max(melhor, r.nota);
+        }
+        return melhor;
       });
-      // Cada caçada vale o mesmo: a nota é o quanto rende perto do melhor Pokémon para ela.
-      hunts.forEach((_, k) => {
-        const maior = Math.max(1, ...xp.map(r => r[k]));
-        lista.forEach((o, i) => { o.farm += xp[i][k] / maior / hunts.length / NIVEIS_FARM.length; });
-      });
+      const maior = Math.max(1, ...rende);
+      lista.forEach((o, k) => { o.farm += rende[k] / maior / NIVEIS_FARM.length; });
     }
     const temOutland = farmOutland(d, lista, permite);
     const maximo = (k) => Math.max(1e-9, ...lista.map(o => o[k]));
@@ -544,7 +590,7 @@ module.exports = `
     return lista.map(({ dex, moves, ...o }) => {
       const notas = { farm: Math.round(o.farm / tetos.farm * 100), ginasios: Math.round(o.ginasios / tetos.ginasios * 100), pvp: Math.round(o.pvp / tetos.pvp * 100), outland: temOutland ? Math.round(o.outland / tetos.outland * 100) : null };
       return { dex, moves, tipos: x().especie(dex).types, ataque: ladoForte(dex) || 'misto', golpes: moves.map(m => ficha(d, dex, o, m)),
-        golpesFarm: (o.comFarm?.moves || o.caca || moves).map(m => ficha(d, dex, o, m)), golpesOutland: (o.comOutland?.moves || o.cacaOutland || o.caca || moves).map(m => ficha(d, dex, o, m)), ondeOutland: o.ondeOutland || [], notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
+        golpesFarm: (o.caca?.length ? o.caca : moves).map(m => ficha(d, dex, o, m)), golpesOutland: (o.cacaOutland?.length ? o.cacaOutland : o.caca?.length ? o.caca : moves).map(m => ficha(d, dex, o, m)), ondeOutland: o.ondeOutland || [], notas, nota: Math.round((notas.farm + notas.ginasios + notas.pvp) / 3) };
     }).sort((a, b) => b.nota - a.nota);
   }
   // Tudo o que a tela mostra de um golpe: de onde vem, força, recarga e quanto do bando ele pega.
@@ -606,6 +652,8 @@ module.exports = `
   };
   const tmNovo = (r, moves) => moves.filter(m => r.porTm.has(m)).length;
 
+  const porFormato = (c) => ({ ...c, golpes: c.golpes.map(g => ({ ...g, cobre: g.formato, esquiva: false })) });
+
   // Farm: uma caçada de verdade, simulada golpe a golpe com cada conjunto (dreno, buff, formato, recarga e desmaios).
   const MAX_QUEDAS = { outland: 25, outras: 2 };   // por hora, os mesmos limites das Hunts
   const itensDe = (p, h) => (h.region === 'outland' && p.lv >= 200 ? ['calmaria', 'xtotal'] : []);
@@ -638,7 +686,6 @@ module.exports = `
     const cands = [...new Set([...tops(true, 9), ...tops(false, 8), ...extrasDe(d, p, r0, permite), ...hoje.filter(m => serve(d, m))])].slice(0, 16);
     // Na escolha, cada formato pega a parte do bando medida nas gravações; golpe estreito não passa por área. O que foi
     // medido já são os acertos (com as esquivas), então aqui o desvio não entra de novo.
-    const porFormato = (c) => ({ ...c, golpes: c.golpes.map(g => ({ ...g, cobre: g.formato, esquiva: false })) });
     const campo = porFormato(window.__campo({ ...p, moves: cands }, h, r, itens));
     const medir = (moves, horas, semente = 7) => ({ moves, ...window.__simularCacada(campo, { horas, semente, usar: moves.map(m => cands.indexOf(m)) }) });
     const limite = h.region === 'outland' ? MAX_QUEDAS.outland : MAX_QUEDAS.outras;

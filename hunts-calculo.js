@@ -80,8 +80,11 @@ function exportarCaptura(fonte) {
   const sorteVale = /=([\w$]+)\([\w$]+\.vipUntil,[\w$]+\),[\w$]+=[\w$]+\.map\([\w$]+=>\(\{ball:[\w$]+,estimate:/.exec(fonte)?.[1];
   const [, calculadora, especie] = /const [\w$]+=([\w$]+)\([\w$]+\),[\w$]+=([\w$]+)\([\w$]+\.dex\);if\(![\w$]+\)return"";if\(![\w$]+\)return`<section class="cmg-calc-panel/.exec(fonte) || [];
   const mundo = /function [\w$]+\(([\w$]+)\)\{([\w$]+)\(\1\?\?\[\]\),[\w$]+\(\)\}/.exec(fonte)?.[2];   // bônus mundiais; opcional
+  // Chance de um selvagem ser shiny (a base do jogo e o que o Discord soma), para o tempo estimado; opcionais.
+  const turbo = /=([\w$]+)\([\w$]+\([\w$]+==null\?void 0:[\w$]+\.vipUntil,[\w$]+==null\?void 0:[\w$]+\.boosts,[\w$]+\)\.shiny,/.exec(fonte)?.[1];
+  const regras = /\.shinyOdds\)\?\?([\w$]+)\.shinyOdds/.exec(fonte)?.[1];
   return bolas && estimar && gasto && bonus && sorteVale && calculadora
-    ? `\n;globalThis.__pkc={bolas:${bolas},estimar:${estimar},gasto:${gasto},chave:${chave},tag:${tag},bonus:${bonus},sorteVale:${sorteVale},calculadora:${calculadora},especie:${especie}${mundo ? `,mundo:${mundo}` : ''}};` : '';
+    ? `\n;globalThis.__pkc={bolas:${bolas},estimar:${estimar},gasto:${gasto},chave:${chave},tag:${tag},bonus:${bonus},sorteVale:${sorteVale},calculadora:${calculadora},especie:${especie}${mundo ? `,mundo:${mundo}` : ''}${turbo ? `,turbo:${turbo}` : ''}${regras ? `,chanceShiny:()=>${regras}.shinyOdds` : ''}};` : '';
 }
 
 // Os times dos ginásios e da Liga de Sinnoh ficam guardados dentro de um arquivo do jogo, sem serem exportados.
@@ -229,7 +232,9 @@ const PAGINA = `
   // de 3 passos 2,5; cone 2,0; área pequena 1,7; feixe 1,3; funil e investida 1,15), em relação ao 0,9 do círculo.
   // Feixe largo, área grande e salto não foram medidos: supostos entre a área pequena e o cone. Só a escolha dos golpes usa
   // isto: nas Hunts, o 0,9 para todos erra menos o ritmo real (6% em média nas gravações, contra 7%, e 25% contra 40% no pior).
-  window.__cobre = (t) => (t.shape === 'circle' ? 0.9 : t.shape === 'cone' ? (t.pattern === 'funnel' ? 0.1 : 0.65)
+  // Fúria (Outrage, Thrash, Petal Dance) acerta os 8 espaços em volta (diagrama da Poképédia); a parte que pega não foi
+  // medida e fica suposta igual à do cone.
+  window.__cobre = (t) => (t.shape === 'circle' ? 0.9 : t.shape === 'rampage' ? 0.65 : t.shape === 'cone' ? (t.pattern === 'funnel' ? 0.1 : 0.65)
     : t.shape === 'area' ? ((t.radius || 1) > 1 ? 0.65 : 0.45) : t.shape === 'beam' ? ((t.width || 1) > 1 ? 0.45 : 0.2) : 0.45);
   // Fontes das regras (Poképédia, guia Combate e golpes e a página de cada golpe): dreno de metade do dano (3/4 no
   // Draining Kiss), recuo, mudança de atributo por 10 s e golpes de cura.
@@ -253,9 +258,9 @@ const PAGINA = `
       const gcd = X.intervalo(eu.stats.spe, p.lv), faixa = S.faixa(h.recLv), hp = eu.stats.hp;
       const veloz = [0, 1, 2].map(n => X.intervalo(eu.stats.spe * (2 + n) / 2, p.lv) / gcd);
       const golpes = p.moves.map(m => {
-        const t = S.tatica(m) || {}, area = ['cone', 'circle', 'area', 'beam', 'leap'].includes(t.shape);
+        const t = S.tatica(m) || {}, area = ['cone', 'circle', 'area', 'beam', 'leap', 'rampage'].includes(t.shape);
         const e = window.__efeito(m);
-        return { m, cd: X.recarga(m, gcd) / 1000 || t.cd || 1, cast: t.cast || 0, area, formato: window.__cobre(t), esquiva: daParaEsquivar(t), ...e, ataca: (window.__golpes?.[m]?.power ?? t.power) > 0, ...(e.muda?.spe ? { veloz } : {}) };
+        return { m, cd: X.recarga(m, gcd) / 1000 || t.cd || 1, cast: t.cast || 0, area, formato: window.__cobre(t), esquiva: daParaEsquivar(t), ...e, ataca: (window.__golpes?.[m]?.power ?? t.power) > 0, para: window.__golpes?.[m]?.effect === 'EFFECT_RECHARGE' ? 1.5 : 0, ...(e.muda?.spe ? { veloz } : {}) };
       });
       const bate = r.hurt / S.cerco()[Math.min(faixa, 6)] / r.ttk, vida = S.vida(h.id);
       const selvagens = h.slots.filter(s => s.on === h.table).map(s => {
