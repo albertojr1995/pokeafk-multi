@@ -227,7 +227,7 @@
   #banners.ie { left: 58px; bottom: 14px; } #banners.id { right: 14px; bottom: 14px; }
   #banners.se { left: 58px; top: 84px; } #banners.sd { right: 14px; top: 84px; }   /* abaixo da barra das contas */
   /* Com um painel aberto na lateral, os avisos da esquerda ficam ao lado dele, sem cobrir. */
-  body:not(.simples):not(.jogo-valor):has(#lateral > aside:not([hidden])) #banners:is(.ie, .se) { left: 408px; }
+  body:not(.simples):not(.jogo-extra):has(#lateral > aside:not([hidden])) #banners:is(.ie, .se) { left: 408px; }
   #banners .todos { flex: none; align-self: flex-end; height: 24px; font-size: 11.5px; background: var(--glass-strong); }
   .banner { flex: none; display: flex; gap: 10px; align-items: center; padding: 9px 8px 9px 10px; border-radius: 13px; background: var(--glass-strong); border: 1px solid var(--accent-ring); box-shadow: var(--shadow); }
   .banner.queda { border-color: var(--off); } .banner.queda svg { color: var(--off); }
@@ -267,7 +267,7 @@
   #jogos button.desligado { opacity: .4; }
   #menuJogo { position: fixed; z-index: 10; padding: 5px; border-radius: 12px; background: var(--glass-strong); border: .5px solid var(--stroke); box-shadow: 0 8px 28px rgba(0,0,0,.35); }
   #menuJogo[hidden] { display: none; }
-  #menuJogo button { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: default; }
+  #menuJogo button { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: default; }
   #menuJogo button:hover { background: var(--hover); }
   #jogos button.on { background: var(--neon); color: var(--accent-ink); border-color: transparent; }
   /* Uma conta em tela cheia: quem acende é ela; o jogo fica só marcado. */
@@ -276,38 +276,49 @@
   #jogos .ponto.ok { background: var(--on); }
   #jogos .ponto.off { background: var(--off); }
   #jogos .grupo { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  #jogos hr { width: 24px; flex: none; border: 0; border-top: 1px solid var(--stroke); margin: 4px 0; }
 
-  /* VALOR IDLE: grade 2×2; com uma conta em foco, as outras ficam do mesmo tamanho, escondidas e sem desenhar. */
-  .grid.valor { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  .grid.valor.solo { position: relative; grid-template-columns: 1fr; grid-template-rows: 1fr; }
-  .valor.solo .pane { grid-column: 1; grid-row: 1; }
-  .valor.solo .pane:not(.foco) { visibility: hidden; pointer-events: none; }
+  /* Cada jogo é um bloco: o botão dele e, embaixo, os das 4 contas. Minimizado, fica só o botão. */
+  #jogos .jogo { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #jogos .jogo + .jogo { margin-top: 5px; padding-top: 11px; }
+  #jogos .jogo + .jogo::before { content: ""; position: absolute; top: 0; width: 24px; border-top: 1px solid var(--stroke); }
+  #jogos .jogo.minimizado .grupo { display: none; }
+  #jogos .jogo.arrastado { z-index: 2; opacity: .75; }
+  #jogos .jogo:is(.solta-antes, .solta-depois)::after { content: ""; position: absolute; top: -2px; width: 34px; height: 3px; border-radius: 3px; background: var(--accent); }
+  #jogos .jogo.solta-depois::after { top: auto; bottom: -5px; }
+  /* PokeIdle: a mesma pokébola do PokeAFK, em vermelho. */
+  [data-bloco="pokeidle"], #area-pokeidle { --neon: linear-gradient(135deg, #d3122f, #ff4d3d); }
+  [data-bloco="pokeidle"] { --accent-soft: rgba(255,60,60,.2); --accent-ring: rgba(255,90,90,.6); --accent-text: #ff6a63; }
+  #jogos [data-bloco="pokeidle"] button:not(.on) { color: #f2474a; }
 
+  /* Jogos além do PokeAFK: grade 2×2; com uma conta em foco, as outras ficam do mesmo tamanho, escondidas e sem desenhar. */
+  .grid.extra { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .grid.extra.solo { position: relative; grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .extra.solo .pane { grid-column: 1; grid-row: 1; }
+  .extra.solo .pane:not(.foco) { visibility: hidden; pointer-events: none; }
 
   /* O jogo que não está na tela continua aberto e do mesmo tamanho, só escondido. */
-  body:not(.jogo-valor) #valor, body.jogo-valor #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  .grid.extra:not(.ativa), body.jogo-extra #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   /* A lateral (Monitor e Hunts) é só do PokeAFK. */
-  body.jogo-valor #lateral { display: none !important; }
+  body.jogo-extra #lateral { display: none !important; }
 
-  /* Modo simples do VALOR IDLE: as contas ficam escondidas e o resumo toma a tela. */
-  #resumoValor { display: none; flex: 1; min-width: 0; gap: 10px; padding: 2px 10px 10px; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr 1fr; }
-  body.jogo-valor.valor-simples #resumoValor { display: grid; }
-  body.jogo-valor.valor-simples #valor { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
-  #resumoValor .cartao { background: var(--pane); border: 1px solid var(--stroke); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); min-height: 0; overflow: auto; font-size: clamp(13px, 1.1vw, 17px); display: flex; flex-direction: column; }
-  #resumoValor .total { grid-column: 1 / -1; padding: 12px 20px; }
-  #resumoValor .total div { display: flex; align-items: baseline; gap: 12px; }
-  #resumoValor h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.2em; }
-  #resumoValor h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
-  #resumoValor .on h3::before { background: var(--on); }
-  #resumoValor small { display: block; color: var(--text-2); font-size: .82em; }
-  #resumoValor h3 + small { margin: 2px 0 14px 17px; }
-  #resumoValor b.v { font-size: 1.6em; font-variant-numeric: tabular-nums; color: var(--accent-text); }
-  #resumoValor .dados { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
-  #resumoValor .linha { display: flex; flex-direction: column; justify-content: center; padding: 8px 16px; border-radius: 11px; background: var(--fill-2); font-variant-numeric: tabular-nums; min-width: 0; }
-  #resumoValor .linha span { display: block; color: var(--text-2); font-size: .8em; margin-bottom: 2px; }
-  #resumoValor .linha b { font-size: 1.25em; font-weight: 600; overflow-wrap: anywhere; }
-  body.jogo-valor header :is(.seg, #ferramentasAfk) { display: none !important; }
+  /* Modo simples dos outros jogos: as contas ficam escondidas e o resumo toma a tela. */
+  #resumoJogo { display: none; flex: 1; min-width: 0; gap: 10px; padding: 2px 10px 10px; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr 1fr; }
+  body.jogo-simples #resumoJogo { display: grid; }
+  body.jogo-simples .grid.extra { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+  #resumoJogo .cartao { background: var(--pane); border: 1px solid var(--stroke); border-radius: 16px; padding: 18px 20px; box-shadow: var(--shadow); min-height: 0; overflow: auto; font-size: clamp(13px, 1.1vw, 17px); display: flex; flex-direction: column; }
+  #resumoJogo .total { grid-column: 1 / -1; padding: 12px 20px; }
+  #resumoJogo .total div { display: flex; align-items: baseline; gap: 12px; }
+  #resumoJogo h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1.2em; }
+  #resumoJogo h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+  #resumoJogo .on h3::before { background: var(--on); }
+  #resumoJogo small { display: block; color: var(--text-2); font-size: .82em; }
+  #resumoJogo h3 + small { margin: 2px 0 14px 17px; }
+  #resumoJogo b.v { font-size: 1.6em; font-variant-numeric: tabular-nums; color: var(--accent-text); }
+  #resumoJogo .dados { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 8px; }
+  #resumoJogo .linha { display: flex; flex-direction: column; justify-content: center; padding: 8px 16px; border-radius: 11px; background: var(--fill-2); font-variant-numeric: tabular-nums; min-width: 0; }
+  #resumoJogo .linha span { display: block; color: var(--text-2); font-size: .8em; margin-bottom: 2px; }
+  #resumoJogo .linha b { font-size: 1.25em; font-weight: 600; overflow-wrap: anywhere; }
+  body.jogo-extra header :is(.seg, #ferramentasAfk) { display: none !important; }
   body.simples #grid { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
   body.simples #lateral { display: flex; flex: 1; width: auto; flex-direction: row; margin-right: 10px; }
   /* !important: a regra que divide a lateral com as hunts é mais específica e espremia o Monitor. */
@@ -542,7 +553,7 @@
 <div id="avisoShiny" hidden></div>
 <div id="avisoChave" hidden></div>
 <div id="banners" hidden></div>
-<div id="menuJogo" hidden><button type="button"></button></div>
+<div id="menuJogo" hidden></div>
 
 <div class="corpo">
   <nav id="jogos"></nav>
@@ -562,8 +573,7 @@
     <aside id="capturaPainel" hidden><iframe src="captura.html" title="Captura de shiny"></iframe></aside>
   </div>
   <main class="grid" id="grid"></main>
-  <main class="grid valor" id="valor"></main>
-  <section id="resumoValor"></section>
+  <section id="resumoJogo"></section>
   </div>
 </div>
 
@@ -723,6 +733,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 const key = (k) => `${ID}:${k}`;
+const outroJogo = () => !!window.hub?.atual();   // um jogo que não é o PokeAFK está na tela (jogos.js)
 
 // Migração de configurações de versões anteriores
 for (let i = 0; i < N; i++) for (const k of ['nome', 'zoom', 'mute', 'on']) {
@@ -879,7 +890,7 @@ function makePane(i) {
     wv.addEventListener('dom-ready', () => {
       if (afkEscondido()) window.simples.conta(wv.getWebContentsId(), true);
       wv.setZoomLevel(p.zoom);
-      wv.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
+      wv.setAudioMuted(p.muted || outroJogo());
       p.inStreak = 0;
       p.fast = 6;                 // confere rápido logo após carregar
       schedule(p, 1500);
@@ -914,7 +925,7 @@ function makePane(i) {
     const b = el.querySelector('[data-a=mute]');
     b.innerHTML = p.muted ? IC.mute : IC.vol;
     b.title = p.muted ? 'Ativar som' : 'Silenciar';
-    p.wv?.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
+    p.wv?.setAudioMuted(p.muted || outroJogo());
     refreshHeader();
   };
   p.refreshZoom = () => { el.querySelector('.zv').textContent = Math.round(Math.pow(1.2, p.zoom) * 100) + '%'; };
@@ -952,7 +963,7 @@ function makePane(i) {
 // Ligar uma conta com o jogo desligado na barra lateral religa o jogo.
 function ligarConta(p) {
   store.set(key('on' + p.i), true);
-  if (store.get('desligado:pokeafk', false)) window.valorIdle.ligarJogo('pokeafk', true);
+  if (store.get('desligado:pokeafk', false)) window.hub.ligarJogo('pokeafk', true);
   else p.mount();
 }
 
@@ -978,17 +989,17 @@ const muteAllBtn = document.getElementById('muteAll');
 document.getElementById('reloadAll').innerHTML = IC.reload;
 // Atalhos (Ctrl ou Cmd): 1 a 4 abre a conta do jogo na tela; G volta para as 4; R recarrega; M abre o Monitor.
 window.conforto?.aoAtalho((tecla) => {
-  const valor = !!window.valorIdle?.ativo(), jogo = valor ? 'valoridle' : 'pokeafk';
+  const jogo = window.hub.id(), extra = window.hub.atual();
   if (/^[1-4]$/.test(tecla)) return abrirConta(jogo, Number(tecla) - 1);
   if (tecla === 'g') return document.querySelector(`[data-jogo="${jogo}"]`).click();
   if (tecla === 'm') return document.getElementById('monitorBtn').click();
-  const emFoco = valor ? window.valorIdle.foco() : layout === 'solo' ? focused : null;
+  const emFoco = extra ? extra.foco() : layout === 'solo' ? focused : null;
   if (tecla === 'r') return emFoco ? emFoco.wv?.reload() : document.getElementById('reloadAll').click();
 });
 document.getElementById('settingsBtn').innerHTML = IC.cog;
 
 function refreshHeader() {
-  if (window.valorIdle?.ativo()) return window.valorIdle.cabecalho();
+  if (outroJogo()) return window.hub.atual().cabecalho();
   if (panes.length < N) return;
   const n = onlineCount();
   document.getElementById('onlineTxt').textContent = `${n}/${N} online`;
@@ -1006,30 +1017,33 @@ const BOLA = svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h6"/><path d="M15
 const ESCUDO = svg('<path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6Z"/>');
 const BOLA_CHEIA = svg('<path d="M3 11a9 9 0 0 1 18 0h-5a4 4 0 0 0-8 0Z" fill="currentColor" stroke="none"/><path d="M3 13a9 9 0 0 0 18 0h-5a4 4 0 0 1-8 0Z" fill="currentColor" stroke="none" opacity=".6"/><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/>');
 const ESCUDO_CHEIO = svg('<path d="M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6Z" fill="currentColor" stroke="none" opacity=".6"/><path d="M12 3l8 3v5c0 5-3.5 8.5-8 10Z" fill="currentColor" stroke="none"/>');
-const botoesDe = (jogo, icone) => `<div class="grupo">${[0, 1, 2, 3].map(i => `<button data-conta="${jogo}:${i}">${icone}<span class="ponto"></span></button>`).join('')}</div>`;
-barra.innerHTML = `<button data-jogo="pokeafk" class="on">${BOLA_CHEIA}</button>${botoesDe('pokeafk', BOLA)}<hr><button data-jogo="valoridle">${ESCUDO_CHEIO}</button>${botoesDe('valoridle', ESCUDO)}`;
+// Jogos na ordem padrão (a do usuário fica em `jogos:ordem`). Os que não são o PokeAFK são montados em jogos.js.
+const JOGOS = {
+  pokeafk: { nome: 'PokeAFK', icone: BOLA, cheio: BOLA_CHEIA },
+  valoridle: { nome: 'VALOR IDLE', icone: ESCUDO, cheio: ESCUDO_CHEIO },
+  pokeidle: { nome: 'PokeIdle', icone: BOLA, cheio: BOLA_CHEIA },
+};
+barra.innerHTML = Object.entries(JOGOS).map(([id, j]) => `<div class="jogo" data-bloco="${id}"><button data-jogo="${id}">${j.cheio}</button><div class="grupo">${[0, 1, 2, 3].map(i => `<button data-conta="${id}:${i}">${j.icone}<span class="ponto"></span></button>`).join('')}</div></div>`).join('');
 
 function marcarAtalhos() {
-  const valor = !!window.valorIdle?.ativo();
-  const simples = valor ? window.valorIdle.emSimples() : modoSimples;
-  for (const [jogo, nomeJogo] of [['pokeafk', 'PokeAFK'], ['valoridle', 'VALOR IDLE']]) {
-    const noValor = jogo === 'valoridle';
-    const lista = noValor ? (window.valorIdle?.contas() || []) : panes;
-    const naTela = noValor === valor && !simples;
-    const emFoco = noValor ? window.valorIdle?.foco() : layout === 'solo' ? focused : null;
+  if (!window.hub) return;
+  const naTela = window.hub.id(), simples = window.hub.atual() ? window.hub.atual().emSimples() : modoSimples;
+  for (const [id, { nome }] of Object.entries(JOGOS)) {
+    const extra = window.hub.jogo(id);
+    const lista = extra ? extra.contas() : panes;
+    const emFoco = extra ? extra.foco() : layout === 'solo' ? focused : null;
     const ordem = lista.length ? naOrdem(lista).map(p => p.i) : [];
-    barra.querySelectorAll(`[data-conta^="${jogo}:"]`).forEach(b => {
+    barra.querySelectorAll(`[data-conta^="${id}:"]`).forEach(b => {
       const i = Number(b.dataset.conta.split(':')[1]);
       const p = lista.find(x => x.i === i);
       b.style.order = Math.max(0, ordem.indexOf(i));   // segue a ordem da grade (contas trocadas de lugar)
-      b.classList.toggle('on', naTela && !!p && p === emFoco);
+      b.classList.toggle('on', id === naTela && !simples && !!p && p === emFoco);
       b.querySelector('.ponto').className = 'ponto' + (p?.online ? ' ok' : !p?.wv || p.el.classList.contains('warn') ? ' off' : '');   // verde, vermelho ou cinza (carregando)
-      b.title = `${nomeJogo}: ${p?.el.querySelector('input.name').value || 'Conta ' + (i + 1)} em tela cheia`;
+      b.title = `${nome}: ${p?.el.querySelector('input.name').value || 'Conta ' + (i + 1)} em tela cheia`;
     });
   }
 }
 document.getElementById('grid').addEventListener('ordem', marcarAtalhos);
-document.getElementById('valor').addEventListener('ordem', marcarAtalhos);
 barra.addEventListener('click', e => {
   const b = e.target.closest('[data-conta]');
   if (!b) return;
@@ -1038,20 +1052,20 @@ barra.addEventListener('click', e => {
 });
 // Abre uma conta em tela cheia; clicando na que já está aberta, volta para as 4.
 function abrirConta(jogo, i) {
-  const noValor = jogo === 'valoridle';
-  const simples = () => (window.valorIdle.ativo() ? window.valorIdle.emSimples() : modoSimples);
-  const jaAberta = window.valorIdle.ativo() === noValor && !simples()
-    && (noValor ? window.valorIdle.foco()?.i === i : layout === 'solo' && focused?.i === i);
-  window.valorIdle.setJogo(jogo);
+  const extra = window.hub.jogo(jogo);
+  const simples = () => (window.hub.atual() ? window.hub.atual().emSimples() : modoSimples);
+  const jaAberta = window.hub.id() === jogo && !simples()
+    && (extra ? extra.foco()?.i === i : layout === 'solo' && focused?.i === i);
+  window.hub.setJogo(jogo);
   if (simples()) simplesBtn.onclick();
-  if (noValor) window.valorIdle.telaCheia(jaAberta ? null : i);
+  if (extra) extra.telaCheia(jaAberta ? null : i);
   else if (jaAberta) setLayout(store.get(key('lastLayout'), '2x2'));
   else solo(panes[i], false);
 }
 document.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => setLayout(b.dataset.layout));
-document.getElementById('reloadAll').onclick = () => window.valorIdle?.ativo() ? window.valorIdle.recarregar() : panes.forEach(p => p.wv?.reload());
+document.getElementById('reloadAll').onclick = () => outroJogo() ? window.hub.atual().recarregar() : panes.forEach(p => p.wv?.reload());
 muteAllBtn.onclick = () => {
-  if (window.valorIdle?.ativo()) return window.valorIdle.mutar();
+  if (outroJogo()) return window.hub.atual().mutar();
   const anyOn = panes.some(p => !p.muted);
   panes.forEach(p => { p.muted = anyOn; store.set(key('mute' + p.i), p.muted); p.refreshMute(); });
 };
@@ -1335,13 +1349,13 @@ let estadoMonitor = null;
 const simplesBtn = document.getElementById('simplesBtn');
 // PokeAFK sem desenhar: no Modo simples ou com outro jogo na tela.
 var modoSimples = false;
-const afkEscondido = () => modoSimples || !!window.valorIdle?.ativo();
+const afkEscondido = () => modoSimples || outroJogo();
 function aplicarEnergiaAfk() {
   panes.forEach(p => {
     try {
       if (!p.wv) return;
       window.simples.conta(p.wv.getWebContentsId(), afkEscondido());
-      p.wv.setAudioMuted(p.muted || !!window.valorIdle?.ativo());
+      p.wv.setAudioMuted(p.muted || outroJogo());
     } catch {}
   });
 }
@@ -1354,13 +1368,13 @@ function mostrarMonitor() {
 }
 window.monitorLateral?.aoMudar(estado => { estadoMonitor = estado; mostrarMonitor(); });
 function rotuloSimples() {
-  const ligado = window.valorIdle?.ativo() ? window.valorIdle.emSimples() : modoSimples;
+  const ligado = outroJogo() ? window.hub.atual().emSimples() : modoSimples;
   simplesBtn.classList.toggle('active', ligado);
   simplesBtn.querySelector('span').textContent = ligado ? 'Ver os jogos' : 'Modo simples';
   marcarAtalhos();
 }
 simplesBtn.onclick = () => {
-  if (window.valorIdle?.ativo()) { window.valorIdle.alternarSimples(); return rotuloSimples(); }
+  if (outroJogo()) { window.hub.atual().alternarSimples(); return rotuloSimples(); }
   modoSimples = !modoSimples;
   document.body.classList.toggle('simples', modoSimples);
   rotuloSimples();
@@ -1411,7 +1425,7 @@ const ramChip = document.getElementById('ramChip'), ramTxt = document.getElement
 
 async function medirMemoria() {
   if (!window.memoria) return;
-  const todas = [...panes, ...(window.valorIdle?.contas() || [])];   // PokeAFK e, depois, VALOR IDLE
+  const todas = [...panes, ...(window.hub?.contas() || []).map(c => c.p)];   // PokeAFK e, depois, os outros jogos
   const ids = todas.map(p => { try { return p.wv ? p.wv.getWebContentsId() : null; } catch { return null; } });
   let m;
   try { m = await window.memoria.info(ids); } catch { return; }
@@ -1456,8 +1470,7 @@ limparBtn.onclick = async () => {
   limparBtn.querySelector('span').textContent = 'Liberando…';
   ramPainel.hidden = true;
   try {
-    const valor = window.valorIdle?.contas() || [];
-    const contas = [...panes.map((p, i) => ({ p, jogo: 'PokeAFK', i })), ...valor.map((p, i) => ({ p, jogo: 'VALOR', i }))].filter(c => idDaConta(c.p) != null);
+    const contas = [...panes.map((p, i) => ({ p, jogo: 'PokeAFK', i })), ...(window.hub?.contas() || [])].filter(c => idDaConta(c.p) != null);
     const ids = contas.map(c => idDaConta(c.p));
     const antes = await window.memoria.info(ids);
     const feitas = await window.memoria.limpar(ids);
@@ -1544,7 +1557,7 @@ if (window.atualizador) {
   verBtn.onclick = buscarUpd.onclick = buscar;
 }
 </script>
-<script src="valoridle.js"></script>
+<script src="jogos.js"></script>
 <script src="avisos.js"></script>
 <script src="lateral.js"></script>
 </body>

@@ -280,7 +280,7 @@ async function limparMemoria(id) {
 }
 ipcMain.handle('mem:limpar', async (_e, ids) => {
   const feitas = [];
-  for (const id of (Array.isArray(ids) ? ids : []).slice(0, 8)) feitas.push(await limparMemoria(id));   // uma por vez, sem travar o computador
+  for (const id of (Array.isArray(ids) ? ids : []).slice(0, 12)) feitas.push(await limparMemoria(id));   // uma por vez, sem travar o computador
   return feitas;
 });
 
