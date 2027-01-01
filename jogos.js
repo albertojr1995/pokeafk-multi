@@ -202,6 +202,7 @@
           <span class="chip st load"><span class="dot"></span><span class="txt">carregando…</span></span>
           <span class="chip ram" title="Memória usada por esta conta">—</span>
           <span class="spacer"></span>
+          ${BOTOES_NAV}
           <div class="zoom">
             <button class="ib" data-a="zoomout" title="Diminuir zoom">${IC.minus}</button>
             <span class="zv"></span>
@@ -247,6 +248,7 @@
           setTimeout(() => p.wv === wv && wv.reload(), 3000);
         });
         el.querySelector('.offmsg')?.remove();
+        ligarNav(p, wv);
         el.appendChild(wv);
         p.wv = wv; p.pronta = false;
         el.classList.remove('off');
@@ -254,6 +256,7 @@
       p.unmount = () => {
         clearTimeout(p.timer);
         p.wv?.remove(); p.wv = null; p.pronta = false; p.dados = null;
+        marcarNav(p);
         el.classList.add('off');
         const m = document.createElement('div'); m.className = 'offmsg';
         m.innerHTML = `<div class="big">${IC.power}</div><div>Esta conta está desligada</div><button class="btn primary">${IC.power}Ligar conta</button>`;
@@ -274,6 +277,7 @@
         const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
         if (a === 'key') openCred(p);
         if (a === 'reload') p.wv?.reload();
+        if (a === 'voltar' || a === 'avancar') navegar(p, a);
         if (a === 'mute') { p.muted = !p.muted; store.set(k('mute' + i), p.muted); p.refreshMute(); }
         if (a === 'solo') telaCheia(foco === p ? null : p);
         if (a === 'zoomin' || a === 'zoomout') {
